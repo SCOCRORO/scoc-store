@@ -46,8 +46,8 @@ ok(I8.scale > 1 && I8.scale < 1.02 && !I8.layout, 'iDrive 8: the design scaled i
             `${unit} ${def.name}.${c.name} inside the box: ${JSON.stringify([c.x, c.y, c.w, c.h])}`));
     });
     const grid = p.layout.screens.find((s) => s.name === 'store').components.find((c) => c.name === 'grid');
-    // SCOC Store: bigger tiles (the state pill under each), two rows and the top of a third, which the grid scrolls to
-    eq(Math.floor(grid.h / grid.opts.tileH), 2, `${unit}: two rows of tiles and part of a third`);
+    // SCOC Store: the apps as a store chart, two columns of rows, at least three rows in view
+    eq([grid.opts.style, grid.opts.cols, Math.floor(grid.h / grid.opts.tileH) >= 3], ['rows', 2, true], `${unit}: a chart of two columns, three rows or more`);
 });
 Object.keys(UNITS).forEach((unit) => fixture.screens().forEach(([name, over, stOver]) => {
     const p = UNITS[unit];
@@ -66,9 +66,12 @@ Object.keys(UNITS).forEach((unit) => fixture.screens().forEach(([name, over, stO
 // the Store tab: side menu, filters, a tile per component with its state
 let f = screen('store');
 eq(f.labels.slice(0, 8), ['Store', 'Installed', 'USB', 'Settings', 'Restart now', 'All', 'Apps', 'Tools']);
-eq(f.labels.length, 8 + fixture.state().components.length - 1, 'a tile per component but the one for another head unit only');
+// (SCOC Store: and the featured app's card, between the filters and the tiles)
+eq(f.labels.length, 8 + 1 + fixture.state().components.length - 1, 'the featured card, a tile per component but the one for another head unit only');
 ok(f.labels.indexOf('Car Data') < 0, 'Car Data (iDrive 8 only, not installed) is not listed');
-eq(f.items[8].act, { do: 'open', page: { name: 'app', id: 'scoc_store', source: 'mgu-store', listed: 'scoc_store' } });
+// SCOC Store: item 8 the featured card (M Vitals, the first app not installed), then the tiles
+eq(f.items[8].act, { do: 'open', page: { name: 'app', id: 'car_vitals', source: 'idrive7-apps', listed: 'car_vitals' } });
+eq(f.items[9].act, { do: 'open', page: { name: 'app', id: 'scoc_store', source: 'mgu-store', listed: 'scoc_store' } });
 const subs = f.values.grid.items.map((t) => t.sub);
 ['Downloading 42 %', 'Update a1b2c3d', 'Waiting', 'Restart pending', 'Failed', 'Installed', '2.1.0 · 402 KB']
     .forEach((s) => ok(subs.indexOf(s) >= 0, `a tile says ${s}`));
@@ -82,7 +85,7 @@ const many = fixture.state();
 for (let i = 0; i < 30; i++) {
     many.components.push(Object.assign({}, many.components[3], { id: `x${i}`, title: `Extra ${i}` }));
 }
-const T = 8;                    // the first tile: after the side menu, Restart now and the filters
+const T = 9;                    // the first tile: after the side menu, Restart now, the filters and (SCOC Store) the featured card
 const scroll = {};
 f = frame(fixture.model({}, many), { textScale: 1, focus: T + 40, scroll, layout: ID7.layout });
 ok(scroll['store.grid'] > 0 && !f.items[T + 40].reveal, 'the focused tile scrolled into view');
@@ -96,7 +99,8 @@ f = frame(fixture.model({}, many), { textScale: 1, focus: -1, scroll: half, layo
 const g = f.regions.find((r) => r.key === 'store.grid');
 eq(f.items[T].y, g.y - g.step / 2, 'the first row half scrolled out');
 eq(hit(f.items, f.items[T].x + 5, g.y + 5), T, 'its shown half takes a tap');
-eq(hit(f.items, f.items[T].x + 5, f.items[T].y + 5), -1, 'its hidden half does not');
+// (SCOC Store: above the grid is the featured card, which takes it: never the hidden tile)
+eq(hit(f.items, f.items[T].x + 5, f.items[T].y + 5), T - 1, 'its hidden half does not: the featured card above it does');
 const low = f.items.findIndex((it) => it.y < g.y + g.h && it.y + it.h > g.y + g.h);
 ok(low > T && f.items[low].reveal && hit(f.items, f.items[low].x + 5, g.y + g.h - 2) === low, 'the part-shown last row takes a tap');
 ok(g.max % 1 !== 0, 'the grid scrolls to its last row flush with the bottom');
@@ -379,7 +383,7 @@ Object.keys(UNITS).forEach((unit) => {
     // owner/repo too long for the tile: the owner shortened, the repo whole
     texts.length = 0;
     DRAW.appGrid(cv, { text: '#fff', dim: '#888' }, { x: def.x, y: def.y, w: def.w, h: def.h },
-        Object.assign({}, def.opts, { items: [Object.assign({}, items[0], { src: 'cauliflowermossgrape-and-friends/idrive7-apps' })] }));
+        Object.assign({}, def.opts, { items: [Object.assign({}, items[0], { src: 'cauliflowermossgrape-and-friends-and-all-the-people-who-make-apps-for-the-car/idrive7-apps' })] }));   // (SCOC Store: long enough for a chart row too)
     ok(/^c.*…\/idrive7-apps$/.test(texts.find((t) => /idrive7/.test(t.str)).str), `${unit}: ${texts.map((t) => t.str)}`);
 });
 

@@ -4,7 +4,7 @@
  * menu, buttons, on-screen keyboard, sheet. Every icon here is drawn by the renderer - kit_vicons.js vector
  * icons or pictures handed over via 'key:<name>'. Same signature as am_widgets.js: (cv, t, b, o).
  */
-const { withAlpha } = require('./kit_canvas.js');
+const { withAlpha, mix } = require('./kit_canvas.js');
 const { vicon } = require('./kit_vicons.js');
 const W = require('./am_widgets.js');
 const { t: tr } = require('./i18n.js');
@@ -97,6 +97,7 @@ function fitSource(cv, s, w, size) {
 // Tiles with a source line (item.src, dim, under the title) set the three lines closer and take the icon that
 // leaves them, descenders included, above the tile's bottom 8 px, where the focus rings are drawn: store_frame.js.)
 function appGrid(cv, t, b, o) {
+    if (o.style === 'rows') return appRows(cv, t, b, o);
     const g = gridView(b, o), k = g.th / 274;
     const ts = o.titleSize || 40, ss = o.subSize || 30, rs = Math.round(ss * 0.9), top = 12 * k;
     const src = g.all.some((a) => a.src);
@@ -128,13 +129,16 @@ function appGrid(cv, t, b, o) {
  * pill, dim. Downloading: the pill fills with blue as it goes. Anything else (waiting, failed, restart pending):
  * a pill tinted with its colour.
  */
-function statePill(cv, t, a, cx, y, h, maxW, size) {
+// (align 'right': cx is the pill's right edge; onColor: on a coloured card, a white pill)
+function statePill(cv, t, a, cx, y, h, maxW, size, align, onColor) {
     const color = C(t, a.subColor, t.dim), avail = !a.badge && color === t.dim && !(a.progress >= 0);
     const text = avail ? tr("Install") : String(a.sub), font = 'bold';
     const ts = W.shrink(cv, text, maxW - h * 0.8, Math.round(size * 0.92), font, 0.7);
-    const w = Math.min(maxW, Math.max(h * 3.2, cv.textWidth(W.fit(cv, text, maxW - h * 0.8, ts, font), ts, { font }) + h * 1.1)), x = cx - w / 2;
-    let bg = t.fill || '#2c2c2e', fg = color;
-    if (avail) fg = BLUE;
+    const w = Math.min(maxW, Math.max(h * 3.2, cv.textWidth(W.fit(cv, text, maxW - h * 0.8, ts, font), ts, { font }) + h * 1.1));
+    const x = align === 'right' ? cx - w : align === 'left' ? cx : cx - w / 2;
+    cx = x + w / 2;
+    let bg = onColor ? withAlpha('#ffffff', 0.22) : t.fill || '#2c2c2e', fg = onColor ? '#ffffff' : color;
+    if (avail) { fg = BLUE; if (onColor) bg = '#ffffff'; }
     else if (a.badge === 'update') { bg = BLUE; fg = '#ffffff'; }
     else if (a.badge === 'installed' && color === GREEN) fg = t.dim;
     else if (color !== t.dim && color !== BLUE) bg = withAlpha(color, 0.2);
@@ -145,6 +149,68 @@ function statePill(cv, t, a, cx, y, h, maxW, size) {
         fg = '#ffffff';
     }
     cv.text(W.fit(cv, text, w - h * 0.8, ts, font), cx, y + h / 2 + ts * 0.36, ts, fg, { align: 'center', font });
+}
+
+/**
+ * SCOC Store: the grid's cells as a store chart: in each cell its rank (o.rank), the icon, the name, the author, the
+ * state pill on the right, a hairline under it. The cells are the grid's (gridView): focus, touch and scrolling are
+ * the tiles' own.
+ */
+function appRows(cv, t, b, o) {
+    const g = gridView(b, o), th = g.th, gapX = 28;
+    const s = Math.round(th * 0.64), ts = o.titleSize || 27, ss = o.subSize || 21, pillH = Math.round(th * 0.34);
+    const rankW = o.rank ? Math.round(ts * 1.5) : 0;
+    cv.clip(b.x, b.y, b.w, b.h);
+    g.all.slice(g.first * g.cols, g.end * g.cols).forEach((a, i) => {
+        const k = g.first * g.cols + i, col = k % g.cols, row = Math.floor(k / g.cols);
+        const x = b.x + col * g.tw + (col ? gapX / 2 : 8), w = g.tw - gapX / 2 - 8, y = b.y + (row - g.top) * th, cy = y + th / 2;
+        let tx = x;
+        if (rankW) {
+            cv.text(String(k + 1), x + rankW / 2, cy + ts * 0.36, ts, t.dim, { align: 'center', font: 'bold' });
+            tx += rankW + 6;
+        }
+        appIcon(cv, t, Object.assign({}, a, { badge: '', pillProgress: true }), tx, cy - s / 2, s);
+        tx += s + 22;
+        const pillW = Math.min(Math.round(w * 0.36), Math.max(ss * 6.2, cv.textWidth(String(a.sub || ''), Math.round(ss * 0.95), { font: 'bold' }) + pillH * 1.2));
+        const room = x + w - pillW - 18 - tx;
+        cv.text(W.fit(cv, String(a.title || ''), room, ts, 'bold'), tx, cy - ts * 0.12, ts, t.text, { font: 'bold' });
+        if (a.src) cv.text(fitSource(cv, String(a.src), room, ss), tx, cy + ss * 1.05, ss, t.dim);
+        if (a.sub) statePill(cv, t, a, x + w, cy - pillH / 2, pillH, pillW, ss, 'right');
+        // the hairline under every row but the last
+        if (row < g.rows - 1) cv.fillRect(tx, y + th - 1, x + w - tx, 1.5, withAlpha('#ffffff', 0.1));
+    });
+    cv.noclip();
+    if (!g.all.length && o.empty) mid(cv, o.empty, b.x + b.w / 2, b.y + b.h / 2, 32, t.dim, { align: 'center' });
+    if (g.max > 0 && o.bar !== false) {
+        const h = b.h * g.shown / g.rows, y = b.y + (b.h - h) * g.top / g.max;
+        cv.roundRect(b.x + b.w - 6, y, 6, h, 3, withAlpha(t.text, 0.25));
+    }
+}
+
+/**
+ * SCOC Store: the featured app. A wide card in the app's colour fading into the page, its name large, its author as
+ * the eyebrow, a line about it, its state pill; its icon large on the right, on a soft glow of its colour.
+ */
+function hero(cv, t, b, o) {
+    // the card is SCOC's own (indigo into blue, whatever the app), so every featured app sits in the same frame
+    const c = ['#7d7aff', '#0a84ff'], r = Math.min(34, b.h * 0.2), pad = Math.round(b.h * 0.15);
+    cv.rampRect(b.x, b.y, b.w, b.h, r, ['#3a2fd0', '#2a3fe0', '#0b5fd8', '#0a84ff'], b.x, b.w);
+    cv.card(b.x, b.y, b.w, b.h, r, [[0, withAlpha('#ffffff', 0.10)], [0.5, withAlpha('#ffffff', 0)], [1, withAlpha('#000000', 0.18)]]);
+    // the icon on its glow, right
+    const s = Math.round(b.h * 0.66), ix = b.x + b.w - pad * 1.6 - s, iy = b.y + (b.h - s) / 2, gx = ix + s / 2, gy = iy + s / 2;
+    [[1.0, 0.07], [0.84, 0.10], [0.70, 0.14]].forEach(([k, al]) => cv.circle(gx, gy, Math.min(s * k, b.h / 2 - 2), withAlpha('#ffffff', al)));
+    appIcon(cv, t, { icon: o.icon, letter: o.letter, title: o.title, colors: o.colors, kind: 'app' }, ix, iy, s);
+    // the words, left, each on its own baseline: eyebrow, title, tagline, then the pill
+    const left = b.x + pad * 1.3, room = ix - pad * 1.2 - left;
+    const es = Math.round(b.h * 0.085), ts = Math.round(b.h * 0.2), gs = Math.round(b.h * 0.1), ph = Math.round(b.h * 0.18);
+    let y = b.y + pad * 0.9 + es;
+    cv.text(W.fit(cv, String(o.eyebrow || '').toUpperCase(), room, es, 'bold'), left, y, es, withAlpha('#ffffff', 0.7), { font: 'bold' });
+    y += ts * 1.08;
+    const title = String(o.title || ''), tsz = W.shrink(cv, title, room, ts, 'bold', 0.7);
+    cv.text(W.fit(cv, title, room, tsz, 'bold'), left, y, tsz, '#ffffff', { font: 'bold' });
+    y += gs * 1.5;
+    if (o.tagline) cv.text(W.fit(cv, String(o.tagline), room, gs), left, y, gs, withAlpha('#ffffff', 0.78));
+    if (o.sub) statePill(cv, t, o, left, y + gs * 0.75, ph, Math.min(room, ph * 5.6), Math.round(ph * 0.62), 'left', true);
 }
 
 // ---- list rows with a picture / vector icon and a control on the right ---------------------------------------
@@ -306,7 +372,7 @@ function sheet(cv, t, b, o) {
     cv.roundRect(b.x, b.y, b.w, b.h, o.radius == null ? 40 : o.radius, '#1c1c1e');
 }
 
-const DRAW = { appIcon: appIconEl, chips, appGrid, appList, sideNav, vbutton, keyboard, sheet };
+const DRAW = { appIcon: appIconEl, chips, appGrid, appList, sideNav, vbutton, keyboard, sheet, hero };
 
 // (the Store: shown is what a key types, store_frame.js's items)
 module.exports = { DRAW, keyBoxes, shown, gridView, listView, rightBoxes, navItems };

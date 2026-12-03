@@ -134,6 +134,21 @@ module.exports = {
      }
     },
     {
+     "name": "hero",
+     "rtype": "gpu",
+     "gpu": "hero",
+     "x": 460,
+     "y": 296,
+     "w": 2380,
+     "h": 250,
+     "opts": {
+      "hidden": true,
+      "shift": {
+       "grid": [0, 0, 276, -276]
+      }
+     }
+    },
+    {
      "name": "grid",
      "rtype": "gpu",
      "gpu": "appGrid",
@@ -143,8 +158,12 @@ module.exports = {
      "h": 548,
      "opts": {
       "items": "",
-      "cols": 5,
-      "tileH": 274,
+      "cols": 2,
+      "tileH": 136,
+      "style": "rows",
+      "rank": true,
+      "titleSize": 38,
+      "subSize": 30,
       "empty": ""
      }
     }

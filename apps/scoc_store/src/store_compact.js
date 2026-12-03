@@ -44,8 +44,11 @@ function compact(W, H) {
     const back = () => el('back', 'vbutton', X, M, 64, 64, { text: '', vicon: 'back', style: 'round', color: '#f4f7fb' }, 'event:back');
     const BTN_H = 76;
     const GRID_Y = HEAD + 10;
-    const grid = () => el('grid', 'appGrid', X - 8, GRID_Y, CW + 8, B - GRID_Y, { items: '', cols: 5, tileH: Math.floor((B - GRID_Y) / 2.35),
-        iconK: 0.5, titleSize: 28, subSize: 22, empty: '' });
+    // SCOC Store: the apps as a store chart in two columns (style 'rows'); on Store, the featured app's card above them
+    const grid = (rank) => el('grid', 'appGrid', X - 8, GRID_Y, CW + 8, B - GRID_Y, { items: '', cols: 2, tileH: 98,
+        style: 'rows', rank: !!rank, titleSize: 27, subSize: 21, empty: '' });
+    const HERO_H = 196;
+    const hero = () => el('hero', 'hero', X, GRID_Y + 4, CW, HERO_H, { hidden: true, shift: { grid: [0, 0, HERO_H + 16, -(HERO_H + 16)] } }, 'event:hero');
     const LIST = { rowH: 92, titleSize: 28, subSize: 22, ctlK: 0.85 };
     const list = (name, x, y, w, h, extra) => el(name, 'appList', x, y, w, h, Object.assign({ items: '' }, LIST, extra || {}));
     const label = (name, x, y, t) => text(name, x, y, 400, 26, t, 20, 'bold', DIM);
@@ -69,7 +72,8 @@ function compact(W, H) {
             { vicon: 'unlock', color: BLUE, hidden: true, shift: { subtitle: [0, -SAFE_W - 16] } }),
         el('filter', 'tabs', filterX, M + 2, FILTER_W, 60, { items: 'All,Apps,Tools', sel: 0, style: 'joined', size: 24 }),
         el('online', 'chips', R - ONLINE_W, M + 8, ONLINE_W, 48, { items: '', align: 'right' }),
-        grid()
+        hero(),
+        grid(true)
     ]);
     const usb = screen('usb', 2, [title('USB'), after('subtitle', X + 130, CW - 130), grid()]);
 

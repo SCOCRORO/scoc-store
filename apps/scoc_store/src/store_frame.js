@@ -101,6 +101,9 @@ function itemsOf(st, page) {
                 items.push(Object.assign({ x: b.x, y: b.y, w: b.w, h: b.h, r: round ? b.w / 2 : Math.min(18, b.h / 2), label: o.text || 'Back',
                     act: o.act }, o.disabled ? { act: null, keepPlace: true } : {}));
             }
+        } else if (c.gpu === 'hero') {
+            // SCOC Store: the featured card opens its app's page
+            if (o.act) items.push({ x: b.x, y: b.y, w: b.w, h: b.h, r: Math.min(34, b.h * 0.2), label: o.title, act: o.act });
         } else if (c.gpu === 'tabs') {
             const t = tabCells(b, o);
             String(o.items).split(',').forEach((label, i) => items.push({ x: b.x + i * (t.cw + t.gap), y: b.y, w: t.cw, h: b.h, r: 14,
@@ -174,7 +177,9 @@ function screenOf(v, scroll, layout) {
     });
     const shift = Object.assign({}, ...components.filter((c) => c.opts.shift && !c.opts.hidden).map((c) => c.opts.shift));
     const placed = components.map((c) => (!shift[c.name] ? c
-        : Object.assign({}, c, { x: c.x + shift[c.name][0], w: c.w + shift[c.name][1] })));
+        : Object.assign({}, c, { x: c.x + shift[c.name][0], w: c.w + shift[c.name][1],
+            // SCOC Store: [dx, dw, dy, dh], down too (the featured card moves the grid under it)
+            y: c.y + (shift[c.name][2] || 0), h: c.h + (shift[c.name][3] || 0) })));
     return { kind: 'gpu', name: def.name, theme: def.theme, bg: 'theme',
         components: placed.map((c) => {
             const a = c.opts.after && placed.find((o) => o.name === c.opts.after);

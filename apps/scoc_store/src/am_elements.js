@@ -31,7 +31,13 @@ const ELEMENTS = {
         F('kind', 'select', 'app'), F('colors', 'text', '#ff4b55,#a8101c'), F('badge', 'select', ''), F('progress', 'num', -1)] },
     appGrid: { fields: [F('items', 'lines',
         'Car Data, Update 1.1.4, gauge, #ff4b55\nFault Codes, Installed, wrench, #ffc24d\nDrag Timer, 1.1.2 · 0.9 MB, stopwatch, #5fb4ff'),
-    F('cols', 'int', 5), F('tileH', 'int', 274), F('top', 'int', 0), F('empty', 'text', 'No apps')] },
+    F('cols', 'int', 5), F('tileH', 'int', 274), F('top', 'int', 0), F('empty', 'text', 'No apps'),
+    // SCOC Store: style 'rows' draws each cell as a store chart row (rank, icon, name, author, state pill)
+    F('style', 'select', 'tiles'), F('rank', 'bool', false)] },
+    // SCOC Store: the featured app, a wide card (eyebrow, title, tagline, its state pill, its icon large on a glow)
+    hero: { fields: [F('title', 'text', 'SCOC Garage'), F('tagline', 'text', 'Live engine data, read only.'), F('eyebrow', 'text', 'SCOCRORO'),
+        F('icon', 'text', ''), F('letter', 'text', 'S'), F('colors', 'text', '#5e5ce6,#2c2a96'), F('sub', 'text', '1.0.0 · 300 KB'),
+        F('subColor', 'color', 'dim'), F('badge', 'select', ''), F('progress', 'num', -1)] },
     appList: { fields: [F('items', 'lines',
         'Car Data, 1.1.3 → 1.1.4, chip:Update, gauge\nFault Codes, 1.1.1, chevron, wrench'),
     F('rowH', 'int', 120), F('top', 'int', 0), F('empty', 'text', 'Nothing here')] },

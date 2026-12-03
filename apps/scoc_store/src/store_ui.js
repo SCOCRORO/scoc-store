@@ -262,8 +262,23 @@ function storeView(m) {
             : online ? [{ text: tr("Online"), color: GREEN, dot: true }] : [{ text: tr("Offline"), color: AMBER, dot: true }] },
         safeModeOff: safeModeOff(m),
         restartNow: safeModeOff(m).hidden ? restartNow(m) : hidden,
+        hero: heroOf(m, list, busy, name),
         grid: { items: list.map((c) => tile(m, c, busy, name)), empty: m.connected ? tr("Nothing here") : '' }
     };
+}
+
+/* SCOC Store: the featured app on Store: the first app not installed that this head unit takes (else the first with an
+ * update), shown while the filter shows apps; none without. Its card says what its tile says. */
+function heroOf(m, list, busy, name) {
+    const apps = list.filter((c) => !isTool(c) && !notForUnit(c) && !c.blocked);
+    const c = apps.find((x) => x.status === 'available') || apps.find((x) => x.status === 'update');
+    if (!c || m.filter === 'tool') {
+        return hidden;
+    }
+    const t = tile(m, c, busy, name), d = String(c.description || '');
+    const first = (/^(.*?[.!?])(\s|$)/.exec(d) || [null, d])[1];
+    return Object.assign({ hidden: false, title: c.title, eyebrow: name(c) || '', tagline: first, act: t.act },
+        { icon: t.icon, letter: t.letter, colors: t.colors, sub: t.sub, subColor: t.subColor, badge: t.badge, progress: t.progress });
 }
 
 function installedView(m) {

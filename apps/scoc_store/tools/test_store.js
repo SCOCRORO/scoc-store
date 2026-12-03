@@ -1115,8 +1115,9 @@ function runDrawn() {
         eq(frames.length > 0 && drawn.items.some((i) => i.label === 'DOOM'), true, 'the Store tab drawn');
         eq(drawn.filter, 'app', 'the Store tab opens on Apps');
         eq(app._drawnModel().version, 'test', 'the Store\'s version, from where this HMI\'s oap-sdk keeps package.json');
-        eq([lastText(proxy(1, 0)), lastText(proxy(1, 3)), lastText(proxy(1, 4)), lastText(proxy(1, 7))],
-            ['Store', 'Settings', 'All', 'DOOM'], 'proxies in focus order: side menu, filters, tiles');
+        // SCOC Store: the featured app's card (Gauges, the first app with an update when none waits to be installed) before the tiles
+        eq([lastText(proxy(1, 0)), lastText(proxy(1, 3)), lastText(proxy(1, 4)), lastText(proxy(1, 7)), lastText(proxy(1, 8))],
+            ['Store', 'Settings', 'All', 'Gauges', 'DOOM'], 'proxies in focus order: side menu, filters, the featured card, tiles');
         eq(last(new RegExp(`^${proxy(1, 12)}\\.Visible`)), `${proxy(1, 12)}.Visible=0`, 'unused proxies hidden');
         // a drag moves the grid's rows: each move one frame of two cached layers (the page as the drag started,
         // the rows); the release keeps them, and the next drag draws from them
@@ -1266,9 +1267,9 @@ function runDrawn() {
         // focus moves with the HMI's
         app._components[proxy(1, 9)].emit('focus', { value: true });
         eq(drawn.focus, 9);
-        // a tile press opens its page at depth 2
+        // a tile press opens its page at depth 2 (SCOC Store: the first press-able after the filters is the featured card, Gauges)
         reset();
-        app._components[proxy(1, 7)].emit('action', {});
+        app._components[proxy(1, 8)].emit('action', {});
         return tick();
     }).then(() => {
         eq(states, [`open ${host(2)}`], 'the app page is the next host state');
@@ -1310,7 +1311,7 @@ function runDrawn() {
     }).then(() => {
         eq(drawn.stack.length, 1, 'BACK leaves the page');
         eq(gpu.visible, true, 'and the tabs show');
-        eq(drawn.focus, 7, 'the focus back on the tile the page opened from');
+        eq(drawn.focus, 8, 'the focus back on the tile the page opened from');
         // touch: under Tools, a tap on Renderer's tile opens it; Install installs it beside the other renderer
         app._act({ do: 'filter', filter: 'tool' });
         reset();
@@ -1753,7 +1754,8 @@ function runDrawn() {
             ccu(101, 'DREHGEBER_KURZ_GEDRUECKT');
             ccu(101, 'SIGNAL_UNGUELTIG', 5);
             ccu(101, 'DREHGEBER_KURZ_GEDRUECKT');
-            eq({ name: drawn.top().name, id: drawn.top().id }, { name: 'app', id: 'doom' }, 'a push presses the focused tile (DOOM)');
+            // (SCOC Store: the item in focus is the featured card, Gauges)
+            eq({ name: drawn.top().name, id: drawn.top().id }, { name: 'app', id: 'gauges' }, 'a push presses the focused item (the featured card, Gauges)');
             eq(states.length, 1, 'once while held, an invalid sample in between');
             ccu(101);
             drawn.pop();
