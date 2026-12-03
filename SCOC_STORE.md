@@ -159,8 +159,8 @@ Ordered by what protects cars most for the work it takes. ✅ done · ⚠ depend
 
 **Checking**
 
-12. scoc-check on Node 8.16.2 itself (Docker), and CPU measured on emulated ARM.
-13. Odd car data in the probe: missing fields, `null`, out-of-range values, a provider that comes and goes.
+12. ✅ scoc-check's probe on Node 8.16.2 itself (`--node8`, Docker). Still to do: CPU measured on emulated ARM.
+13. ✅ Odd car data in the probe: missing fields, `null`, wrong types, out-of-range values (first run: Engine Care and Hybrid Cost throw on a `null` payload). Still to do: a provider that comes and goes.
 14. A one-hour soak for leaks, and profiles per firmware (MainApp 6.4.8, 8.1.1, 8.2.0, iDrive 8). The catalog says which ones an app was tested on.
 15. Two reviewers and a checklist for anything that writes to the car; licence, secret and BMW-SDK-file scans; an SBOM per artifact.
 
