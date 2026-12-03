@@ -237,6 +237,13 @@ node release/scoc_bench_release.js --repo SCOCRORO/scoc-store --keys <folder wit
 
 The script refuses the test fixture keys: their private halves are in this repository. In mgu-store, add the source `SCOCRORO/scoc-store`; no token is needed, since the repository is public. Then install and remove as from the stick. scoc-updater's built-in source is this same repository, so it reads the signed catalog from there.
 
+**The SCOC Store app** (`apps/scoc_store`, 1.0.0, added 2026-12-03): the on-screen Store, a copy of mgu-store's Store app talking to scoc-updater.
+- It has its own HMI ids and tile (a shield with a check), so it sits beside mgu-store's Store.
+- The look is a dark store style: squircle icons, each app's state as a pill button, a segmented filter, pill buttons.
+- It is in the same signed catalog: `node release/scoc_bench_release.js ... --apps scoc_store`.
+- mgu-store installs it like its own Store: a source package that the unit builds, requiring scoc-updater and mgu-render.
+- To see the screens on the PC: `node apps/scoc_store/tools/shots.js <out>`, after `make test` in native/mgu-render.
+
 Checked on the PC, with upstream's own code:
 - **upstream's updater** (`release/test_scoc_stick.sh`, Docker, Node 8.16.2) lists it from the stick as a removable tool, installs it through the deploy tool, and removes it;
 - **the same from GitHub** (`release/test_scoc_repo.sh`, live, no token): upstream's updater reads the published release `catalog` of SCOCRORO/scoc-store with 0 API requests, lists, installs and removes `scoc-updater@1.0.0`. The published catalog verifies under `bench-1` and is refused under any other key; the kit ships only `keys/bench-1.pem`;
