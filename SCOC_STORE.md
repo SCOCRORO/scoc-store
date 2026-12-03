@@ -239,6 +239,7 @@ The script refuses the test fixture keys: their private halves are in this repos
 
 Checked on the PC, with upstream's own code:
 - **upstream's updater** (`release/test_scoc_stick.sh`, Docker, Node 8.16.2) lists it from the stick as a removable tool, installs it through the deploy tool, and removes it;
+- **the same from GitHub** (`release/test_scoc_repo.sh`, live, no token): upstream's updater reads the published release `catalog` of SCOCRORO/scoc-store with 0 API requests, lists, installs and removes `scoc-updater@1.0.0`. The published catalog verifies under `bench-1` and is refused under any other key; the kit ships only `keys/bench-1.pem`;
 - **upstream's deploy tool** (`testScocKit` in `deploy/test/run.js`, its fake unit):
   - installs the kit and enables and starts its unit, with recmgr listing it;
   - leaves mgu-store's updater, its uplink drop-in and its recmgr entries untouched;

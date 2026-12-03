@@ -1,6 +1,7 @@
 'use strict';
 /* mgu-store's own updater (upstream code, mounted at /up) with the SCOC stick mounted at /media/SCOCTEST: it lists, installs
- * and removes scoc-updater. Run by release/test_scoc_stick.sh in Docker (Node 8.16.2, root), never by hand on a PC. */
+ * and removes scoc-updater. With SCOC_REPO=<owner>/<repo> it reads that GitHub repository instead (online, no token).
+ * Run by release/test_scoc_stick.sh in Docker (Node 8.16.2, root), never by hand on a PC. */
 const fs = require('fs');
 const net = require('net');
 const os = require('os');
@@ -21,13 +22,14 @@ const tool = (id, version) => { mk(path.join(opt, id, 'versions', version)); fs.
 tool('mgu-deploy', '0.8.36');
 tool('mgu-updater', '0.8.65');
 const sources = path.join(T, 'sources.json');
-fs.writeFileSync(sources, JSON.stringify({ schema: 1, sources: [{ id: 'mgu-store', type: 'file', path: mk(path.join(T, 'emptycat')), builtin: true }] }));
+fs.writeFileSync(sources, JSON.stringify({ schema: 1, sources: [{ id: 'mgu-store', type: 'file', path: mk(path.join(T, 'emptycat')), builtin: true }].concat(process.env.SCOC_REPO ? [{ id: 'scoc', type: 'github', repo: process.env.SCOC_REPO }] : []) }));
 fs.writeFileSync(path.join(T, 'emptycat', 'catalog.json'), JSON.stringify({ schema: 2, components: [] }));
 const conf = { sources, credentials_dir: path.join(T, 'cred'), state_dir: state, tool_root: opt, oap_root: oap, mainapp_uid: '12201', store_app: 'robertn_store',
     deploy: deploySh, lease: path.join(T, 'lease.json'), ca_file: '', github_client_id: '', builtin_repo: 'robertnisipeanu/mgu-store',
     fetch_uid: '12990', fetch_gid: '12990', build_uid: '12995', build_gid: '12995', mounts: path.join(T, 'mounts'), usb_roots: media,
     web_secret: path.join(T, 'web-secret'), web_uid: '12996', web_gid: '12202', socket: path.join(T, 'shm', 'updater.sock'), socket_group: 'staff',
     deploy_tool: 'mgu-deploy', uplink_tool: 'mgu-uplink', bootstrap_check_s: '6', privacy_tool: '', reboot: '', stats_url: '' };
+if (process.env.SCOC_REPO) conf.lease = '';
 const u = new Updater(conf);
 const comp = (id) => u.state().components.find((c) => c.id === id) || {};
 const ask = (req) => new Promise((resolve) => {
@@ -42,8 +44,8 @@ const ok = (n, c, d) => { console.log(`${c ? 'ok  ' : 'FAIL'} ${n}${c ? '' : '\n
 u.serve().then(() => u.refresh()).then(() => u.check()).then(() => until(() => comp('scoc-updater').id, 15000)).then(() => {
     const c = comp('scoc-updater');
     console.log('sources:', JSON.stringify(u.state().sources.map((s) => [s.id, s.status, s.error])));
-    ok('mgu-store lists SCOC Store (test) from the stick, as a removable tool', c.kind === 'tool' && c.title === 'SCOC Store (test)' && c.version === '1.0.0' &&
-        c.status === 'available' && /^usb:/.test(c.source), JSON.stringify(c));
+    ok('mgu-store lists SCOC Store (test) from ' + (process.env.SCOC_REPO || 'the stick') + ', as a removable tool', c.kind === 'tool' && c.title === 'SCOC Store (test)' && c.version === '1.0.0' &&
+        c.status === 'available' && (process.env.SCOC_REPO ? c.source === 'scoc' : /^usb:/.test(c.source)), JSON.stringify(c));
     return ask({ op: 'install', id: 'scoc-updater' });
 }).then((err) => idle().then(() => err)).then((err) => {
     const c = comp('scoc-updater');
