@@ -102,7 +102,11 @@ function buildNow(o) {
             keys.map((k) => ({ path: `keys/${k}`, from: `scoc/keys/${k}`, mode: '0644' }))),
         units: [{ name: `${ID}.service`, from: `scoc/${ID}.service`, runsInSafeMode: true }],
         enable: [{ unit: `${ID}.service`, target: 'multi-user.target' }],
-        recmgr: [ID]
+        recmgr: [ID],
+        // started right after the install (mgu-store's Install, or the deploy tool by hand), no restart of the unit
+        restart: [`${ID}.service`],
+        // mgu-store's Remove takes it away again: a tool is removable only when its component.json says so
+        uninstallable: true
     });
     add('component.json', JSON.stringify(component, null, 2) + '\n');
     return sourcesLib.packComponent({ id: ID, kind: 'tool', version: o.version, path: 'scoc' }, files).then((tgz) => {

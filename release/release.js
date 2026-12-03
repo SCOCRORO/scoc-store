@@ -212,13 +212,14 @@ function components(root = REPO) {
             throw new Error(`${dir}/component.json: needs id "${id}", kind "tool" and a x.y.z version`);
         }
         // SCOC Store: an updater that requires signed catalogs ships at least one key it lists, or it could
-        // install nothing again, its own update included (native/mgu-updater/js/signing.js)
+        // install nothing again, its own update included (native/mgu-updater/js/signing.js). Listed, never published.
+        let keyless = null;
         if (id === 'mgu-updater') {
             const conf = fs.readFileSync(path.join(root, dir, 'updater.conf'), 'utf8');
             const strict = /^\s*require_signed\s*=\s*all\s*$/m.test(conf);
             const keys = (c.files || []).filter((f) => /^keys\/[a-z0-9][a-z0-9._-]*\.pem$/.test(f.path) && fs.existsSync(path.join(root, dir, f.from)));
             if (strict && !keys.length) {
-                throw new Error(`${dir}: updater.conf requires signed catalogs but component.json ships no keys/<keyId>.pem`);
+                keyless = `${dir}: updater.conf requires signed catalogs but component.json ships no keys/<keyId>.pem: not published`;
             }
         }
         out.push(Object.assign({
@@ -232,6 +233,7 @@ function components(root = REPO) {
             // source files that carry the version too, as VERSION = 'x.y.z'
             versionFiles: c.versionFiles || [],
             changelog: `${dir}/CHANGELOG.md`,
+            keyless,
             shipped,
             listed: [],
             artifact: null
@@ -995,7 +997,9 @@ function cmdPublish(ids, dryRun, stamped) {
             const checked = GATED.includes(c.id) && publishTarget.describe().startsWith('github:') && (!p || p.version !== e.version);
             const source = checked ? sourceCommit(c) : '';
             const gate = checked && gateProblem(c, source ? publishTarget.commitStatus(source, `release-check/${c.id}`) : null, source);
-            if (!b || b.artifact.sha256 !== e.artifact.sha256) {
+            if (c.keyless) {
+                skipped.push(c.keyless);
+            } else if (!b || b.artifact.sha256 !== e.artifact.sha256) {
                 skipped.push(`${e.id}@${e.version} builds differently each time`);
             } else if (next.length) {
                 skipped.push(`${e.id}@${e.version} requires ${next.join(', ')} "${NEXT}": stamp first`);

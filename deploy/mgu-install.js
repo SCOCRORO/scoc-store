@@ -104,12 +104,9 @@ const HEAD_UNIT = 0x63;
 const LAST_ENET = path.join(os.homedir(), '.cache', 'mgu-store', 'last_hu_enet_ip');
 /* run as `node -` with the script on stdin */
 const FROM_STDIN = __filename === '[stdin]';
-/* the updater's sources first-install seeds when it has none (deploy/sources.json) */
-const SOURCES = { schema: 1, sources: [{ id: 'mgu-store', type: 'github', repo: STORE_REPO, builtin: true },
-    { id: 'cauliflowermossgrape_idrive7-apps', type: 'github', repo: 'cauliflowermossgrape/idrive7-apps', channel: 'branch' },
-    { id: 'robertnisipeanu_idrive-apps', type: 'github', repo: 'robertnisipeanu/idrive-apps', channel: 'releases' },
-    { id: 'iteriodev_car-apps', type: 'github', repo: 'IterioDev/car-apps', channel: 'tags' },
-    { id: 'hexlay_idrive7-system-monitor', type: 'github', repo: 'hexlay/idrive7-system-monitor', channel: 'branch' }] };
+/* the updater's sources first-install seeds when it has none (deploy/sources.json). SCOC Store: the built-in
+ * source alone, no community repos (SCOC_STORE.md, trust model; updater.conf default_sources is empty too) */
+const SOURCES = { schema: 1, sources: [{ id: 'mgu-store', type: 'github', repo: STORE_REPO, builtin: true }] };
 /* the installed deploy tool */
 const DEPLOY = '/var/opt/mgu-deploy/mgu-deploy.sh';
 const UPDATER_JS = '/var/opt/mgu-updater/current/updater.js';

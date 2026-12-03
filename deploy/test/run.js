@@ -8364,8 +8364,8 @@ function testMguInstall() {
         check('mgu-install: an unknown option is a usage error', r.status === 2 && r.stderr.includes('unknown option --source'), r.out);
         check('mgu-install: seeds the same sources as deploy/hu', JSON.stringify(require(MGU_INSTALL).SOURCES) ===
             JSON.stringify(readJson(path.join(DEPLOY, 'sources.json'))));
-        const defaults = /^default_sources = (.*)$/m.exec(fs.readFileSync(path.join(DEPLOY, '..', 'native', 'mgu-updater', 'updater.conf'), 'utf8'));
-        check('sources: the installers seed the updater\'s default sources', !!defaults && JSON.stringify(defaults[1].split(' ')) ===
+        const defaults = /^default_sources[ \t]*=[ \t]*(.*)$/m.exec(fs.readFileSync(path.join(DEPLOY, '..', 'native', 'mgu-updater', 'updater.conf'), 'utf8'));
+        check('sources: the installers seed the updater\'s default sources', !!defaults && JSON.stringify(defaults[1].split(' ').filter(Boolean)) ===
             JSON.stringify(readJson(path.join(DEPLOY, 'sources.json')).sources.filter((x) => !x.builtin).map((x) => `${x.repo}:${x.channel}`)),
             defaults && defaults[1]);
 
@@ -11647,7 +11647,74 @@ function testUpkeepAndSafety() {
         cacheRes.c === 'autostart' && cacheRes.r1 === 1 && cacheRes.r2 === 2, JSON.stringify(cacheRes) + br.stderr);
 }
 
+/* SCOC: upstream's deploy tool installs and removes scoc-updater (release/scoc_beside.js) next to mgu-store. */
+function testScocKit() {
+    // the kit as release/scoc_beside.js builds it, with the test root key (SCOC_KIT: a kit built elsewhere)
+    let kit = process.env.SCOC_KIT;
+    if (!kit) {
+        const out = fs.mkdtempSync(path.join(T, 'scoc-'));
+        cp.execFileSync(process.execPath, [path.join(HERE, '..', '..', 'release', 'scoc_beside.js'),
+            '--keys', path.join(HERE, '..', '..', 'native', 'mgu-updater', 'test', 'fixtures', 'signing', 'root2'), '--out', out]);
+        kit = path.join(out, 'scoc-updater@1.0.0.tgz');
+    }
+    const root = fakeRoot();
+    const listAll = (rel) => {
+        const out = [];
+        (function walk(d) {
+            if (!fs.existsSync(d)) return;
+            fs.readdirSync(d).forEach((n) => { const f = path.join(d, n); out.push(path.relative(root.R, f)); if (fs.lstatSync(f).isDirectory() && !fs.lstatSync(f).isSymbolicLink()) walk(f); });
+        })(root.p(rel));
+        return out;
+    };
+    // mgu-store on the unit: its uplink and its updater (a stand-in with its own state)
+    let r = root.run(['install', '--artifact', namedTool('mgu-uplink', '1.0.0'), '--yes']);
+    check('scoc: mgu-uplink installed', r.status === 0, r.out);
+    r = root.run(['install', '--artifact', namedTool('mgu-updater', '0.8.65', (c) => { c.internet = true; c.uids = 'state/internet-uids'; }), '--yes']);
+    fs.mkdirSync(root.p('var/opt/mgu-updater/state'), { recursive: true });
+    fs.writeFileSync(root.p('var/opt/mgu-updater/state/internet-uids'), '12990\n');
+    fs.writeFileSync(root.p('var/opt/mgu-updater/sources.json'), '{"schema":1,"sources":[]}\n');
+    fs.mkdirSync(root.p('var/opt/mgu-uplink/uids.d'), { recursive: true });
+    fs.writeFileSync(root.p('var/opt/mgu-uplink/uids.d/mgu-updater'), '12990\n');
+    check('scoc: mgu-updater installed', r.status === 0, r.out);
+    const mguBefore = treeHash(root.p('var/opt/mgu-updater'), () => false).hash + ' ' + fs.readFileSync(root.p('var/opt/mgu-uplink/uids.d/mgu-updater'), 'utf8');
+    const recBefore = fs.readFileSync(root.p('etc/recmgr-restartlist.conf'), 'utf8');
+    // check, then install the kit
+    r = root.run(['check', '--artifact', kit]);
+    check('scoc: check accepts the kit', r.status === 0 && r.stdout.includes('scoc-updater 1.0.0 ok'), r.out);
+    r = root.run(['install', '--artifact', kit, '--yes']);
+    check('scoc: install exits 0', r.status === 0, r.out);
+    const D = root.tool('scoc-updater');
+    check('scoc: /var/opt/scoc-updater/current with its conf, keys and code', fs.readlinkSync(path.join(D, 'current')) === 'versions/1.0.0' &&
+        /self_id = scoc-updater/.test(fs.readFileSync(path.join(D, 'current', 'updater.conf'), 'utf8')) && fs.readdirSync(path.join(D, 'current', 'keys')).some((n) => /\.pem$/.test(n)) &&
+        fs.existsSync(path.join(D, 'current', 'updater.js')) && (fs.statSync(path.join(D, 'current', 'mgu-updater')).mode & 0o111) !== 0);
+    check('scoc: its unit installed and enabled', fs.existsSync(root.p('etc/systemd/system/scoc-updater.service')) &&
+        fs.existsSync(root.p('etc/systemd/system/multi-user.target.wants/scoc-updater.service')), listAll('etc/systemd/system').join('\n'));
+    check('scoc: started through systemctl', root.systemctlCalls().some((l) => /scoc-updater\.service/.test(l)), root.systemctlCalls().join('\n'));
+    check('scoc: recmgr knows it', fs.readFileSync(root.p('etc/recmgr-restartlist.conf'), 'utf8').indexOf('scoc-updater') >= 0, fs.readFileSync(root.p('etc/recmgr-restartlist.conf'), 'utf8'));
+    // the running updater writes its state, its uids and its uplink drop-in (uids.js)
+    fs.mkdirSync(path.join(D, 'state'), { recursive: true });
+    fs.mkdirSync(path.join(D, 'credentials'), { recursive: true });
+    fs.writeFileSync(path.join(D, 'state', 'internet-uids'), '13011\n');
+    fs.writeFileSync(path.join(D, 'state', 'uids.json'), '{"fetch":13011}\n');
+    fs.writeFileSync(path.join(D, 'state', 'trust.json'), '{}\n');
+    fs.writeFileSync(path.join(D, 'sources.json'), '{"schema":1,"sources":[]}\n');
+    fs.writeFileSync(root.p('var/opt/mgu-uplink/uids.d/scoc-updater'), '13011\n');
+    const mguMid = treeHash(root.p('var/opt/mgu-updater'), () => false).hash + ' ' + fs.readFileSync(root.p('var/opt/mgu-uplink/uids.d/mgu-updater'), 'utf8');
+    check('scoc: mgu-store\'s updater and its uplink drop-in untouched by the install', mguMid === mguBefore);
+    // mgu-store's Remove of it
+    r = root.run(['uninstall', 'scoc-updater', '--yes']);
+    check('scoc: uninstall exits 0', r.status === 0, r.out);
+    const left = listAll('var/opt/scoc-updater').concat(fs.existsSync(root.p('var/opt/mgu-uplink/uids.d/scoc-updater')) ? ['var/opt/mgu-uplink/uids.d/scoc-updater'] : [],
+        fs.existsSync(root.p('etc/systemd/system/scoc-updater.service')) ? ['the unit file'] : [], fs.existsSync(root.p('etc/systemd/system/multi-user.target.wants/scoc-updater.service')) ? ['the wants link'] : [],
+        fs.readFileSync(root.p('etc/recmgr-restartlist.conf'), 'utf8').indexOf('scoc-updater') >= 0 ? ['the recmgr entry'] : [], fs.existsSync(D) ? ['var/opt/scoc-updater'] : []);
+    console.log('SCOC-LEFT ' + JSON.stringify(left));
+    check('scoc: uninstall leaves nothing of it (folder, state, unit, wants link, recmgr, uplink drop-in)', left.length === 0, left.join('\n'));
+    const mguAfter = treeHash(root.p('var/opt/mgu-updater'), () => false).hash + ' ' + fs.readFileSync(root.p('var/opt/mgu-uplink/uids.d/mgu-updater'), 'utf8');
+    check('scoc: mgu-store\'s updater, its drop-in and recmgr list as before', mguAfter === mguBefore && fs.readFileSync(root.p('etc/recmgr-restartlist.conf'), 'utf8').replace(/\nmgu-deploy-verify/g, '') === recBefore.replace(/\nmgu-deploy-verify/g, ''), `${fs.readFileSync(root.p('etc/recmgr-restartlist.conf'), 'utf8')}\n---\n${recBefore}`);
+}
+
 const SUITES = [
+    testScocKit,
     testArtifact,
     testSelf,
     testRefusals,

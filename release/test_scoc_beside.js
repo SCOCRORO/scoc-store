@@ -28,7 +28,7 @@ build({ keys: path.join(T, 'none'), version: '1.0.0', out: T }).then(() => ok('n
         const val = (k) => { const m = new RegExp(`^${k}[ \\t]*=[ \\t]*(.*)$`, "m").exec(conf); return m ? m[1].trim() : undefined; };
         const unit = fs.readFileSync(path.join(x, 'units', 'scoc-updater.service'), 'utf8');
         ok('kit: id scoc-updater, its own unit, enabled, recmgr', c.id === 'scoc-updater' && c.units[0].name === 'scoc-updater.service' &&
-            c.enable[0].unit === 'scoc-updater.service' && c.recmgr.join() === 'scoc-updater');
+            c.enable[0].unit === 'scoc-updater.service' && c.recmgr.join() === 'scoc-updater' && c.restart.join() === 'scoc-updater.service' && c.uninstallable === true);
         ok('kit: requires only the deploy tool (nothing is built on the unit, no mgu-python)', Object.keys(c.requires).join() === 'mgu-deploy');
         ok('kit: every file has its sha256, the key is shipped', c.files.every((f) => /^[0-9a-f]{64}$/.test(f.sha256)) && fs.existsSync(path.join(x, 'files', 'keys', 'bench-1.pem')));
         ok('conf: its own identity and folders', val('self_id') === 'scoc-updater' && val('beside') === 'mgu-store' && val('state_dir') === '/var/opt/scoc-updater/state' &&

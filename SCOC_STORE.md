@@ -211,6 +211,30 @@ Still before a car:
 - a bench catalog with `scoc_garage`, signed under it;
 - checking what the deploy tool's `uninstall scoc-updater` leaves in `/var/opt/scoc-updater` (state, credentials) and in the uplink's `uids.d`.
 
+**Phase 2, the first time: installed from mgu-store itself, from a USB stick** (decided 2026-12-03)
+mgu-store installs scoc-updater as one of its own tools, so **mgu-store's Remove takes it away**: no SSH and no deploy commands by hand.
+
+```
+node release/scoc_stick.js /media/<stick> --keys <bench keys> --sign-key <bench-1.key> --key-id bench-1
+```
+
+1. Plug the stick into the car. mgu-store reads `mgu-repo/scoc/catalog.json` as the source `usb:<label>/mgu-repo/scoc` and lists **SCOC Store (test)**, a removable tool.
+2. Install it in mgu-store. It starts as `scoc-updater.service` (`restart` in its component.json: no restart of the unit).
+3. Look at it:
+   - over SSH: `node /var/opt/scoc-updater/current/updater.js status`;
+   - its log: `/tmp/scoc-updater.log`.
+
+   It reads the same stick, accepts the catalog's bench signature and lists itself, as installed by mgu-store: not its own to change. The built-in GitHub source, unsigned, is refused.
+4. Remove it in mgu-store.
+
+Checked on the PC, with upstream's own code:
+- **upstream's updater** (`release/test_scoc_stick.sh`, Docker, Node 8.16.2) lists it from the stick as a removable tool, installs it through the deploy tool, and removes it;
+- **upstream's deploy tool** (`testScocKit` in `deploy/test/run.js`, its fake unit):
+  - installs the kit and enables and starts its unit, with recmgr listing it;
+  - leaves mgu-store's updater, its uplink drop-in and its recmgr entries untouched;
+  - on uninstall, removes everything of it: folder, state, unit, wants link, recmgr entry, uplink drop-in;
+- **the kit started as its unit would** (container shaped like a unit, mgu-store's folder read-only): it ran, read the stick, took the signed catalog, and wrote only under `/var/opt/scoc-updater`, `/run/scoc-updater` and `/dev/shm/scoc-updater`.
+
 **Phase 3: the migration** (designed above), after phase 2 has run on a car for a while.
 
 ## How an owner adds an app: the check server
