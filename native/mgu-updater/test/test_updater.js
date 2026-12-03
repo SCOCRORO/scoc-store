@@ -4586,6 +4586,119 @@ function testAppRemove() {
         });
 }
 
+/* SCOC Store beside mgu-store (updater.conf self_id, beside; release/scoc_beside.js): on a unit where
+ * mgu-store installed apps and tools, scoc-updater installs and removes only what it installed itself.
+ * Whatever path asks for it (a Remove, an install over, an update, a rollback), the deploy tool never
+ * runs on mgu-store's components; nothing of them is adopted; safe mode is not touched. */
+function testBeside() {
+    const { Updater } = require('../js/updater');
+    const signing = require('../js/signing');
+    const FIXK = path.join(__dirname, 'fixtures', 'signing');
+    const M = path.join(T, 'beside');
+    const opt = path.join(M, 'opt');
+    const oap = path.join(M, 'oap');
+    const state = path.join(M, 'state');
+    const cat = path.join(M, 'cat');
+    [M, opt, oap, state, cat, path.join(M, 'shm'), path.join(M, 'media')].forEach(mkdirp);
+    const deployLog = path.join(M, 'deploy.log');
+    fs.writeFileSync(deployLog, '');
+    Object.assign(process.env, { TOOL_ROOT: opt, OAP_ROOT: oap, FAKE_DEPLOY_LOG: deployLog });
+    delete process.env.FAKE_LEASE;
+    delete process.env.FAKE_PENDING;
+    delete process.env.FAKE_UNIT_HMI;
+    const deploySh = path.join(M, 'mgu-deploy.sh');
+    fs.writeFileSync(deploySh, DEPLOY_SH, { mode: 0o755 });
+    const tool = (id, version, extra) => {
+        mkdirp(path.join(opt, id, 'versions', version));
+        fs.writeFileSync(path.join(opt, id, 'versions', version, 'component.json'), JSON.stringify(Object.assign({ id, kind: 'tool', version }, extra || {})));
+        fs.symlinkSync(`versions/${version}`, path.join(opt, id, 'current'));
+    };
+    // what mgu-store put on the unit
+    tool('mgu-deploy', '0.6.0');
+    tool('mgu-updater', '0.8.0');
+    tool('gate-tool', '1.0.0', { uninstallable: true });
+    const installed = (id, version, uid) => {
+        mkdirp(path.join(oap, 'oap_12201', 'data', 'apps'));
+        mkdirp(path.join(oap, `oap_${uid}`, 'source'));
+        fs.writeFileSync(path.join(oap, 'oap_12201', 'data', 'apps', `${id}.json`), JSON.stringify({ userId: uid }));
+        fs.writeFileSync(path.join(oap, `oap_${uid}`, 'source', 'package.json'), JSON.stringify({ name: id, version }));
+    };
+    installed('robertn_store', '0.9.0', 12470);
+    installed('foreign_app', '1.0.0', 12471);
+    // SCOC's signed catalog: a new app, and newer versions of mgu-store's app and tool under the same ids
+    const listed = [entry(appTgz(cat, 'scoc_test_app', '1.0.0'), 'app', 'SCOC test'), entry(appTgz(cat, 'foreign_app', '2.0.0'), 'app', 'Foreign'),
+        entry(toolKit(cat, 'gate-tool', '2.0.0', {}, { uninstallable: true }), 'tool', 'Gate')].map((e) => Object.assign(e, { uninstallable: true }));
+    const signed = signing.signCatalog({ schema: 2, commit: 'test', components: listed }, fs.readFileSync(path.join(FIXK, 'test-key.key'), 'utf8'), 'test-key', { days: 7 });
+    fs.writeFileSync(path.join(cat, 'catalog.json'), JSON.stringify(signed, null, 2));
+    const sources = path.join(M, 'sources.json');
+    fs.writeFileSync(sources, JSON.stringify({ schema: 1, sources: [{ id: 'scoc-store', type: 'file', path: cat, builtin: true }] }));
+    const conf = {
+        sources, credentials_dir: path.join(M, 'cred'), state_dir: state, tool_root: opt, oap_root: oap, mainapp_uid: '12201',
+        store_app: 'scoc_store', deploy: deploySh, lease: path.join(M, 'lease.json'), ca_file: '',
+        github_api: API, github_web: GH_WEB, github_raw: RAW, github_codeload: CODELOAD, github_client_id: '', builtin_repo: 'robertnisipeanu/mgu-store',
+        fetch_uid: String(FETCH_UID), fetch_gid: String(FETCH_UID), build_uid: '12995', build_gid: '12995',
+        build_timeout_s: '3', build_max_bytes: String(8 << 20), repo_max_bytes: String(8 << 20),
+        mounts: path.join(M, 'mounts'), usb_roots: path.join(M, 'media'), web_secret: path.join(M, 'web-secret'), web_uid: '12996', web_gid: '12202',
+        socket: path.join(M, 'shm', 'updater.sock'), socket_group: 'staff', deploy_tool: 'mgu-deploy', uplink_tool: 'mgu-uplink',
+        bootstrap_check_s: '6', privacy_tool: '', reboot: '',
+        self_id: 'scoc-updater', self_source: 'scoc-store', beside: 'mgu-store', run_dir: path.join(M, 'run'),
+        require_signed: 'all', trust_keys: FIXK, trust_state: path.join(state, 'trust.json')
+    };
+    fs.writeFileSync(conf.mounts, 'proc /proc proc rw 0 0\n');
+    const u = new Updater(conf);
+    const comp = (id) => u.state().components.find((c) => c.id === id) || {};
+    const priv = (req) => ask(conf.socket, Object.assign({ secret: u.secret }, req));
+    const log = () => fs.readFileSync(deployLog, 'utf8');
+    const own = () => { try { return JSON.parse(fs.readFileSync(path.join(state, 'scoc-installed.json'), 'utf8')).ids; } catch (e) { return []; } };
+    const idle = (what) => until(() => u.state(), (st) => !st.busy && !st.components.some((c) => c.queued), 30000, what);
+    const done = () => {
+        u.server.close();
+        identityBack();
+    };
+    // the module's identity is the last Updater's: give the other scenarios mgu-store's back
+    const identityBack = () => require('../js/updater').identity({});
+    return u.serve()
+        .then(() => u.refresh())
+        .then(() => u.check())
+        .then(() => {
+            ok('beside: the signed catalog is read', comp('scoc_test_app').version === '1.0.0', JSON.stringify(u.state().sources));
+            ok('beside: mgu-store\'s app and tool, though uninstallable on their own, are not removable here',
+                comp('foreign_app').installed === '1.0.0' && comp('foreign_app').uninstallable === false && comp('gate-tool').uninstallable === false,
+                JSON.stringify([comp('foreign_app'), comp('gate-tool')]));
+            ok('beside: nothing of mgu-store is adopted', !u.origins.foreign_app && !u.origins['gate-tool'] && !u.origins.robertn_store, JSON.stringify(u.origins));
+            return Promise.all([priv({ op: 'uninstall', id: 'foreign_app' }), priv({ op: 'uninstall', id: 'gate-tool' }), priv({ op: 'uninstall', id: 'mgu-updater' })]);
+        })
+        .then((errs) => idle('removals refused').then(() => errs))
+        .then((errs) => {
+            ok('beside: removing mgu-store\'s app, tool or updater is refused, the deploy tool never runs', errs.every((e) => !!e) && !/^uninstall/m.test(log()),
+                `${JSON.stringify(errs)} ${log()}`);
+            return Promise.all([ask(conf.socket, { op: 'install', id: 'foreign_app' }), ask(conf.socket, { op: 'install', id: 'gate-tool' })]);
+        })
+        .then(() => idle('installs over mgu-store\'s'))
+        .then(() => {
+            ok('beside: an install or update over mgu-store\'s app or tool never reaches the deploy tool', !/foreign_app@|gate-tool@/.test(log()) &&
+                comp('foreign_app').installed === '1.0.0' && u.installedVersion('gate-tool', 'tool') === '1.0.0', log());
+            return ask(conf.socket, { op: 'install', id: 'scoc_test_app' });
+        })
+        .then((err) => idle('scoc_test_app installed').then(() => err))
+        .then((err) => {
+            ok('beside: SCOC\'s own app installs through the deploy tool and is recorded as SCOC\'s', err === null &&
+                /^install .*scoc_test_app@1\.0\.0/m.test(log()) && own().indexOf('scoc_test_app') >= 0, `${err} ${log()} ${JSON.stringify(own())}`);
+            return priv({ op: 'uninstall', id: 'scoc_test_app' });
+        })
+        .then((err) => idle('scoc_test_app removed').then(() => err))
+        .then((err) => {
+            ok('beside: and is removed through it', err === null && /^uninstall scoc_test_app --yes$/m.test(log()) && own().indexOf('scoc_test_app') < 0,
+                `${err} ${log()}`);
+            ok('beside: safe mode and the SDK donor (whole-unit actions) are refused', !!u.besideRefusal(['safe-mode', 'off', '--yes']) && !!u.besideRefusal(['sdk-donor']));
+            ok('beside: the identity is scoc-updater, mgu-store\'s updater is another component', u.identity.self === 'scoc-updater' && u.identity.beside === 'mgu-store');
+            done();
+        }, (e) => {
+            done();
+            throw e;
+        });
+}
+
 /* Apps of ours oapcontroller's wipe took, installed again from the package
  * the deploy tool keeps (once per start, not while its guard holds app
  * changes back, never one removed on purpose); and the tile line after an
@@ -7628,6 +7741,7 @@ function main() {
             .then(() => testIdrive7(certs).catch((e) => ok('idrive7-apps installer scenario', false, e.stack)))
             .then(() => testIcons().catch((e) => ok('icons scenario', false, e.stack)))
             .then(() => testAppRemove().catch((e) => ok('app remove scenario', false, e.stack)))
+            .then(() => testBeside().catch((e) => ok('beside scenario', false, e.stack)))
             .then(() => testSelfRepair().catch((e) => ok('self-repair scenario', false, e.stack)))
             .then(() => testFirmwareSetup().catch((e) => ok('firmware setup scenario', false, e.stack)))
             .then(() => testUndo().catch((e) => ok('undo scenario', false, e.stack)))

@@ -13,7 +13,7 @@
 # The shell keeps the script it runs open, so it runs a copy in /run: an
 # open file of a version folder deleted meanwhile (an update or a reinstall
 # prunes it) would fail the read-only remount of /var/opt at shutdown.
-RUN=/run/mgu-updater
+RUN=${MGU_UPDATER_RUN:-/run/mgu-updater}
 if [ "$0" != "$RUN/supervisor" ]; then
     mkdir -p "$RUN" && cp "$0" "$RUN/supervisor.new" && mv "$RUN/supervisor.new" "$RUN/supervisor" &&
         exec /bin/sh "$RUN/supervisor"

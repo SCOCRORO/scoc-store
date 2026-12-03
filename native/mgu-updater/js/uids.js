@@ -35,7 +35,8 @@ const fs = require('fs');
 const path = require('path');
 const cp = require('child_process');
 
-const SELF = 'mgu-updater';
+// the uplink drop-in this updater writes (uids.d/<self_id>): SCOC Store beside mgu-store has its own
+const selfOf = (conf) => String((conf && conf.self_id) || 'mgu-updater').trim();
 const ROLES = ['build', 'fetch', 'web'];
 const MAX_UID = 60000; // login.defs UID_MAX
 const MAINAPPS = [{ root: '/usr/lib/oap-mainapp', hmi: 'HmiMain3D' }, { root: '/usr/lib/oap-mainapp21', hmi: 'Hmi8' }];
@@ -138,7 +139,7 @@ function taken(conf, cfg, withProcs) {
     });
     lines(path.join(mgr, 'security', 'uids.txt')).forEach((l) => add(l.split('=')[0]));
     const dropins = path.join(conf.tool_root || '/var/opt', conf.uplink_tool || 'mgu-uplink', 'uids.d');
-    list(dropins).filter((n) => n !== SELF && !/^\./.test(n)).forEach((n) => {
+    list(dropins).filter((n) => n !== selfOf(conf) && !/^\./.test(n)).forEach((n) => {
         lines(path.join(dropins, n)).forEach((l) => l.split('#')[0].split(/[\s,]+/).forEach(add));
     });
     (cfg ? cfg.own : []).forEach(add);
@@ -345,7 +346,7 @@ class ServiceUids {
             const uplink = path.join(conf.tool_root || '/var/opt', conf.uplink_tool || 'mgu-uplink');
             if (fs.existsSync(path.join(uplink, 'current'))) {
                 mkdirp(path.join(uplink, 'uids.d'));
-                writeIfChanged(path.join(uplink, 'uids.d', SELF), text);
+                writeIfChanged(path.join(uplink, 'uids.d', selfOf(this.conf)), text);
             }
         } catch (e) {
             this.log(`uids: the uplink drop-in: ${e.message}`);

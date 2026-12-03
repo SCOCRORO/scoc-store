@@ -39,9 +39,11 @@ const { Stats } = require('./stats');
 const ID = catalogLib.ID;
 
 const HERE = __dirname;
-const SELF = 'mgu-updater';
+// SCOC Store: the updater's identity comes from updater.conf (self_id, self_source, run_dir; identity()), so the
+// same code runs as mgu-updater or, beside mgu-store, as scoc-updater
+let SELF = 'mgu-updater';
 // the tools the Store's setup installs: the updater never removes them (the computer's uninstall does)
-const STORE_TOOLS = ['mgu-deploy', 'app-privacy', 'mgu-updater', 'mgu-python', 'mgu-render', 'mgu-uplink'];
+let STORE_TOOLS = ['mgu-deploy', 'app-privacy', 'mgu-updater', 'mgu-python', 'mgu-render', 'mgu-uplink'];
 // the deploy tool's exit status when its MainApp guard stopped the run: what it changed stays
 const GUARD_STOPPED = 3;
 const HANDOVER_EXIT = 75;
@@ -728,7 +730,7 @@ class Scratch {
     }
 
     get dir() {
-        return this.conf.scratch_dir || '/run/mgu-updater/scratch';
+        return this.conf.scratch_dir || path.join(this.conf.run_dir || '/run/mgu-updater', 'scratch');
     }
 
     get max() {
@@ -924,7 +926,7 @@ class Fetcher {
             if (!this.rootsCached && process.getuid() === 0) {
                 this.rootsCached = true;
                 try {
-                    mkdirp('/run/mgu-updater', 0o755);
+                    mkdirp(this.conf.run_dir || '/run/mgu-updater', 0o755);
                     require('./certs').nodeRoots();
                 } catch (e) { /* worker scans on its own */ }
             }
@@ -1202,7 +1204,24 @@ class Fetcher {
 
 /* ---- the daemon ----------------------------------------------------------- */
 
-const SELF_SOURCE_ID = 'mgu-store';
+let SELF_SOURCE_ID = 'mgu-store';
+
+/* SCOC Store: the identity updater.conf gives (defaults: mgu-store's). beside = <store>: another store's updater
+ * runs on the unit; this one changes only what it installed itself (Updater.besideRefusal). */
+function identity(conf) {
+    const id = String(conf.self_id || 'mgu-updater').trim();
+    if (!ID.test(id)) {
+        throw new Error(`updater.conf self_id: ${id} is not an id`);
+    }
+    SELF = id;
+    SELF_SOURCE_ID = String(conf.self_source || 'mgu-store').trim() || 'mgu-store';
+    STORE_TOOLS = ['mgu-deploy', 'app-privacy', 'mgu-updater', 'mgu-python', 'mgu-render', 'mgu-uplink']
+        .concat(SELF !== 'mgu-updater' ? [SELF] : []);
+    if (conf.run_dir && !process.env.MGU_CERTS_CACHE) {
+        process.env.MGU_CERTS_CACHE = path.join(conf.run_dir, 'node-roots.pem');
+    }
+    return { self: SELF, source: SELF_SOURCE_ID, beside: String(conf.beside || '').trim() || null, runDir: conf.run_dir || '/run/mgu-updater' };
+}
 
 /* IterioDev's App Manager and its iPhone tether: the Store and mgu-uplink
  * replace them, so whichever source lists them, they are not installed
@@ -1432,6 +1451,7 @@ function writeAs(file, text, uid, gid, groups) {
 class Updater {
     constructor(conf) {
         this.conf = conf;
+        this.identity = identity(conf);
         this.version = selfVersion();
         this.uids = new ServiceUids(conf, (l) => console.log(l));
         const picked = this.uids.ensure();
@@ -1794,6 +1814,10 @@ class Updater {
      * no recorded origin, the only one listing it. Else none: two of that
      * title and neither built in, or none of it. */
     openLead(id, origins, recorded) {
+        // SCOC Store beside another store: what that store installed stays its own, never adopted
+        if (this.identity && this.identity.beside) {
+            return null;
+        }
         const have = installedApp(this.conf, id, true) || installedTool(this.conf, id);
         const titled = origins.filter((g) => have.title && g.best.entry.title === have.title);
         const builtin = titled.filter((g) => this.stored.some((d) => d.builtin && d.id === g.origin));
@@ -1854,7 +1878,7 @@ class Updater {
             Object.keys(c.requires).filter((k) => ID.test(k) && k !== id && catalogLib.SEMVER.test(c.requires[k]))
                 .reduce((o, k) => Object.assign(o, { [k]: c.requires[k] }), {}) : {};
         return { entry: catalogLib.checkExtras({ id, kind: i.kind, version: i.version, title: i.title || id, requires,
-            uninstallable: kept.indexOf(id) < 0 && (i.kind !== 'tool' || c.uninstallable === true),
+            uninstallable: kept.indexOf(id) < 0 && (i.kind !== 'tool' || c.uninstallable === true) && !this.besideRefusal(['uninstall', id]),
             mguProvides: i.kind === 'tool' && typeof c.mguProvides === 'string' ? c.mguProvides : null,
             artifact: { name: '', size: null, sha256: null }, unlisted: true }),
         source: source || (this.adopted.imported.indexOf(id) >= 0 ? IMPORTED : null) };
@@ -1947,7 +1971,8 @@ class Updater {
         const kept = this.unremovable();
         map.forEach((r, key) => {
             const why = REPLACED[r.entry.installAs || r.entry.listedId || r.entry.id];
-            const uninstallable = kept.indexOf(r.entry.installAs || r.entry.id) < 0 && (r.entry.kind === 'app' || r.entry.uninstallable === true);
+            const uninstallable = kept.indexOf(r.entry.installAs || r.entry.id) < 0 && (r.entry.kind === 'app' || r.entry.uninstallable === true) &&
+                !this.besideRefusal(['uninstall', r.entry.installAs || r.entry.id]);
             if (why || uninstallable !== r.entry.uninstallable) {
                 map.set(key, { entry: Object.assign({}, r.entry, why ? { blocked: why } : {}, { uninstallable }), source: r.source });
             }
@@ -3240,7 +3265,7 @@ class Updater {
         const rec = this.origins[unit];
         const owner = this.installedOf(unit, r.entry.kind) ? all.get(unit) || r :
             rec ? Array.from(all.values()).find((o) => (o.entry.installAs || o.entry.id) === unit && this.originOf(o.source) === rec.source) || r : r;
-        return owner === r && r.entry.uninstallable && this.unremovable().indexOf(r.entry.installAs || id) < 0;
+        return owner === r && r.entry.uninstallable && this.unremovable().indexOf(r.entry.installAs || id) < 0 && !this.besideRefusal(['uninstall', unit]);
     }
 
     /* What the component of row o requires: its row's requirements and,
@@ -3649,6 +3674,9 @@ class Updater {
      * a repo's build script: the donor bundle, and the folder of the oap-sdk
      * module generated from it (mgu-deploy 0.3.2 and newer; else null). */
     sdkDonor() {
+        if (this.identity && this.identity.beside) {
+            return Promise.reject(new Error('SCOC Store builds nothing on the unit'));
+        }
         return new Promise((resolve, reject) => {
             cp.execFile(this.conf.deploy, ['sdk-donor', '--json'], { timeout: 300000, maxBuffer: 1 << 20 }, (err, stdout, stderr) => {
                 let d = null;
@@ -3919,7 +3947,7 @@ class Updater {
                 // a tool installed from another origin: the version it replaces is deactivated first
                 const rec = this.origins[id];
                 const moved = entry.kind === 'tool' && !!this.installedVersion(id, 'tool') && !!rec && rec.source !== this.originOf(item.source);
-                return this.deploy(verified, moved, !!item.auto);
+                return this.deploy(verified, moved, !!item.auto, false, id);
             })
             .then((code) => {
                 const stopped = code === GUARD_STOPPED;
@@ -4269,7 +4297,7 @@ class Updater {
                     return verified;
                 }).then(() => {
                     console.log(`${item.id}@${item.version}: install from its kept package`);
-                    return this.deploy(verified, false, true, true).then((code) => {
+                    return this.deploy(verified, false, true, true, item.id).then((code) => {
                         if (code !== 0 && code !== GUARD_STOPPED) {
                             throw new Error(`${this.deployError || 'install failed'}; ${item.id} stays removed until it is installed again`);
                         }
@@ -4395,6 +4423,9 @@ class Updater {
      * repository it came from (a public index, added as a source when
      * none reads it), else imported. Nothing is reinstalled. */
     takeOver() {
+        if (this.identity && this.identity.beside) {
+            return;
+        }
         this.takeOverIdrive7();
         const am = this.appmanager;
         if (am && am.present && (!am.record || am.record.removed) && !this.adoptTried) {
@@ -4510,9 +4541,9 @@ class Updater {
     /* otherSource: the artifact replaces an installed tool another origin
      * installed. keep: the updater's own repair, which leaves the deploy
      * tool's safe mode on (a deploy tool before it ignores the option). */
-    deploy(file, otherSource, keep, repair) {
+    deploy(file, otherSource, keep, repair, target) {
         return this.deployTool(['install', '--artifact', file, '--yes'].concat(otherSource ? ['--other-source'] : [], keep ? ['--keep-safe-mode'] : [],
-            repair ? ['--repair'] : []))
+            repair ? ['--repair'] : []), target)
             .then((code) => this.checkUids().then(() => code));
     }
 
@@ -4562,7 +4593,68 @@ class Updater {
      * runs in a process group of its own: one still running after
      * deploy_timeout_s is stopped with everything it started (SIGTERM, then
      * SIGKILL 10 s later) and counts as failed. */
-    deployTool(args) {
+    /* SCOC Store beside another store (updater.conf beside): the ids SCOC Store installed itself, kept in
+     * state_dir/scoc-installed.json. */
+    besideOwn() {
+        try {
+            const ids = readJson(path.join(this.conf.state_dir, 'scoc-installed.json')).ids;
+            return Array.isArray(ids) ? ids.filter((x) => ID.test(x)) : [];
+        } catch (e) {
+            return [];
+        }
+    }
+
+    besideRecord(id, add) {
+        const ids = this.besideOwn().filter((x) => x !== id).concat(add ? [id] : []);
+        mkdirp(this.conf.state_dir, 0o755);
+        writeAtomic(path.join(this.conf.state_dir, 'scoc-installed.json'), JSON.stringify({ ids }, null, 1) + '\n');
+    }
+
+    /* Why the deploy tool may not run args beside another store, or null. Every change to the unit goes
+     * through the deploy tool, so this is where SCOC Store keeps its hands off the other store's apps and
+     * tools, whatever path asked (a removal, an update, a repair, an adoption, a rollback). target: the id
+     * an install installs. */
+    besideRefusal(args, target) {
+        const beside = this.identity && this.identity.beside;
+        if (!beside) {
+            return null;
+        }
+        const op = args[0];
+        const own = this.besideOwn();
+        const id = op === 'install' ? target : args[1];
+        if (op === 'install') {
+            if (!id || !ID.test(id)) {
+                return 'an install without its id';
+            }
+            const there = this.installedVersion(id, 'app') || this.installedVersion(id, 'tool');
+            return !there || own.indexOf(id) >= 0 ? null : `${id} was installed by ${beside}, not by SCOC Store: left as it is`;
+        }
+        if (op === 'uninstall' || op === 'rollback') {
+            return id && own.indexOf(id) >= 0 ? null : `${id} was not installed by SCOC Store: left to ${beside}`;
+        }
+        return `${op}: not done beside ${beside} (it acts on the whole unit)`;
+    }
+
+    deployTool(args, target) {
+        const refused = this.besideRefusal(args, target);
+        if (refused) {
+            this.deployError = refused;
+            console.log(`beside: refused deploy ${args.slice(0, 2).join(' ')}${target ? ` (${target})` : ''}: ${refused}`);
+            return Promise.resolve(2);
+        }
+        if (this.identity && this.identity.beside) {
+            return this.deployToolRun(args).then((code) => {
+                const id = args[0] === 'install' ? target : args[1];
+                if (code === 0 && (args[0] === 'install' || args[0] === 'uninstall')) {
+                    this.besideRecord(id, args[0] === 'install');
+                }
+                return code;
+            });
+        }
+        return this.deployToolRun(args);
+    }
+
+    deployToolRun(args) {
         this.deployError = null;
         // what it changes is asked again
         this.answersKept = { status: null, privacy: null };
@@ -5632,6 +5724,6 @@ if (require.main === module) {
     cli(process.argv.slice(2));
 }
 
-module.exports = { Updater, repoId, Fetcher, loadConf, installedApp, installedTool, fileLog, mainappProcess,
+module.exports = { Updater, repoId, Fetcher, loadConf, identity, installedApp, installedTool, fileLog, mainappProcess,
     // tests: a stand-in phone page
     _setWeb: (w) => { webOverride = w; } };

@@ -149,7 +149,7 @@ node release/sign.js verify catalog.json
    - the Store app id `robertn_store`, and the same version numbers.
 
    Installing it today means **replacing** mgu-store, not running beside it.
-5. **Constructing an `Updater` writes** the uids it picks into `updater.local.conf`, mgu-store's file at the shared path.
+5. **Constructing an `Updater` writes** the uids it picks into `state_dir/uids.json`, and its fetch uid into the uplink's `uids.d/mgu-updater`: mgu-store's own drop-in, with the shared name. (Corrected: `updater.local.conf` itself is not written.)
 6. **It acts on its own:**
    - it updates itself (handover) and reinstalls apps MainApp wiped (`repairLost`);
    - it updates tools that do not work, and rolls the Store back after a failed trial;
@@ -157,7 +157,7 @@ node release/sign.js verify catalog.json
    - it mounts a tmpfs for its scratch, and restarts the unit on the Store's request.
 
    Two updaters would each do this to the same components.
-7. **Each would see the other's apps as "not from my sources"** and offer to remove them. Both would queue work for one deploy tool; whether the deploy tool locks between two callers is not verified.
+7. **Each would see the other's apps as "not from my sources"** and offer to remove them. Both queue work for one deploy tool, which does serialize its callers: a process lock (`/var/opt/mgu-deploy/lock`), and a second caller waits up to an hour.
 8. `deploy/mgu-install.js` (`uninstall`, `remove-all`) is the fork's installer: **not to be run in phase 1 or 2.**
 
 ## Testing on a car
@@ -180,13 +180,36 @@ ssh root@<head unit> node /tmp/scoc-test/car_check.js run            # car onlin
   - a real GitHub repo read through the uplink as mgu-store's fetch uid, then refused for having no SCOC signature (the path of fix 1).
 - Run in a Node 8.16.2 container shaped like a unit (read-only mgu-store files, every external command watched): all passed, nothing called.
 
-**Phase 2: beside mgu-store, one test app** (to build). A SCOC identity, and hands off what is not ours:
+**Phase 2: beside mgu-store, one test app.** Built and tested on the PC, not yet on a car. A SCOC identity, and hands off what is not ours:
 - id `scoc-updater`, `/var/opt/scoc-updater`, its own socket, port 8471, Store app `scoc_store`, versions 1.x;
 - its own local conf, its own fetch and build uids;
 - no self-update, bootstrap, privacy patch or reboot;
 - `repairLost`, removals and adoption only for what SCOC installed. Everything else is read-only, mgu-store's apps and tools included;
 - one app (`scoc_garage`) installed through the existing mgu-deploy, after checking that the deploy tool serializes two callers;
 - undo: remove that app and `/var/opt/scoc-updater` with the deploy tool. mgu-store is never touched.
+
+What is done:
+- **Identity from updater.conf.** `self_id`, `self_source`, `run_dir` (`updater.js identity()`); `uids.js` writes the uplink drop-in under `self_id`; the supervisor takes `MGU_UPDATER_RUN`. The defaults are mgu-store's, so the same code still runs as mgu-updater.
+- **`beside = mgu-store`, enforced where the deploy tool is called** (`besideRefusal` in `deployTool`). Every change to the unit goes through the deploy tool, so whatever path asks for one (a Remove, an install or update over an id, a repair, an adoption, a rollback), it runs only on ids SCOC Store installed itself (`state/scoc-installed.json`). Safe mode and the SDK donor, which act on the whole unit, are refused.
+- **Upstream of that, beside mode also:**
+  - does not adopt (`openLead`, App Manager, idrive7-apps);
+  - marks the other store's rows not removable;
+  - builds nothing on the unit.
+- **`release/scoc_beside.js`** builds the kit `scoc-updater@1.0.0.tgz`:
+  - its own unit, folders, socket, port 8471, log and Store app id;
+  - no reboot, privacy patch, Python, statistics or default sources;
+  - signed sources only, under the root keys given.
+
+  It refuses to build without a key.
+- **Tests on Node 8.16.2.**
+  - The updater suite: 717 passed. Of those, 9 are the beside scenario: mgu-store's app, tool and updater cannot be removed, installed over or adopted, the deploy tool never runs on them, and SCOC's own app installs and is removed.
+  - `release/test_scoc_beside.js`: the kit's identity, its conf, and reproducible bytes.
+
+Still before a car:
+- phase 1's output from the car;
+- a bench root key (generated offline by the owner, kept apart from the production keys);
+- a bench catalog with `scoc_garage`, signed under it;
+- checking what the deploy tool's `uninstall scoc-updater` leaves in `/var/opt/scoc-updater` (state, credentials) and in the uplink's `uids.d`.
 
 **Phase 3: the migration** (designed above), after phase 2 has run on a car for a while.
 
