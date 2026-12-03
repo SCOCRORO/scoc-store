@@ -1,6 +1,6 @@
 {
   "name": "scoc_store",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "SCOC Store: checked, signed apps for the car, in a dark store look. The screen of scoc-updater; changes nothing mgu-store installed",
   "private": false,
   "main": "javascript/runner.js",

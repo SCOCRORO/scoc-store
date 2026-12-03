@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.1
+
+- The tile in the car's menu has an id of its own. Until now it had the one of mgu-store's Store, so the menu kept a
+  single tile for both and SCOC Store never showed there, installed or not.
+
 ## 1.2.0
 
 - The SCOC wordmark (as on scoc.ro, its O a gauge in the M colours) beside "Store" on the Store tab.

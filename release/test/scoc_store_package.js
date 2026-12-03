@@ -65,13 +65,16 @@ ok('fits its disk limit', tgz.length < pkg.oapAppSettings.maxDiskUsage, `${tgz.l
 
 // its HMI identity: none shared with any other app
 const app = JSON.parse(mine('rhmiData/application.json')).application;
-const ids = (a) => [a.uuid, a.stringBundleUuid, a.resourceBundleUuid];
+// every id the HMI keys by: the application, its bundles and each menu tile (entry point): a tile's id shared with another
+// app's is one tile in the menu, so one of the two apps never shows (SCOC Store 1.0.0 to 1.2.0 shared the Store's)
+const ids = (a) => [a.uuid, a.stringBundleUuid, a.resourceBundleUuid].concat((a.entryPoints || []).map((e) => e.uuid));
 const others = fs.readdirSync(path.join(REPO, 'apps')).filter((d) => d !== 'scoc_store').map((d) => {
     const f = path.join(REPO, 'apps', d, 'package', 'rhmiData', 'application.json');
     return fs.existsSync(f) ? ids(JSON.parse(fs.readFileSync(f, 'utf8')).application) : [];
 }).reduce((a, b) => a.concat(b), []);
-ok('HMI ids of its own (application, strings, resources): none another app has', app.name === 'scoc_store' && pkg.name === 'scoc_store' &&
-    ids(app).every((u) => /^[0-9a-f-]{36}$/.test(u) && others.indexOf(u) < 0) && new Set(ids(app)).size === 3, JSON.stringify(ids(app)));
+ok('HMI ids of its own (application, strings, resources, its menu tile): none another app has', app.name === 'scoc_store' && pkg.name === 'scoc_store' &&
+    (app.entryPoints || []).length === 1 &&
+    ids(app).every((u) => /^[0-9a-f-]{36}$/.test(u) && others.indexOf(u) < 0) && new Set(ids(app)).size === 4, JSON.stringify(ids(app)));
 const texts = JSON.parse(mine('rhmiData/variantGroups/Common/texts/en_GB.json'));
 ok('its tile is named SCOC Store', texts.SID_STORE_TITLE === 'SCOC Store', texts.SID_STORE_TITLE);
 

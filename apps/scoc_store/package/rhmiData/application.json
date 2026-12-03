@@ -5,7 +5,7 @@
     "type": "OnlineApp",
     "name": "scoc_store",
     "vendor": "owner",
-    "version": "1.2.0",
+    "version": "1.2.1",
     "defaultLanguage": "en_GB",
     "uiDescriptions": [
       {
@@ -41,7 +41,7 @@
     "entryPoints": [
       {
         "name": "scoc_store",
-        "uuid": "48885673-681e-4b37-ad8c-88e716f3405c",
+        "uuid": "7b04aea0-677b-4daf-8641-30f294a3b333",
         "textId": "SID_STORE_TITLE",
         "icon": "store_icon.png",
         "insertionStateId": 20974,
