@@ -14,7 +14,7 @@
  */
 
 const M = 14;                 // the box's margin: the focus ring's room
-const RAIL = 150;
+const RAIL = 128;              // SCOC Store: the floating capsule and its room
 const NAV_ITEMS = 'Store, grid\nInstalled, check\nUSB, usb\nSettings, gear';
 const TEXT = 'text';
 const DIM = 'dim';
@@ -61,7 +61,7 @@ function compact(W, H) {
 
     const SAFE_W = 470;
     const FILTER_W = 420;
-    const ONLINE_W = 190;
+    const ONLINE_W = 130;          // SCOC Store: the status is a dot and a word, no pill
     const filterX = R - ONLINE_W - 20 - FILTER_W;
     const store = screen('store', 0, [
         title('Store'),

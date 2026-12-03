@@ -253,10 +253,14 @@ function storeView(m) {
     const name = sourceNames(list, srcs);
     const checking = !!(m.connected && m.st && m.st.catalog && m.st.catalog.checking);
     const online = m.connected && m.st && m.st.online;
+    const subtitle = busyRow ? { text: `${busy.phase === 'download' ? tr("Downloading {0} %", percent(busy)) : tr(PHASE[busy.phase] || 'Installing')} · ${nameOf(busyRow)}`, color: BLUE }
+        : { text: m.connected ? statusLine(st, true) : statusLine(null, false, m.secret), color: DIM };
+    // the brand on its home tab (a name: the same in every language), when the header has the room: no button in it, a short line
+    const brand = m.connected && m.st && safeModeOff(m).hidden && restartNow(m).hidden && String(subtitle.text || '').length <= 34;
     return {
-        title: { text: tr("Store") },
-        subtitle: busyRow ? { text: `${busy.phase === 'download' ? tr("Downloading {0} %", percent(busy)) : tr(PHASE[busy.phase] || 'Installing')} · ${nameOf(busyRow)}`, color: BLUE }
-            : { text: m.connected ? statusLine(st, true) : statusLine(null, false, m.secret), color: DIM },
+        // the brand on its home tab (a name: the same in every language); the short word while a button takes the header's room
+        title: { text: brand ? 'SCOC Store' : tr("Store") },
+        subtitle,
         filter: { sel: Math.max(0, FILTERS.indexOf(m.filter)), acts: FILTERS.map((f) => ({ do: 'filter', filter: f })) },
         online: { items: !m.connected ? [] : checking ? [{ text: tr("Checking"), color: BLUE, dot: true }]
             : online ? [{ text: tr("Online"), color: GREEN, dot: true }] : [{ text: tr("Offline"), color: AMBER, dot: true }] },

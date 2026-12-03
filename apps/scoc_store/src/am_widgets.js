@@ -61,19 +61,19 @@ function tabCells(b, o) {
 function tabs(cv, t, b, o) {
     const items = list(o.items), acc = C(t, o.color, t.accent), sz = o.size || Math.round(b.h * 0.34);
     // SCOC Store: 'joined' is a segmented control (a grey track, the chosen segment a lighter raised one)
-    const style = o.style || 'joined', { gap, cw } = tabCells(b, o), r = Math.min(style === 'joined' ? 20 : 12, b.h / 2), inset = Math.max(3, b.h * 0.07);
+    const style = o.style || 'joined', { gap, cw } = tabCells(b, o), r = style === 'joined' ? b.h / 2 : Math.min(12, b.h / 2), inset = Math.max(3, b.h * 0.07);
     if (style === 'joined') cv.roundRect(b.x, b.y, b.w, b.h, r, t.fill || t.track);
     if (style === 'underline') cv.fillRect(b.x, b.y + b.h - 2, b.w, 2, t.panelEdge);
     items.forEach((s, i) => {
         const x = b.x + i * (cw + gap), on = i === (o.sel | 0);
         if (style === 'chips' && !on) { cv.roundRect(x, b.y, cw, b.h, r, withAlpha(t.panelTop, 0.9)); cv.strokeRoundRect(x, b.y, cw, b.h, r, 1.5, t.panelEdge); }
         if (on && style === 'underline') cv.roundRect(x + cw * 0.15, b.y + b.h - 5, cw * 0.7, 5, 2.5, acc);
-        else if (on && style === 'joined') cv.roundRect(x + inset, b.y + inset, cw - 2 * inset, b.h - 2 * inset, r - inset, '#636366');
+        // SCOC Store: the chosen segment a white pill, its word dark
+        else if (on && style === 'joined') cv.roundRect(x + inset, b.y + inset, cw - 2 * inset, b.h - 2 * inset, r - inset, '#ffffff');
         else if (on) cv.roundRect(x, b.y, cw, b.h, r, acc);
-        else if (style === 'joined' && i && i !== (o.sel | 0) + 1) cv.fillRect(x, b.y + b.h * 0.28, 1.5, b.h * 0.44, t.fill2 || t.panelEdge);
         const font = on ? 'bold' : 'label';
         const ts = shrink(cv, s, cw - 16, sz, font);
-        mid(cv, fit(cv, s, cw - 16, ts, font), x + cw / 2, b.y + b.h / 2, ts, on ? t.text : t.dim, { align: 'center', font });
+        mid(cv, fit(cv, s, cw - 16, ts, font), x + cw / 2, b.y + b.h / 2, ts, on ? (style === 'joined' ? '#0b0b12' : t.text) : t.dim, { align: 'center', font });
     });
 }
 

@@ -8,6 +8,7 @@
  */
 const { Recorder } = require('./kit_record.js');
 const { theme: kitTheme } = require('./kit_themes.js');
+const { withAlpha } = require('./kit_canvas.js');
 const E = require('./am_elements.js');
 const W = require('./am_widgets.js');
 const S = require('./am_store_widgets.js');
@@ -53,6 +54,16 @@ function record(st, opts = {}) {
     if (st.bg !== 'none') {
         const a = st.bgArea === 'app' ? area : { x: 0, y: 0, w: tg.w, h: tg.h };
         rec.fillRect(a.x, a.y, a.w, a.h, st.bg && st.bg !== 'theme' ? st.bg : t.bg);
+        // SCOC Store: the page lit by two soft glows of the brand's colours, top left and bottom right
+        if (t.glow && (!st.bg || st.bg === 'theme')) {
+            rec.clip(a.x, a.y, a.w, a.h);
+            [[0.16, 0.0, 0.62, t.glow[0]], [0.92, 1.05, 0.55, t.glow[1]]].forEach(([fx, fy, fr, c]) => {
+                const cx = a.x + a.w * fx, cy = a.y + a.h * fy, r = a.h * fr;
+                // many faint discs, each smaller: a smooth falloff, no rings
+                for (let i = 0; i < 16; i++) rec.circle(cx, cy, r * (1 - i / 16), withAlpha(c, 0.011));
+            });
+            rec.noclip();
+        }
     }
     (st.components || []).forEach((c) => {
         const def = E.ELEMENTS[c.gpu];

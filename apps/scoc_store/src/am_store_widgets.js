@@ -52,7 +52,8 @@ function appIcon(cv, t, a, x, y, s, bg) {
 /** Pill with optional dot; returns its width. x = right edge when right. */
 function chip(cv, text, x, y, h, c, dot, right) {
     const s = Math.round(h * 0.44), d = h * 0.16, w = cv.textWidth(text, s) + h * 0.9 + (dot ? d * 3 : 0), x0 = right ? x - w : x;
-    cv.roundRect(x0, y, w, h, h / 2, withAlpha(c, 0.18));
+    // SCOC Store: a status (with a dot) is the dot and the word on the page; a fact is a tinted pill
+    if (!dot) cv.roundRect(x0, y, w, h, h / 2, withAlpha(c, 0.18));
     let tx = x0 + h * 0.45;
     if (dot) { cv.circle(tx + d, y + h / 2, d, c); tx += d * 3; }
     cv.text(text, tx, y + h / 2 + s * 0.36, s, c, { font: 'bold' });
@@ -142,7 +143,10 @@ function statePill(cv, t, a, cx, y, h, maxW, size, align, onColor) {
     else if (a.badge === 'update') { bg = BLUE; fg = '#ffffff'; }
     else if (a.badge === 'installed' && color === GREEN) fg = t.dim;
     else if (color !== t.dim && color !== BLUE) bg = withAlpha(color, 0.2);
-    cv.roundRect(x, y, w, h, h / 2, bg);
+    // SCOC Store: an installed app's pill is a quiet outline, the actions (Install, Update) the filled ones
+    const quiet = !onColor && a.badge === 'installed' && !(a.progress >= 0);
+    if (quiet) cv.strokeRoundRect(x, y, w, h, h / 2, 1.5, withAlpha('#ffffff', 0.22));
+    else cv.roundRect(x, y, w, h, h / 2, bg);
     if (a.progress >= 0) {
         cv.roundRect(x, y, w, h, h / 2, withAlpha(BLUE, 0.25));
         if (a.progress > 0) cv.roundRect(x, y, Math.max(h, w * Math.min(1, a.progress)), h, h / 2, BLUE);
@@ -160,6 +164,9 @@ function appRows(cv, t, b, o) {
     const g = gridView(b, o), th = g.th, gapX = 28;
     const s = Math.round(th * 0.64), ts = o.titleSize || 27, ss = o.subSize || 21, pillH = Math.round(th * 0.34);
     const rankW = o.rank ? Math.round(ts * 1.5) : 0;
+    // the chart on one glass panel
+    cv.roundRect(b.x + 4, b.y, b.w - 8, b.h, 30, withAlpha('#ffffff', 0.045));
+    cv.strokeRoundRect(b.x + 4, b.y, b.w - 8, b.h, 30, 1.5, withAlpha('#ffffff', 0.08));
     cv.clip(b.x, b.y, b.w, b.h);
     g.all.slice(g.first * g.cols, g.end * g.cols).forEach((a, i) => {
         const k = g.first * g.cols + i, col = k % g.cols, row = Math.floor(k / g.cols);
@@ -198,7 +205,8 @@ function hero(cv, t, b, o) {
     cv.card(b.x, b.y, b.w, b.h, r, [[0, withAlpha('#ffffff', 0.10)], [0.5, withAlpha('#ffffff', 0)], [1, withAlpha('#000000', 0.18)]]);
     // the icon on its glow, right
     const s = Math.round(b.h * 0.66), ix = b.x + b.w - pad * 1.6 - s, iy = b.y + (b.h - s) / 2, gx = ix + s / 2, gy = iy + s / 2;
-    [[1.0, 0.07], [0.84, 0.10], [0.70, 0.14]].forEach(([k, al]) => cv.circle(gx, gy, Math.min(s * k, b.h / 2 - 2), withAlpha('#ffffff', al)));
+    const gr = Math.min(s * 1.0, b.h / 2 - 2);
+    for (let i = 0; i < 12; i++) cv.circle(gx, gy, gr * (1 - i / 18), withAlpha('#ffffff', 0.022));
     appIcon(cv, t, { icon: o.icon, letter: o.letter, title: o.title, colors: o.colors, kind: 'app' }, ix, iy, s);
     // the words, left, each on its own baseline: eyebrow, title, tagline, then the pill
     const left = b.x + pad * 1.3, room = ix - pad * 1.2 - left;
@@ -282,15 +290,18 @@ const navItems = (o) => (Array.isArray(o.items) ? o.items
 // (the Store: o.labelSize for a narrower menu; the default is the design's)
 function sideNav(cv, t, b, o) {
     const items = navItems(o), ih = b.h / Math.max(1, items.length), is = Math.min(68, ih * 0.38), ls = o.labelSize || 34;
-    cv.fillRect(b.x + b.w - 1.5, b.y, 1.5, b.h, withAlpha(t.panelEdge, 0.6));
+    // SCOC Store: a floating glass capsule; the chosen item's icon in a white disc, dark; the others light, dim
+    const capW = b.w - 16, capR = capW / 2;
+    cv.roundRect(b.x, b.y, capW, b.h, capR, t.panelTop);
+    cv.strokeRoundRect(b.x, b.y, capW, b.h, capR, 1.5, t.panelEdge);
     items.forEach((it, i) => {
-        const y = b.y + i * ih, on = i === (o.sel | 0), c = on ? BLUE : t.dim, iy = y + ih * 0.18;
-        if (on) cv.roundRect(b.x + 8, y + 8, b.w - 24, ih - 16, 22, t.panelTop);
-        vicon(cv, it.vicon, b.x + b.w / 2 - is / 2, iy, is, c);
-        const ts = W.shrink(cv, String(it.label), b.w - 24, ls, 'label', 0.6);
-        cv.text(W.fit(cv, String(it.label), b.w - 24, ts), b.x + b.w / 2, iy + is + ls * 1.47, ts, c, { align: 'center' });
+        const y = b.y + i * ih, on = i === (o.sel | 0), c = on ? '#0b0b12' : t.dim, iy = y + ih * 0.18;
+        if (on) cv.circle(b.x + capW / 2, iy + is / 2, Math.min(is * 0.62, capW / 2 - 8), '#ffffff');
+        vicon(cv, it.vicon, b.x + capW / 2 - is * 0.36, iy + is * 0.14, is * 0.72, c);
+        const ts = W.shrink(cv, String(it.label), capW - 16, Math.round(ls * 0.82), 'label', 0.6);
+        cv.text(W.fit(cv, String(it.label), capW - 16, ts), b.x + capW / 2, iy + is + ls * 1.75, ts, on ? '#ffffff' : t.dim, { align: 'center', font: on ? 'bold' : 'label' });
         if (it.badge && String(it.badge) !== '0') {
-            const bx = b.x + b.w / 2 + is * 0.97, by = iy + 6;
+            const bx = b.x + capW / 2 + is * 0.82, by = iy + 2;
             cv.circle(bx, by, 30, t.bg); cv.circle(bx, by, 26, RED);
             cv.text(String(it.badge), bx, by + 12, 32, '#ffffff', { align: 'center', font: 'bold' });
         }
