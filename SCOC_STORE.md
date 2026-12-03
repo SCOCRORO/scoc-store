@@ -164,7 +164,9 @@ Store on the car ◀── https://<server>/r/<owner>/<repo>/catalog.json ──
 - The fix is a stub of the SDK modules themselves (`someip`, `oap-sdk`) that counts subscriptions, setters, method calls and UDS requests the same way. Then the probe runs any MGU app.
 
 **To build:**
-1. The server's intake: repo → packages, with the updater's readers.
+1. ✅ The server's intake (`server/intake.js`, tests `server/test_intake.js`): repo → packages, with the updater's own readers and fetcher.
+   - First run on mgu-store's 4 default community repos and upstream: every one read.
+   - Of 29 community apps, 25 have a build script (`needsBuild`). So the sandboxed build is the next step, and it is needed for most apps.
 2. The sandboxed build.
 3. The SDK-level stub for the probe.
 4. The per-repo signed catalog with `scoc` fields (verdict, permissions, findings, report link).
