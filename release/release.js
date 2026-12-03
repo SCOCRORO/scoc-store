@@ -215,7 +215,8 @@ function components(root = REPO) {
         // install nothing again, its own update included (native/mgu-updater/js/signing.js). Listed, never published.
         let keyless = null;
         if (id === 'mgu-updater') {
-            const conf = fs.readFileSync(path.join(root, dir, 'updater.conf'), 'utf8');
+            const confFile = path.join(root, dir, 'updater.conf');
+            const conf = fs.existsSync(confFile) ? fs.readFileSync(confFile, 'utf8') : '';
             const strict = /^\s*require_signed\s*=\s*all\s*$/m.test(conf);
             const keys = (c.files || []).filter((f) => /^keys\/[a-z0-9][a-z0-9._-]*\.pem$/.test(f.path) && fs.existsSync(path.join(root, dir, f.from)));
             if (strict && !keys.length) {
