@@ -227,6 +227,16 @@ node release/scoc_stick.js /media/<stick> --keys <bench keys> --sign-key <bench-
    It reads the same stick, accepts the catalog's bench signature and lists itself, as installed by mgu-store: not its own to change. The built-in GitHub source, unsigned, is refused.
 4. Remove it in mgu-store.
 
+**Or from GitHub** (decided 2026-12-03): the public repository [SCOCRORO/scoc-store](https://github.com/SCOCRORO/scoc-store). Its releases are laid out the way mgu-store's own are:
+- release `scoc-updater@<version>`: the kit;
+- release `catalog`: `catalog.json`, signed with the bench key.
+
+```
+node release/scoc_bench_release.js --repo SCOCRORO/scoc-store --keys <folder with bench-1.pem> --sign-key <bench-1.key> --key-id bench-1
+```
+
+The script refuses the test fixture keys: their private halves are in this repository. In mgu-store, add the source `SCOCRORO/scoc-store`; no token is needed, since the repository is public. Then install and remove as from the stick. scoc-updater's built-in source is this same repository, so it reads the signed catalog from there.
+
 Checked on the PC, with upstream's own code:
 - **upstream's updater** (`release/test_scoc_stick.sh`, Docker, Node 8.16.2) lists it from the stick as a removable tool, installs it through the deploy tool, and removes it;
 - **upstream's deploy tool** (`testScocKit` in `deploy/test/run.js`, its fake unit):

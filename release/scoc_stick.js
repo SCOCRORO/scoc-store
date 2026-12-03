@@ -11,25 +11,30 @@
  * signatures). With --sign-key the catalog is signed too, so scoc-updater, which reads the same stick,
  * accepts it (and sees itself there as installed by mgu-store: not its own to change).
  */
-const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { build } = require('./scoc_beside');
 const signing = require('../native/mgu-updater/js/signing');
 
+/* The catalog listing the kit: url, where a GitHub release serves it (absent on a stick: beside catalog.json);
+ * signed with signKey last, so the signature covers the url too. */
+function catalogOf(k, o) {
+    const artifact = { name: path.basename(k.file), size: k.size, sha256: k.sha256 };
+    if (o.url) {
+        artifact.url = o.url;
+    }
+    const cat = { schema: 2, components: [{
+        id: k.component.id, kind: 'tool', version: k.component.version,
+        title: 'SCOC Store (test)', description: 'SCOC Store beside mgu-store: installs only signed, checked apps, and changes nothing mgu-store installed. Remove takes it away.',
+        requires: k.component.requires, uninstallable: true, artifact
+    }] };
+    return o.signKey ? signing.signCatalog(cat, fs.readFileSync(o.signKey, 'utf8'), o.keyId, { days: o.days || 30 }) : cat;
+}
+
 function stick(root, o) {
     const dir = path.join(root, 'mgu-repo', 'scoc');
     return build({ keys: o.keys, version: o.version || '1.0.0', out: dir }).then((k) => {
-        const name = path.basename(k.file);
-        let cat = { schema: 2, components: [{
-            id: k.component.id, kind: 'tool', version: k.component.version,
-            title: 'SCOC Store (test)', description: 'SCOC Store beside mgu-store: installs only signed, checked apps, and changes nothing mgu-store installed. Remove takes it away.',
-            requires: k.component.requires, uninstallable: true,
-            artifact: { name, size: k.size, sha256: k.sha256 }
-        }] };
-        if (o.signKey) {
-            cat = signing.signCatalog(cat, fs.readFileSync(o.signKey, 'utf8'), o.keyId, { days: o.days || 30 });
-        }
+        const cat = catalogOf(k, o);
         fs.writeFileSync(path.join(dir, 'catalog.json'), JSON.stringify(cat, null, 2) + '\n');
         fs.writeFileSync(path.join(root, 'SCOC-TEST.txt'), [
             'SCOC Store, test on a car beside mgu-store',
@@ -47,7 +52,7 @@ function stick(root, o) {
     });
 }
 
-module.exports = { stick };
+module.exports = { stick, catalogOf };
 
 if (require.main === module) {
     const argv = process.argv.slice(2);
