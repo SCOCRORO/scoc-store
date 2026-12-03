@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "scoc_store",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "tree": "package",
   "modules": [
     "src/store.js",

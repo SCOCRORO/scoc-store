@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.0
+
+- The SCOC wordmark (as on scoc.ro, its O a gauge in the M colours) beside "Store" on the Store tab.
+- iDrive 7: the menu is a floating tab bar at the bottom (Store, Installed, USB, Settings); the pages take the whole width.
+  Settings' Check now and Restart head unit move to its header.
+- The featured app's card in scoc.ro's look: near black, the M colours as three leaning stripes behind the icon.
+- A darker page lit by two soft brand glows, glass panels, a white-pill filter, quiet outlines for installed apps.
+
 ## 1.1.0
 
 - Store opens on the featured app: a wide card (SCOC's indigo into blue) with the app's name, author, a line about it,
