@@ -1103,5 +1103,5 @@ if (require.main === module) {
     }
 }
 
-module.exports = { buildIn, components, catalogTexts, catalogEntry, compareVersions, unmetRequires, sourceCommit, gateProblem, GATED, bumpVersion,
+module.exports = { buildIn, build, components, catalogTexts, catalogEntry, compareVersions, unmetRequires, sourceCommit, gateProblem, GATED, bumpVersion,
     releaseChangelog, plan, writePlan, prLabels };
