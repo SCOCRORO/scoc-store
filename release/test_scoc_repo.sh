@@ -8,5 +8,5 @@ T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/up"
 git archive "${UPSTREAM_REF:-upstream/main}" native/mgu-updater | tar -x -C "$T/up"
-docker run --rm -e SCOC_REPO="${1:-SCOCRORO/scoc-store}" -v "$T/up:/up:ro" -v "$PWD/release/test/upstream_stick.js:/t.js:ro" \
+docker run --rm -e SCOC_REPO="${1:-SCOCRORO/scoc-store}" -e SCOC_APP="${SCOC_APP:-}" -v "$T/up:/up:ro" -v "$PWD/release/test/upstream_stick.js:/t.js:ro" \
     node:8.16.2-stretch node /t.js 2>&1 | grep -E "^(ok|FAIL)|passed|FAILED|^ {5}"

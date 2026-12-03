@@ -21,6 +21,17 @@ fs.writeFileSync(deploySh, `#!/bin/sh\nexec ${process.execPath} /up/native/mgu-u
 const tool = (id, version) => { mk(path.join(opt, id, 'versions', version)); fs.writeFileSync(path.join(opt, id, 'versions', version, 'component.json'), JSON.stringify({ id, kind: 'tool', version })); fs.symlinkSync(`versions/${version}`, path.join(opt, id, 'current')); };
 tool('mgu-deploy', '0.8.36');
 tool('mgu-updater', '0.8.65');
+// SCOC_APP: the renderer SCOC Store requires, and mgu-store's own Store installed (uid 20001), which must stay as it is
+const APP = !!process.env.SCOC_APP;
+const mguStore = path.join(oap, 'oap_12201', 'data', 'apps', 'robertn_store.json');
+if (APP) {
+    tool('mgu-render', '1.1.0');
+    mk(path.join(oap, 'oap_12201', 'data', 'apps'));
+    fs.writeFileSync(mguStore, JSON.stringify({ userId: 20001 }));
+    mk(path.join(oap, 'oap_20001', 'source'));
+    fs.writeFileSync(path.join(oap, 'oap_20001', 'source', 'package.json'), JSON.stringify({ name: 'robertn_store', version: '0.9.48' }));
+}
+const before = APP ? fs.readFileSync(mguStore, 'utf8') + fs.readFileSync(path.join(oap, 'oap_20001', 'source', 'package.json'), 'utf8') : '';
 const sources = path.join(T, 'sources.json');
 fs.writeFileSync(sources, JSON.stringify({ schema: 1, sources: [{ id: 'mgu-store', type: 'file', path: mk(path.join(T, 'emptycat')), builtin: true }].concat(process.env.SCOC_REPO ? [{ id: 'scoc', type: 'github', repo: process.env.SCOC_REPO }] : []) }));
 fs.writeFileSync(path.join(T, 'emptycat', 'catalog.json'), JSON.stringify({ schema: 2, components: [] }));
@@ -52,8 +63,31 @@ u.serve().then(() => u.refresh()).then(() => u.check()).then(() => until(() => c
     ok('mgu-store\'s Install runs the deploy tool on the kit', err === null && /^install .*scoc-updater@1\.0\.0\.tgz/m.test(fs.readFileSync(deployLog, 'utf8')) && c.installed === '1.0.0',
         `${err} ${fs.readFileSync(deployLog, 'utf8')} ${JSON.stringify(c)}`);
     ok('...and mgu-store offers its Remove', c.uninstallable === true, JSON.stringify(c));
-    return ask({ op: 'uninstall', id: 'scoc-updater', secret: u.secret });
+    if (!APP) {
+        return null;
+    }
+    const a = comp('scoc_store');
+    ok('mgu-store lists the SCOC Store app, built on the unit, its requirements met', a.kind === 'app' && a.version === '1.0.0' && a.status === 'available' && a.source === 'scoc',
+        JSON.stringify(a));
+    return ask({ op: 'install', id: 'scoc_store' }).then((err) => idle().then(() => {
+        const log = fs.readFileSync(deployLog, 'utf8');
+        ok('mgu-store\'s Install runs the deploy tool on the SCOC Store package', err === null && /^install .*scoc_store@1\.0\.0\.tgz/m.test(log) && comp('scoc_store').installed === '1.0.0',
+            `${err} ${log} ${JSON.stringify(comp('scoc_store'))}`);
+        return ask({ op: 'uninstall', id: 'scoc_store', secret: u.secret });
+    })).then((err) => idle().then(() => {
+        const log = fs.readFileSync(deployLog, 'utf8');
+        ok('mgu-store\'s Remove takes the SCOC Store app away', err === null && /^uninstall scoc_store\b/m.test(log) && !comp('scoc_store').installed, `${err} ${log}`);
+    }));
+}).then(() => ask({ op: 'uninstall', id: 'scoc-updater', secret: u.secret })).then((err) => {
+    return err;
 }).then((err) => idle().then(() => err)).then((err) => {
     ok('mgu-store\'s Remove runs the deploy tool\'s uninstall', err === null && /^uninstall scoc-updater --yes$/m.test(fs.readFileSync(deployLog, 'utf8')) && !comp('scoc-updater').installed,
         `${err} ${fs.readFileSync(deployLog, 'utf8')}`);
+    if (APP) {
+        const log = fs.readFileSync(deployLog, 'utf8');
+        ok('mgu-store\'s own Store: never touched (no deploy call names it, its files as they were)', !/robertn_store/.test(log) &&
+            fs.readFileSync(mguStore, 'utf8') + fs.readFileSync(path.join(oap, 'oap_20001', 'source', 'package.json'), 'utf8') === before, log);
+        ok('the deploy tool changed SCOC\'s two components only (besides reading its status)',
+            log.split('\n').filter(Boolean).every((l) => /\bscoc(-updater|_store)\b/.test(l) || /^status( --json)?$/.test(l)), log);
+    }
 }).catch((e) => ok('scenario', false, e.stack)).then(() => { u.server.close(); console.log(fails ? fails + ' FAILED' : 'all passed'); process.exit(fails ? 1 : 0); });
