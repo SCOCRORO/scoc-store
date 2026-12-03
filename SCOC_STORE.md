@@ -134,6 +134,62 @@ node release/sign.js verify catalog.json
 - The whole migration on a bench unit: an mgu-store setup with apps from 3 sources, a USB app, an `<id>2` alias and `mgu-vim`. Then `migrate`, `migrate --back` and `migrate` again.
 - Signing and verification on the unit's own Node 8 / OpenSSL (Docker Node 8.16.2 passes).
 
+## Audit, 2026-12-03: before a real car
+
+**Fixed (commit `eca17ec`):**
+1. **Critical: a GitHub source's listing skipped the signature check.** `readSource` builds a reader per candidate token for GitHub sources, so the guard on `rt.reader` never saw their listings: an unsigned GitHub repo would have listed and installed. The check now runs in `checkSource`, which every listing passes. A test with a real `Updater` fails on the old code.
+2. A source refused later (expired, tampered) kept what it listed before as installable. Now it lists nothing (fail closed).
+3. Listings kept on disk were shown at start without a check, and a memo copy skipped the check, expiry included. Our updater carries upstream's version number (0.8.65), so on a unit with mgu-store's state it would have trusted mgu-store's unsigned listings. Now nothing kept is shown unchecked, and every reuse is checked in full.
+
+**Why SCOC Store must not be installed on a car yet** (open; phase 2 below):
+
+4. **It has mgu-store's identity.** Both use:
+   - the tool id `mgu-updater`, `/var/opt/mgu-updater` (conf, local conf, sources, state, credentials);
+   - the socket `/dev/shm/mgu-updater/updater.sock`, the phone page port 8470, `/run/mgu-updater`, `/tmp/mgu-updater.log`;
+   - the Store app id `robertn_store`, and the same version numbers.
+
+   Installing it today means **replacing** mgu-store, not running beside it.
+5. **Constructing an `Updater` writes** the uids it picks into `updater.local.conf`, mgu-store's file at the shared path.
+6. **It acts on its own:**
+   - it updates itself (handover) and reinstalls apps MainApp wiped (`repairLost`);
+   - it updates tools that do not work, and rolls the Store back after a failed trial;
+   - it runs the setup's bootstrap and app-privacy's MainApp patch;
+   - it mounts a tmpfs for its scratch, and restarts the unit on the Store's request.
+
+   Two updaters would each do this to the same components.
+7. **Each would see the other's apps as "not from my sources"** and offer to remove them. Both would queue work for one deploy tool; whether the deploy tool locks between two callers is not verified.
+8. `deploy/mgu-install.js` (`uninstall`, `remove-all`) is the fork's installer: **not to be run in phase 1 or 2.**
+
+## Testing on a car
+
+**Phase 1, now: check only, nothing installed** (`tools/car_check/car_check.js`)
+
+```
+node tools/car_check/car_check.js bundle /tmp/scoc-bundle            # on the PC
+scp -r /tmp/scoc-bundle root@<head unit>:/tmp/scoc-test
+ssh root@<head unit> node /tmp/scoc-test/car_check.js run            # car online for the last check
+```
+
+- It writes only in `/tmp/scoc-test` and deletes it at the end.
+- It only reads mgu-store's files. It does not start an updater, and calls no deploy tool, MainApp, systemd, mount or reboot.
+- It checks:
+  - the unit's Node and OpenSSL verify SCOC signatures;
+  - the unit's clock;
+  - a signed test catalog is accepted; tampered, unsigned, foreign-key and expired ones are refused;
+  - what is installed and from where (the migration's inventory);
+  - a real GitHub repo read through the uplink as mgu-store's fetch uid, then refused for having no SCOC signature (the path of fix 1).
+- Run in a Node 8.16.2 container shaped like a unit (read-only mgu-store files, every external command watched): all passed, nothing called.
+
+**Phase 2: beside mgu-store, one test app** (to build). A SCOC identity, and hands off what is not ours:
+- id `scoc-updater`, `/var/opt/scoc-updater`, its own socket, port 8471, Store app `scoc_store`, versions 1.x;
+- its own local conf, its own fetch and build uids;
+- no self-update, bootstrap, privacy patch or reboot;
+- `repairLost`, removals and adoption only for what SCOC installed. Everything else is read-only, mgu-store's apps and tools included;
+- one app (`scoc_garage`) installed through the existing mgu-deploy, after checking that the deploy tool serializes two callers;
+- undo: remove that app and `/var/opt/scoc-updater` with the deploy tool. mgu-store is never touched.
+
+**Phase 3: the migration** (designed above), after phase 2 has run on a car for a while.
+
 ## How an owner adds an app: the check server
 
 Decided 2026-12-03. The owner pastes **any** repo link in SCOC Store, and our server checks it. Owners never see keys; the server signs.
