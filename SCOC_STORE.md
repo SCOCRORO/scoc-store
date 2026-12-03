@@ -134,6 +134,42 @@ node release/sign.js verify catalog.json
 - The whole migration on a bench unit: an mgu-store setup with apps from 3 sources, a USB app, an `<id>2` alias and `mgu-vim`. Then `migrate`, `migrate --back` and `migrate` again.
 - Signing and verification on the unit's own Node 8 / OpenSSL (Docker Node 8.16.2 passes).
 
+## How an owner adds an app: the check server
+
+Decided 2026-12-03. The owner pastes **any** repo link in SCOC Store, and our server checks it. Owners never see keys; the server signs.
+
+```
+Store on the car ── repo link ──▶ check server
+                                   1. reads the repo with the updater's own readers (js/sources.js:
+                                      catalog, repo, releases layouts), so what it checks is what the
+                                      car would have installed
+                                   2. builds on the server, in a sandbox (Docker, no network), never
+                                      on the unit; the bytes it checked are the bytes it serves
+                                   3. scoc-check: static checks, and the probe on Node 8.16.2
+                                   4. a catalog for that repo, signed with the server's catalog key,
+                                      each app with its verdict, permissions and findings
+Store on the car ◀── https://<server>/r/<owner>/<repo>/catalog.json ──
+```
+
+- What the car adds as its source is the server's URL for that repo, not the repo itself.
+- The server re-checks the repo when it has a new release or commit.
+
+**Verdicts in the Store:**
+- **PASS:** installs.
+- **REVIEW:** listed with its reasons ("reads the DME 30 times a second"). The owner may install at their own risk. An app that writes to the car (setters, coding) asks for a more explicit confirmation that names what it changes.
+- **BLOCK:** not installable; the Store shows why (for example "sends UDS 0x2E: changes an ECU").
+
+**A limit to fix first.** scoc-check's probe runs apps built with the SCOC kit (`kit/app-spec.json`) in the kit's stub head unit. An app written straight on the BMW SDK (`oap-sdk`, `someip`, RHMI) does not start there.
+- Until the probe has a stub at the SDK level, such an app gets the static checks only, and **REVIEW: "not run: built without the SCOC kit"**.
+- The fix is a stub of the SDK modules themselves (`someip`, `oap-sdk`) that counts subscriptions, setters, method calls and UDS requests the same way. Then the probe runs any MGU app.
+
+**To build:**
+1. The server's intake: repo → packages, with the updater's readers.
+2. The sandboxed build.
+3. The SDK-level stub for the probe.
+4. The per-repo signed catalog with `scoc` fields (verdict, permissions, findings, report link).
+5. The Store screen: paste a link, progress, verdict, install or refuse.
+
 ## Beyond mgu-store: the roadmap
 
 Ordered by what protects cars most for the work it takes. ✅ done · ⚠ depends on something not yet checked on a unit.
