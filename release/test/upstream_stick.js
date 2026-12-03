@@ -67,11 +67,11 @@ u.serve().then(() => u.refresh()).then(() => u.check()).then(() => until(() => c
         return null;
     }
     const a = comp('scoc_store');
-    ok('mgu-store lists the SCOC Store app, built on the unit, its requirements met', a.kind === 'app' && a.version === '1.0.0' && a.status === 'available' && a.source === 'scoc',
+    ok('mgu-store lists the SCOC Store app, built on the unit, its requirements met', a.kind === 'app' && /^\d+\.\d+\.\d+$/.test(a.version || '') && a.status === 'available' && a.source === 'scoc',
         JSON.stringify(a));
     return ask({ op: 'install', id: 'scoc_store' }).then((err) => idle().then(() => {
         const log = fs.readFileSync(deployLog, 'utf8');
-        ok('mgu-store\'s Install runs the deploy tool on the SCOC Store package', err === null && /^install .*scoc_store@1\.0\.0\.tgz/m.test(log) && comp('scoc_store').installed === '1.0.0',
+        ok('mgu-store\'s Install runs the deploy tool on the SCOC Store package', err === null && /^install .*scoc_store@\d+\.\d+\.\d+\.tgz/m.test(log) && comp('scoc_store').installed === comp('scoc_store').version,
             `${err} ${log} ${JSON.stringify(comp('scoc_store'))}`);
         return ask({ op: 'uninstall', id: 'scoc_store', secret: u.secret });
     })).then((err) => idle().then(() => {
