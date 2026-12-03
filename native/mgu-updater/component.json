@@ -25,6 +25,7 @@
     { "path": "py/sitecustomize.py", "from": "js/py/sitecustomize.py", "mode": "0644" },
     { "path": "web.js", "from": "js/web.js", "mode": "0644" },
     { "path": "uids.js", "from": "js/uids.js", "mode": "0644" },
+    { "path": "signing.js", "from": "js/signing.js", "mode": "0644" },
     { "path": "updater.conf", "from": "updater.conf", "mode": "0644" }
   ],
   "units": [{ "name": "mgu-updater.service", "from": "systemd/mgu-updater.service", "runsInSafeMode": true }],

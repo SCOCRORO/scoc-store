@@ -1713,6 +1713,8 @@ function testDaemon(certs, pubDir) {
         'first_check_s = 0', 'check_interval_s = 3600', `privacy_tool = ${privacyTool}`, 'default_sources =',
         `log_file = ${path.join(T, 'tmp', 'mgu-updater.log')}`, `reboot = ${rebootScript(path.join(T, 'daemon-reboot'))} reboot`,
         `web_secret = ${path.join(T, 'run', 'web-secret')}`,
+        // unsigned fixture sources (SCOC Store trust: test_signing.js)
+        'require_signed = off',
         // the unit's uids as overrides (picking them: testUidsDaemon)
         `fetch_uid = ${FETCH_UID}`, 'build_uid = 12995', 'web_uid = 12996',
         extra || ''].join('\n');
@@ -5736,6 +5738,16 @@ function testIdClash() {
                 JSON.stringify(Array.from(got.keys())));
             got = view({}, { at: null, imported: ['doom'] });
             ok('ids: ...an imported one too', got.get('doom').source === 'mgu-apps' && !got.get('doom').entry.blocked);
+            // SCOC Store migration: what a removed source installed goes to the one source listing the same id and title,
+            // else it stays listed by none, and an app of that kind can always be removed
+            got = view({ doom: { source: 'gone_apps', commit: null, removed: 'someone/gone-apps' } });
+            ok('ids: an app whose source was removed is updated by the origin whose listing has its title (migration adopts it)',
+                got.get('doom').source === 'mgu-apps' && !got.get('doom').entry.unlisted && !got.get('doom').entry.blocked, JSON.stringify(got.get('doom')));
+            titled('doom', 'Doom from elsewhere');
+            got = view({ doom: { source: 'gone_apps', commit: null, removed: 'someone/gone-apps' } });
+            ok('ids: ...with a title no listing has it is listed by none, and it can be removed', got.get('doom').entry.unlisted === true &&
+                got.get('doom').entry.uninstallable === true && got.get('doom').source === 'gone_apps', JSON.stringify(got.get('doom')));
+            titled('doom', 'DOOM');
             got = view({ doom: { source: 'usb:OLD/mgu-repo/mgu-apps', commit: null } });
             ok('ids: an origin recorded as a stick\'s mgu-repo/<name> is the stored source <name>', got.get('doom').source === 'mgu-apps' &&
                 !got.get('doom@mgu-apps'));
@@ -6795,7 +6807,7 @@ function testAnonymous(certs) {
         });
 }
 
-/* The shipped default sources (updater.conf) on an iDrive 7 unit: a copy of
+/* Default sources (mgu-store's list; SCOC Store ships none) on an iDrive 7 unit: a copy of
  * IterioDev/car-apps the owner added by hand keeps it from being added
  * again; on a unit without one it is added on its tags channel, read at the
  * newest x.y.z tag without a token (the apps pattern's folders the one API
@@ -6803,9 +6815,7 @@ function testAnonymous(certs) {
  * not for this unit: none is installed. */
 function testCarApps(certs) {
     const { Updater, loadConf } = require('../js/updater');
-    process.env.MGU_UPDATER_CONF = path.join(T, 'no-local.conf');
-    const shipped = loadConf().default_sources;
-    delete process.env.MGU_UPDATER_CONF;
+    const shipped = 'cauliflowermossgrape/idrive7-apps:branch robertnisipeanu/idrive-apps:releases IterioDev/car-apps:tags hexlay/idrive7-system-monitor:branch';
     const M = path.join(T, 'car-apps');
     const opt = path.join(M, 'opt');
     const oap = path.join(M, 'oap');

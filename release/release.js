@@ -211,6 +211,16 @@ function components(root = REPO) {
         if (c.id !== id || c.kind !== 'tool' || !SEMVER.test(c.version || '')) {
             throw new Error(`${dir}/component.json: needs id "${id}", kind "tool" and a x.y.z version`);
         }
+        // SCOC Store: an updater that requires signed catalogs ships at least one key it lists, or it could
+        // install nothing again, its own update included (native/mgu-updater/js/signing.js)
+        if (id === 'mgu-updater') {
+            const conf = fs.readFileSync(path.join(root, dir, 'updater.conf'), 'utf8');
+            const strict = /^\s*require_signed\s*=\s*all\s*$/m.test(conf);
+            const keys = (c.files || []).filter((f) => /^keys\/[a-z0-9][a-z0-9._-]*\.pem$/.test(f.path) && fs.existsSync(path.join(root, dir, f.from)));
+            if (strict && !keys.length) {
+                throw new Error(`${dir}: updater.conf requires signed catalogs but component.json ships no keys/<keyId>.pem`);
+            }
+        }
         out.push(Object.assign({
             id,
             kind: 'tool',

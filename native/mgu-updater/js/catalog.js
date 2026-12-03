@@ -3,9 +3,10 @@
  * Catalogs (release/README.md) and what they mean for this head unit: parse
  * and check a catalog (schema 1, or 2 with build / requires / optional /
  * uninstallable / mguHmi / mguProvides / author / icon), and compare the components every source lists with what
- * is installed. A `signature` in a catalog is ignored: trust is HTTPS (and
- * a token that reaches it) to the source the owner added, and every
- * download is checked against the size and sha256 it lists. Node 8; no I/O.
+ * is installed. A catalog's `issued` and `signature` are handed on as
+ * `signed` (the catalog as served) for signing.js to check against the SCOC
+ * keys; every download is checked against the size and sha256 it lists.
+ * Node 8; no I/O.
  */
 
 const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
@@ -153,7 +154,9 @@ function parse(text) {
         seen.add(c.id);
         checkExtras(c);
     });
-    return { commit: typeof catalog.commit === 'string' ? catalog.commit : null, components: catalog.components };
+    return { commit: typeof catalog.commit === 'string' ? catalog.commit : null, components: catalog.components,
+        // the catalog as served (checkExtras fills components in): what its signature covers
+        signed: catalog.signature ? { catalog: JSON.parse(text) } : null };
 }
 
 /* One row per component, with what is installed of it. entries: the

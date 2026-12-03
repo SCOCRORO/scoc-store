@@ -27,6 +27,7 @@ const util = require('util');
 const { URL } = require('url');
 const catalogLib = require('./catalog');
 const sourcesLib = require('./sources');
+const signing = require('./signing');
 const { DeviceLogin } = require('./login');
 const { Tokens, TOKEN } = require('./tokens');
 const { runBuild, cleanBuilds } = require('./build');
@@ -151,7 +152,7 @@ function loadConf() {
     const conf = readConf(file, {});
     readConf(localConfFile(conf), conf);
     // relative paths in either file are relative to updater.conf
-    ['ca_file'].forEach((k) => {
+    ['ca_file', 'trust_keys'].forEach((k) => {
         if (conf[k]) {
             conf[k] = path.resolve(path.dirname(file), conf[k]);
         }
@@ -1726,7 +1727,9 @@ class Updater {
      * release assets, as the GitHub reader keys it), so an unchanged one is
      * not read again; one an earlier updater version made is not used. */
     addRuntime(def) {
-        const rt = { def, reader: sourcesLib.reader(def, this.ctx), status: 'ok', error: null, checkedAt: null,
+        // SCOC Store: the reader lists only what a signed catalog holds (signing.js, updater.conf require_signed)
+        this.trust = this.trust || signing.policy(this.conf);
+        const rt = { def, reader: signing.guard(sourcesLib.reader(def, this.ctx), def, this.trust), status: 'ok', error: null, checkedAt: null,
             channel: def.channel || null, mode: null, commit: null, components: [], checking: null, answered: false,
             tokenId: null, public: false, memo: null };
         if (def.type !== 'usb') {
