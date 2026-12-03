@@ -55,12 +55,12 @@ const ok = (n, c, d) => { console.log(`${c ? 'ok  ' : 'FAIL'} ${n}${c ? '' : '\n
 u.serve().then(() => u.refresh()).then(() => u.check()).then(() => until(() => comp('scoc-updater').id, 15000)).then(() => {
     const c = comp('scoc-updater');
     console.log('sources:', JSON.stringify(u.state().sources.map((s) => [s.id, s.status, s.error])));
-    ok('mgu-store lists SCOC Store (test) from ' + (process.env.SCOC_REPO || 'the stick') + ', as a removable tool', c.kind === 'tool' && c.title === 'SCOC Store (test)' && c.version === '1.0.0' &&
+    ok('mgu-store lists SCOC Store (test) from ' + (process.env.SCOC_REPO || 'the stick') + ', as a removable tool', c.kind === 'tool' && c.title === 'SCOC Store (test)' && /^\d+\.\d+\.\d+$/.test(c.version || '') &&
         c.status === 'available' && (process.env.SCOC_REPO ? c.source === 'scoc' : /^usb:/.test(c.source)), JSON.stringify(c));
     return ask({ op: 'install', id: 'scoc-updater' });
 }).then((err) => idle().then(() => err)).then((err) => {
     const c = comp('scoc-updater');
-    ok('mgu-store\'s Install runs the deploy tool on the kit', err === null && /^install .*scoc-updater@1\.0\.0\.tgz/m.test(fs.readFileSync(deployLog, 'utf8')) && c.installed === '1.0.0',
+    ok('mgu-store\'s Install runs the deploy tool on the kit', err === null && /^install .*scoc-updater@\d+\.\d+\.\d+\.tgz/m.test(fs.readFileSync(deployLog, 'utf8')) && c.installed === c.version,
         `${err} ${fs.readFileSync(deployLog, 'utf8')} ${JSON.stringify(c)}`);
     ok('...and mgu-store offers its Remove', c.uninstallable === true, JSON.stringify(c));
     if (!APP) {

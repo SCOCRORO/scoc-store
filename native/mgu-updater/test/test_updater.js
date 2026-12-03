@@ -4665,6 +4665,12 @@ function testBeside() {
             ok('beside: mgu-store\'s app and tool, though uninstallable on their own, are not removable here',
                 comp('foreign_app').installed === '1.0.0' && comp('foreign_app').uninstallable === false && comp('gate-tool').uninstallable === false,
                 JSON.stringify([comp('foreign_app'), comp('gate-tool')]));
+            // (on a car: SCOC Store and scoc-updater, installed by mgu-store from our repo, showed twice, once Not installable)
+            const rows = (id) => u.state().components.filter((c) => c.id === id || c.listedId === id || c.installAs === id);
+            ok('beside: what mgu-store installed and our catalog lists is one row, as our catalog lists it, installed and not installable here',
+                rows('foreign_app').length === 1 && rows('gate-tool').length === 1 && comp('foreign_app').title === 'Foreign' &&
+                comp('foreign_app').installed === '1.0.0' && !!comp('foreign_app').blocked && !!comp('gate-tool').blocked,
+                JSON.stringify(rows('foreign_app').concat(rows('gate-tool'))));
             ok('beside: nothing of mgu-store is adopted', !u.origins.foreign_app && !u.origins['gate-tool'] && !u.origins.robertn_store, JSON.stringify(u.origins));
             return Promise.all([priv({ op: 'uninstall', id: 'foreign_app' }), priv({ op: 'uninstall', id: 'gate-tool' }), priv({ op: 'uninstall', id: 'mgu-updater' })]);
         })

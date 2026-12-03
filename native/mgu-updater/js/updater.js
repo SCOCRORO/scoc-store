@@ -1938,8 +1938,17 @@ class Updater {
             });
             const lead = installed ? origins.find((g) => holder && g.origin === this.originOf(holder)) || this.openLead(id, origins.filter((g) => !g.aside), !!holder) :
                 origins.find((g) => !g.aside && !sourcesLib.renameable(g.best.entry)) || origins.find((g) => !g.aside);
+            const other = this.identity && this.identity.beside;
             if (lead) {
                 map.set(id, { entry: lead.best.entry, source: lead.best.source });
+            } else if (installed && other && !holder && this.besideOwn().indexOf(id) < 0 && origins.length) {
+                // SCOC Store beside another store: what that store installed shows once, as our sources list it
+                // (its name, icon, text), installed and left to that store; not again as a second row that
+                // cannot install
+                const g = origins.find((x) => !x.aside) || origins[0];
+                map.set(id, { entry: Object.assign({}, g.best.entry, { blocked: `${id} was installed by ${other}: its updates come from there` }),
+                    source: g.best.source });
+                return;
             } else if (installed) {
                 map.set(id, this.originless(id, holder));
             }
