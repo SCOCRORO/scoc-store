@@ -80,7 +80,8 @@ function appTitle(stagedDir) {
 /* An app's id is also the name provisioning knows it by, and provisioning's
  * own section for an id wins over the fallback: our app ids carry this
  * prefix. */
-const APP_ID_PREFIX = 'robertn_';
+// SCOC Store: its own apps start with scoc_, mgu-store's with robertn_
+const APP_ID_PREFIXES = ['robertn_', 'scoc_'];
 
 /* "requires" may name this repository's component at "next": the version it
  * has after the next release, which `stamp` writes in. */
@@ -175,8 +176,8 @@ function components(root = REPO) {
         if (pkg.mguLocalOnly !== true) {
             throw new Error(`apps/${id}: ${tree}/package.json lacks "mguLocalOnly": true`);
         }
-        if (!id.startsWith(APP_ID_PREFIX)) {
-            throw new Error(`apps/${id}: an app id starts with ${APP_ID_PREFIX} (release/README.md)`);
+        if (!APP_ID_PREFIXES.some((p) => id.startsWith(p))) {
+            throw new Error(`apps/${id}: an app id starts with ${APP_ID_PREFIXES.join(' or ')} (release/README.md)`);
         }
         const release = readJson(releaseFile);
         if (manifest && (manifest.id !== id || manifest.version !== version)) {
