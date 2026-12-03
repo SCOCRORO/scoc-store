@@ -164,9 +164,6 @@ function appRows(cv, t, b, o) {
     const g = gridView(b, o), th = g.th, gapX = 28;
     const s = Math.round(th * 0.64), ts = o.titleSize || 27, ss = o.subSize || 21, pillH = Math.round(th * 0.34);
     const rankW = o.rank ? Math.round(ts * 1.5) : 0;
-    // the chart on one glass panel
-    cv.roundRect(b.x + 4, b.y, b.w - 8, b.h, 30, withAlpha('#ffffff', 0.045));
-    cv.strokeRoundRect(b.x + 4, b.y, b.w - 8, b.h, 30, 1.5, withAlpha('#ffffff', 0.08));
     cv.clip(b.x, b.y, b.w, b.h);
     g.all.slice(g.first * g.cols, g.end * g.cols).forEach((a, i) => {
         const k = g.first * g.cols + i, col = k % g.cols, row = Math.floor(k / g.cols);
@@ -200,19 +197,31 @@ function appRows(cv, t, b, o) {
  */
 function hero(cv, t, b, o) {
     // the card is SCOC's own (indigo into blue, whatever the app), so every featured app sits in the same frame
-    const c = ['#7d7aff', '#0a84ff'], r = Math.min(34, b.h * 0.2), pad = Math.round(b.h * 0.15);
-    cv.rampRect(b.x, b.y, b.w, b.h, r, ['#3a2fd0', '#2a3fe0', '#0b5fd8', '#0a84ff'], b.x, b.w);
-    cv.card(b.x, b.y, b.w, b.h, r, [[0, withAlpha('#ffffff', 0.10)], [0.5, withAlpha('#ffffff', 0)], [1, withAlpha('#000000', 0.18)]]);
-    // the icon on its glow, right
-    const s = Math.round(b.h * 0.66), ix = b.x + b.w - pad * 1.6 - s, iy = b.y + (b.h - s) / 2, gx = ix + s / 2, gy = iy + s / 2;
-    const gr = Math.min(s * 1.0, b.h / 2 - 2);
-    for (let i = 0; i < 12; i++) cv.circle(gx, gy, gr * (1 - i / 18), withAlpha('#ffffff', 0.022));
+    // (scoc.ro's look: a near-black card, the M colours as three wide stripes leaning like the wordmark, behind the icon)
+    const r = Math.min(34, b.h * 0.2), pad = Math.round(b.h * 0.15);
+    cv.rampRect(b.x, b.y, b.w, b.h, r, ['#16171d', '#0c0d11'], b.x, b.w);
+    const s = Math.round(b.h * 0.66), ix = b.x + b.w - pad * 3.8 - s, iy = b.y + (b.h - s) / 2;   // the stripes clear of the round corner
+    const sw = Math.round(b.h * 0.2), lean = b.h * Math.tan(14 * Math.PI / 180), sx = ix + s / 2 - sw * 1.5 + lean / 2;
+    cv.clip(b.x, b.y, b.w, b.h);
+    ['#0066b1', '#00a0e9', '#e4002b'].forEach((c, i) => {
+        const x0 = sx + i * sw;
+        cv.quad([[x0 + lean, b.y], [x0 + lean + sw, b.y], [x0 + sw, b.y + b.h], [x0, b.y + b.h]], c);
+    });
+    cv.noclip();
+    cv.card(b.x, b.y, b.w, b.h, r, [[0, withAlpha('#000000', 0)], [0.55, withAlpha('#000000', 0)], [1, withAlpha('#000000', 0.25)]]);
+    cv.strokeRoundRect(b.x, b.y, b.w, b.h, r, 1.5, withAlpha('#ffffff', 0.1));
+    // the icon over the stripes, on a shadow
+    cv.roundRect(ix + 4, iy + 10, s, s, s * 0.225, withAlpha('#000000', 0.35));
     appIcon(cv, t, { icon: o.icon, letter: o.letter, title: o.title, colors: o.colors, kind: 'app' }, ix, iy, s);
     // the words, left, each on its own baseline: eyebrow, title, tagline, then the pill
     const left = b.x + pad * 1.3, room = ix - pad * 1.2 - left;
     const es = Math.round(b.h * 0.085), ts = Math.round(b.h * 0.2), gs = Math.round(b.h * 0.1), ph = Math.round(b.h * 0.18);
     let y = b.y + pad * 0.9 + es;
-    cv.text(W.fit(cv, String(o.eyebrow || '').toUpperCase(), room, es, 'bold'), left, y, es, withAlpha('#ffffff', 0.7), { font: 'bold' });
+    const mw = es * 1.3;                              // the site's marker: three short bars, blue, light blue, red
+    ['#0066b1', '#00a0e9', '#e4002b'].forEach((c, i) => cv.quad([[left + i * (mw + 4) + 3, y - es * 0.62], [left + i * (mw + 4) + mw + 3, y - es * 0.62],
+        [left + i * (mw + 4) + mw, y - es * 0.3], [left + i * (mw + 4), y - es * 0.3]], c));
+    const ex = left + 3 * (mw + 4) + es * 0.6;
+    cv.text(W.fit(cv, String(o.eyebrow || '').toUpperCase(), room - (ex - left), es, 'bold'), ex, y, es, withAlpha('#ffffff', 0.62), { font: 'bold' });
     y += ts * 1.08;
     const title = String(o.title || ''), tsz = W.shrink(cv, title, room, ts, 'bold', 0.7);
     cv.text(W.fit(cv, title, room, tsz, 'bold'), left, y, tsz, '#ffffff', { font: 'bold' });
@@ -288,7 +297,48 @@ function appList(cv, t, b, o) {
 const navItems = (o) => (Array.isArray(o.items) ? o.items
     : lines(o.items).map((l) => ({ id: l[0].toLowerCase(), label: l[0], vicon: l[1] || '', badge: l[2] || '' })));
 // (the Store: o.labelSize for a narrower menu; the default is the design's)
+// SCOC Store: wider than high, the menu is a floating tab bar (a glass capsule; each item an icon over its word, the chosen
+// one blue on a soft pill), the store apps' bar
+function tabBar(cv, t, b, o) {
+    const items = navItems(o), iw = b.w / Math.max(1, items.length), is = Math.round(b.h * 0.4), ls = o.labelSize || 22;
+    cv.roundRect(b.x, b.y, b.w, b.h, b.h / 2, '#1c1c24f2');
+    cv.strokeRoundRect(b.x, b.y, b.w, b.h, b.h / 2, 1.5, t.panelEdge);
+    items.forEach((it, i) => {
+        const x = b.x + i * iw, on = i === (o.sel | 0), c = on ? BLUE : t.dim, pad = Math.max(6, b.h * 0.1);
+        if (on) cv.roundRect(x + pad, b.y + pad, iw - 2 * pad, b.h - 2 * pad, (b.h - 2 * pad) / 2, withAlpha('#ffffff', 0.1));
+        vicon(cv, it.vicon, x + (iw - is) / 2, b.y + b.h * 0.13, is, c);
+        const ts = W.shrink(cv, String(it.label), iw - 24, ls, 'label', 0.6);
+        cv.text(W.fit(cv, String(it.label), iw - 24, ts), x + iw / 2, b.y + b.h * 0.86, ts, on ? BLUE : t.dim, { align: 'center', font: on ? 'bold' : 'label' });
+        if (it.badge && String(it.badge) !== '0') {
+            const bx = x + iw / 2 + is * 0.62, by = b.y + b.h * 0.17, br = Math.round(b.h * 0.16);
+            cv.circle(bx, by, br, RED);
+            cv.text(String(it.badge), bx, by + br * 0.42, Math.round(br * 1.2), '#ffffff', { align: 'center', font: 'bold' });
+        }
+    });
+}
+
+// SCOC Store: the SCOC wordmark (scoc.ro): S, C and C as square strokes leaning right, the O a gauge in the M colours with
+// its needle; o.color the letters' colour. Drawn from the site's SVG (viewBox -8 0 230 64, skewX(-10) translate(6 0)).
+function logo(cv, t, b, o) {
+    const s = b.h / 64, k = Math.tan(10 * Math.PI / 180), ink = C(t, o.color, '#f4f5f7');
+    const P = (x, y) => [b.x + (x + 6 - k * y + 8) * s, b.y + y * s];
+    const bar = (x0, y0, x1, y1) => {                 // a 9-wide stroke, square ends reaching half the width past both points
+        const h = 4.5, l = Math.min(x0, x1) - (x0 === x1 ? h : 0), r = Math.max(x0, x1) + (x0 === x1 ? h : 0);
+        const tp = Math.min(y0, y1) - (y0 === y1 ? h : 0), bt = Math.max(y0, y1) + (y0 === y1 ? h : 0);
+        cv.quad([P(l, tp), P(r, tp), P(r, bt), P(l, bt)], ink);
+    };
+    const path = (pts) => pts.slice(1).forEach((p, i) => bar(pts[i][0], pts[i][1], p[0], p[1]));
+    path([[40, 4.5], [4.5, 4.5], [4.5, 32], [35.5, 32], [35.5, 59.5], [0, 59.5]]);
+    path([[89, 4.5], [54.5, 4.5], [54.5, 59.5], [89, 59.5]]);
+    path([[214, 4.5], [176.5, 4.5], [176.5, 59.5], [214, 59.5]]);
+    const c = P(130, 32), n = P(145, 17);
+    cv.arc(c[0], c[1], 23 * s, 32 * s, -135, 135, '#00a0e9', { ramp: ['#0066b1', '#00a0e9', '#e4002b'] });
+    cv.line(c[0], c[1], n[0], n[1], 5 * s, '#f4f4f2');
+    cv.circle(c[0], c[1], 5 * s, '#f4f4f2');
+}
+
 function sideNav(cv, t, b, o) {
+    if (b.w > b.h) return tabBar(cv, t, b, o);
     const items = navItems(o), ih = b.h / Math.max(1, items.length), is = Math.min(68, ih * 0.38), ls = o.labelSize || 34;
     // SCOC Store: a floating glass capsule; the chosen item's icon in a white disc, dark; the others light, dim
     const capW = b.w - 16, capR = capW / 2;
@@ -383,7 +433,7 @@ function sheet(cv, t, b, o) {
     cv.roundRect(b.x, b.y, b.w, b.h, o.radius == null ? 40 : o.radius, '#1c1c1e');
 }
 
-const DRAW = { appIcon: appIconEl, chips, appGrid, appList, sideNav, vbutton, keyboard, sheet, hero };
+const DRAW = { appIcon: appIconEl, chips, appGrid, appList, sideNav, vbutton, keyboard, sheet, hero, logo };
 
 // (the Store: shown is what a key types, store_frame.js's items)
 module.exports = { DRAW, keyBoxes, shown, gridView, listView, rightBoxes, navItems };

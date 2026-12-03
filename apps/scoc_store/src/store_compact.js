@@ -14,7 +14,8 @@
  */
 
 const M = 14;                 // the box's margin: the focus ring's room
-const RAIL = 128;              // SCOC Store: the floating capsule and its room
+const TAB_H = 80;             // SCOC Store: the floating tab bar at the bottom (the menu), its height
+const TAB_W = 720;
 const NAV_ITEMS = 'Store, grid\nInstalled, check\nUSB, usb\nSettings, gear';
 const TEXT = 'text';
 const DIM = 'dim';
@@ -29,11 +30,11 @@ const button = (name, x, y, w, h, t, style, size, extra) => el(name, 'vbutton', 
     Object.assign({ text: t, vicon: '', style: style || 'outline', size }, extra || {}), `event:${name}`);
 
 function compact(W, H) {
-    const X = M + RAIL + 16;          // the content's left edge
+    const X = M + 14;                 // the content's left edge (SCOC Store: the whole width, the menu at the bottom)
     const R = W - M;                  // its right edge
-    const B = H - M;                  // its bottom
+    const B = H - M - TAB_H - 12;     // its bottom: above the tab bar
     const CW = R - X;
-    const nav = (sel) => el('nav', 'sideNav', M, M, RAIL, H - 2 * M, { items: NAV_ITEMS, sel, labelSize: 24 });
+    const nav = (sel) => el('nav', 'sideNav', (W - TAB_W) / 2, H - M - TAB_H + 4, TAB_W, TAB_H - 4, { items: NAV_ITEMS, sel, labelSize: 21 });
     const screen = (name, sel, components) => ({ kind: 'gpu', name, theme: 'm_tricolour', bg: 'theme',
         components: [nav(sel)].concat(components) });
     // the header row: the title, then the status on its baseline (one right after the title moved right of a longer title)
@@ -48,7 +49,10 @@ function compact(W, H) {
     const grid = (rank) => el('grid', 'appGrid', X - 8, GRID_Y, CW + 8, B - GRID_Y, { items: '', cols: 2, tileH: 98,
         style: 'rows', rank: !!rank, titleSize: 27, subSize: 21, empty: '' });
     const HERO_H = 196;
-    const hero = () => el('hero', 'hero', X, GRID_Y + 4, CW, HERO_H, { hidden: true, shift: { grid: [0, 0, HERO_H + 16, -(HERO_H + 16)] } }, 'event:hero');
+    const hero = () => el('hero', 'hero', X, GRID_Y + 4, CW, HERO_H, { hidden: true,
+        shift: { grid: [0, 0, HERO_H + 16, -(HERO_H + 16)], chartPanel: [0, 0, HERO_H + 16, -(HERO_H + 16)] } }, 'event:hero');
+    // the chart on a glass panel: its own element, so a drag scrolls the rows over it (store_frame.js dragOf)
+    const chartPanel = () => el('chartPanel', 'rect', X - 4, GRID_Y, CW + 4, B - GRID_Y, { color: '#ffffff0c', radius: 30 });
     const LIST = { rowH: 92, titleSize: 28, subSize: 22, ctlK: 0.85 };
     const list = (name, x, y, w, h, extra) => el(name, 'appList', x, y, w, h, Object.assign({ items: '' }, LIST, extra || {}));
     const label = (name, x, y, t) => text(name, x, y, 400, 26, t, 20, 'bold', DIM);
@@ -59,12 +63,15 @@ function compact(W, H) {
     const restartNow = (x, shift) => button('restartNow', x, M, HB_W, HB_H, 'Restart now', 'primary', 25,
         { vicon: 'refresh', color: BLUE, hidden: true, shift });
 
+    const LOGO_W = Math.round(42 * 230 / 64);
     const SAFE_W = 470;
     const FILTER_W = 420;
     const ONLINE_W = 130;          // SCOC Store: the status is a dot and a word, no pill
     const filterX = R - ONLINE_W - 20 - FILTER_W;
     const store = screen('store', 0, [
-        title('Store'),
+        // SCOC Store: the SCOC wordmark and "Store" beside it, the brand's lock-up
+        el('logo', 'logo', X, M + 12, LOGO_W, 42, {}),
+        title('Store', X + LOGO_W + 14),
         after('subtitle', X + 160, filterX - X - 180),
         restartNow(filterX - 16 - HB_W, { subtitle: [0, -HB_W - 16] }),
         // Leave safe mode in Restart now's place (store_ui.js safeModeOff), wider for its longer words
@@ -73,6 +80,7 @@ function compact(W, H) {
         el('filter', 'tabs', filterX, M + 2, FILTER_W, 60, { items: 'All,Apps,Tools', sel: 0, style: 'joined', size: 24 }),
         el('online', 'chips', R - ONLINE_W, M + 8, ONLINE_W, 48, { items: '', align: 'right' }),
         hero(),
+        chartPanel(),
         grid(true)
     ]);
     const usb = screen('usb', 2, [title('USB'), after('subtitle', X + 130, CW - 130), grid()]);
@@ -94,6 +102,7 @@ function compact(W, H) {
     const rx = X + leftW + 24;
     const rw = R - rx;
     const SET_H = 72;
+    const HDR_W = 330;
     const settings = screen('settings', 3, [
         title('Settings'),
         after('note', X + 230, CW - 230, AMBER),
@@ -105,8 +114,9 @@ function compact(W, H) {
         list('access', rx + 12, HEAD + 52, rw - 24, 3 * LIST.rowH, { fit: true }),
         text('unit', rx + 18, HEAD + 60 + 3 * LIST.rowH, rw - 36, 34, '', 26, 'bold'),
         text('versions', rx + 18, HEAD + 100 + 3 * LIST.rowH, rw - 36, 60, '', 22, 'label', DIM, { wrap: true }),
-        button('checkNow', rx + 16, B - SET_H - 14, (rw - 44) / 2, SET_H, 'Check now', 'outline', 25, { vicon: 'refresh' }),
-        button('restart', rx + 28 + (rw - 44) / 2, B - SET_H - 14, (rw - 44) / 2, SET_H, 'Restart head unit', 'outline', 25,
+        // SCOC Store: the unit's two actions in the header, right (the panel is shorter above the tab bar)
+        button('checkNow', R - 2 * HDR_W - 16, M, HDR_W, HB_H, 'Check now', 'outline', 25, { vicon: 'refresh' }),
+        button('restart', R - HDR_W, M, HDR_W, HB_H, 'Restart head unit', 'outline', 25,
             { vicon: 'refresh' })
     ]);
 
@@ -125,7 +135,7 @@ function compact(W, H) {
         el('facts', 'chips', ix, M + 114, lw - 224, 44, { items: '' }),
         text('desc', X, M + 176, lw, B - M - 176 - 84, '', 27, 'label', TEXT, { wrap: true }),
         text('problem', X, B - 76, lw, 76, '', 27, 'label', AMBER, { wrap: true }),
-        el('panel', 'rect', px, M, PW, H - 2 * M, { color: 'panelTop', radius: 20 }),
+        el('panel', 'rect', px, M, PW, B - M, { color: 'panelTop', radius: 20 }),
         text('instLabel', px + 20, M + 16, 200, 28, '', 22, 'label', DIM),
         text('instValue', px + 20, M + 46, 200, 58, '', 46, 'num'),
         text('availLabel', px + 230, M + 16, 220, 28, '', 22, 'label', DIM),
@@ -167,7 +177,7 @@ function compact(W, H) {
         el('facts', 'chips', ix, M + 104, sw, 44, { items: [] }),
         text('desc', X, M + 166, qx - X - 24, B - BTN_H - 24 - M - 166, '', 26, 'label', AMBER, { wrap: true }),
         button('remove', X, B - BTN_H, 420, BTN_H, 'Remove', 'outline', 29, { vicon: 'trash' }),
-        el('panel', 'rect', qx, M, QR_PW, H - 2 * M, { color: 'panelTop', radius: 20 }),
+        el('panel', 'rect', qx, M, QR_PW, B - M, { color: 'panelTop', radius: 20 }),
         text('appLabel', qx + 20, M + 14, QR_PW - 40, 34, '', 26, 'bold'),
         el('appQr', 'qr', qx + 30, M + 58, QR_PW - 60, QR_PW - 60, { text: '' }),
         text('appUrl', qx + 20, B - 40, QR_PW - 40, 26, '', 17, 'label', DIM)
@@ -229,7 +239,7 @@ function compact(W, H) {
         after('subtitle', titleX + 170, px - titleX - 194),
         list('allow5', X, HEAD + 14, px - X - 24, LIST.rowH),
         list('networks', X, HEAD + 14 + LIST.rowH + 8, px - X - 24, B - HEAD - 22 - LIST.rowH, { empty: '' }),
-        el('panel', 'rect', px, M, PW, H - 2 * M, { color: 'panelTop', radius: 20 }),
+        el('panel', 'rect', px, M, PW, B - M, { color: 'panelTop', radius: 20 }),
         el('icon', 'appIcon', px + 20, M + 20, 96, 96, { vicon: 'wifi', kind: 'service', colors: '#7a808a,#3a3f47' }),
         text('state', px + 132, M + 30, PW - 152, 36, '', 28, 'bold'),
         text('info', px + 132, M + 72, PW - 152, 30, '', 23, 'label', DIM),

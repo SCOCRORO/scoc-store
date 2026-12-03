@@ -1790,10 +1790,11 @@ function runDrawn() {
             gpu.emit('ccu', { seq: 0, knob: 7, press: 0, tilt: 15 });
             tilt(10);
             eq(label(), tiles[0].label, 'tilted left: back to the first tile, once while held, an invalid sample in between');
+            // SCOC Store: the menu is the tab bar at the bottom: nothing left of the first tile, the bar below the tiles
             tilt(11);
-            eq(drawn.items.slice(0, 4).map((i) => i.label).indexOf(label()) >= 0, true, 'left of the grid: the side menu (' + label() + ')');
-            tilt(10);
-            eq(drawn.stack.length, 1, 'left of the side menu on the tabs: nothing');
+            eq([label(), drawn.stack.length], [tiles[0].label, 1], 'left of the first tile on the tabs: nothing');
+            for (let k = 0; k < 8 && drawn.items.slice(0, 4).map((i) => i.label).indexOf(label()) < 0; k++) tilt(7);
+            eq(drawn.items.slice(0, 4).map((i) => i.label).indexOf(label()) >= 0, true, 'below the tiles: the tab bar (' + label() + ')');
             drawn.focus = first;
             drawn.host.act(drawn.items[first].act);
             eq(drawn.stack.length, 2, 'a tile\'s page');
@@ -1814,9 +1815,14 @@ function runDrawn() {
                 fccu('OST_KURZ_GEDRUECKT');
                 eq(label(), tiles[1].label, 'held: once, an invalid sample in between');
                 fccu('MITTELSTELLUNG');
+                // SCOC Store: the menu is the tab bar at the bottom: east is the next tab; south from a tile reaches the bar
                 drawn.focus = 0;
-                fccu(7);
-                eq(label(), drawn.items[1].label, 'FrontCCU tilted south (as an ordinal): the next item down the side menu');
+                fccu(4);
+                eq(label(), drawn.items[1].label, 'FrontCCU tilted east (as an ordinal): the next tab of the tab bar');
+                fccu('MITTELSTELLUNG');
+                drawn.focus = first;
+                for (let k = 0; k < 8 && drawn.focus >= 4; k++) { fccu(7); fccu(0); }
+                eq(drawn.focus < 4, true, 'FrontCCU tilted south from the tiles: the tab bar (' + label() + ')');
                 const at = drawn.focus;
                 ['WEST_KURZ_GEDRUECKT', 'NORD_KURZ_GEDRUECKT', 10, 1].forEach((d) => { fccu(0); fccu(d); });
                 fccu(0);

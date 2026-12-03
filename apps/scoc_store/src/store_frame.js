@@ -93,7 +93,13 @@ function itemsOf(st, page) {
         if (c.gpu === 'sideNav') {
             const list = navItems(o);
             const ih = b.h / Math.max(1, list.length);
-            list.forEach((it, i) => items.push({ x: b.x + 8, y: b.y + i * ih + 8, w: b.w - 24, h: ih - 16, r: 16, label: it.label, act: it.act }));
+            if (b.w > b.h) {                         // SCOC Store: the tab bar (am_store_widgets.js tabBar)
+                const iw = b.w / Math.max(1, list.length), pad = Math.max(6, b.h * 0.1);
+                list.forEach((it, i) => items.push({ x: b.x + i * iw + pad, y: b.y + pad, w: iw - 2 * pad, h: b.h - 2 * pad,
+                    r: (b.h - 2 * pad) / 2, label: it.label, act: it.act }));
+            } else {
+                list.forEach((it, i) => items.push({ x: b.x + 8, y: b.y + i * ih + 8, w: b.w - 24, h: ih - 16, r: 16, label: it.label, act: it.act }));
+            }
         } else if (c.gpu === 'vbutton') {
             // a greyed-out button is not pressed; one with keepPlace keeps its place in the focus order (act null)
             if (o.act && (!o.disabled || o.keepPlace)) {

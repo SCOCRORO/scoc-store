@@ -42,6 +42,8 @@ const ELEMENTS = {
         'Car Data, 1.1.3 → 1.1.4, chip:Update, gauge\nFault Codes, 1.1.1, chevron, wrench'),
     F('rowH', 'int', 120), F('top', 'int', 0), F('empty', 'text', 'Nothing here')] },
     chips: { fields: [F('items', 'text', 'Version 1.1.4|text; 0.9 MB|text; App|#3d9bff'), F('align', 'select', 'left')] },
+    // SCOC Store: the SCOC wordmark, as on scoc.ro
+    logo: { fields: [F('color', 'color', '')] },
     sideNav: { fields: [F('items', 'lines', 'Store, grid\nInstalled, check, 2\nUSB, usb\nSettings, gear'), F('sel', 'int', 0)] },
     vbutton: { fields: [F('text', 'text', 'Install'), F('vicon', 'vicon', 'arrowDown'), F('style', 'select', 'primary'),
         F('color', 'color', ''), F('disabled', 'bool', false), SIZE] },

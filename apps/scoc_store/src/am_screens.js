@@ -37,10 +37,20 @@ module.exports = {
      }
     },
     {
+     "name": "logo",
+     "rtype": "gpu",
+     "gpu": "logo",
+     "x": 480,
+     "y": 152,
+     "w": 236,
+     "h": 66,
+     "opts": {}
+    },
+    {
      "name": "title",
      "rtype": "gpu",
      "gpu": "text",
-     "x": 480,
+     "x": 734,
      "y": 138,
      "w": 1200,
      "h": 90,
@@ -144,8 +154,22 @@ module.exports = {
      "opts": {
       "hidden": true,
       "shift": {
-       "grid": [0, 0, 276, -276]
+       "grid": [0, 0, 276, -276],
+       "chartPanel": [0, 0, 276, -276]
       }
+     }
+    },
+    {
+     "name": "chartPanel",
+     "rtype": "gpu",
+     "gpu": "rect",
+     "x": 454,
+     "y": 292,
+     "w": 2386,
+     "h": 548,
+     "opts": {
+      "color": "#ffffff0c",
+      "radius": 36
      }
     },
     {
