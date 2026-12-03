@@ -21,35 +21,56 @@ Plan of record, 2026-12-03, on upstream `92de68e` (mgu-updater 0.8.65, mgu-deplo
 | | mgu-store | SCOC Store |
 |---|---|---|
 | Who can be a source | any GitHub repo, URL or USB stick the owner adds | any, but only a **signed catalog** lists anything |
-| Catalog `signature` | ignored | **required**: ECDSA P-256 / SHA-256 over the catalog without its signature, against `keys/<keyId>.pem` shipped in the updater |
+| Catalog `signature` | ignored | **required**: ECDSA P-256 / SHA-256, under the root keys the updater ships |
+| Keys | none | **roles** (after TUF): offline root keys only vouch for an online catalog key (a delegation with a serial and an expiry); `root_threshold` root keys must sign (1 now, 2 of 3 later) |
+| A stolen catalog key | n/a | retired by a new delegation with a higher serial: every car that has seen it refuses the old key, on every source |
+| A source that keeps serving the same old catalog (freeze) | not noticed | the catalog **expires** (7 days, signed again before then); refused 3 days after (`clock_grace_s`: the unit's clock can lag) |
+| An older catalog served again | accepted | refused (`state/trust.json`) |
+| A recalled version | stays installable | the signed `revoked` list: listed by no source again, a stick with an older catalog included; fixed forward by a newer version |
 | Packages | size + sha256 from the catalog | the same, covered by the signature |
-| An older catalog served again (a recalled version) | accepted | refused (`state/trust.json`) |
 | Apps built on the unit from a repo | yes | no: only artifacts we built and listed |
 | Default community sources | 4 GitHub repos | none |
 | Usage statistics ping | daily, to mgu-stats.nisipeanu.com | none (`stats_url` empty) |
 
-**Why ECDSA:** the head unit runs Node 8.16, which verifies ECDSA P-256 but has no Ed25519.
+**Why ECDSA:** the head unit runs Node 8.16, which verifies ECDSA P-256 but has no Ed25519. Hardware tokens (YubiKey PIV) sign ECDSA P-256 too.
 
-**Keys:**
-- Generated **offline** by the project owner:
-  ```
-  node release/sign.js keygen scoc-2026-1 <offline folder>
-  ```
-  Only the `.pem` goes into `native/mgu-updater/keys/`, listed in `component.json`. The `.key` file never enters a repository.
-- Ship **two keys from the start**, the second kept offline in a separate place. A compromised key is then retired by an updater release signed with the other one.
-- `release.js` refuses to publish an updater that requires signatures but ships no key. Such an updater could install nothing again, its own update included, and a broken updater can only be repaired through itself.
+**Keys and the release ceremony** (`release/sign.js`):
+
+```
+# once, offline, each root key on its own hardware token or offline machine
+node release/sign.js keygen root-a <offline A>          # .pem -> native/mgu-updater/keys/
+node release/sign.js keygen root-b <offline B>          # a second root from the start
+
+# every ~90 days, or at once when the catalog key may be stolen (serial + 1)
+node release/sign.js keygen cat-2026-12 <CI secrets>
+node release/sign.js delegate cat-2026-12 cat-2026-12.pem --serial 1 --days 90 --out delegation.json
+node release/sign.js root-sign delegation.json --key root-a.key --key-id root-a   # offline
+
+# every publish, and at least every few days (CI), so the catalog never expires on cars
+node release/sign.js sign catalog.json --key cat-2026-12.key --key-id cat-2026-12 --delegation delegation.json --days 7
+node release/sign.js revoke catalog.json some_app@1.2.0 drains the DME link        # a recall, then sign again
+node release/sign.js verify catalog.json
+```
+
+- No `.key` file enters a repository.
+- `release.js` refuses to publish an updater that requires signatures but ships no root key. Such an updater could install nothing again, its own update included, and a broken updater can only be repaired through itself.
 
 ## Done
 
-- `js/signing.js`: sign, verify, the policy (`trust_keys`, `require_signed`, `trust_state`), and a guard on every source reader (`updater.js addRuntime`).
+- `js/signing.js`:
+  - roles (root / catalog key by delegation), the root threshold, expiry with clock grace, delegation serials, issued-time replay protection, and recalls;
+  - the policy from `updater.conf`;
+  - a guard on every source reader (`updater.js addRuntime`).
 - `catalog.js` hands on the catalog as served, so the check is not run on the copy that `checkExtras` fills in.
-- `updater.conf`: `require_signed = all`, keys, no default sources, no statistics.
-- `release/sign.js` (`keygen` / `sign` / `verify`), and the publish guard.
+- `updater.conf`: `require_signed = all`, `root_threshold = 1`, `clock_grace_s = 259200`, no default sources, no statistics.
+- `release/sign.js`: `keygen`, `delegate`, `root-sign`, `sign`, `revoke`, `verify`. A catalog signed on a current Node verifies on Node 8.16.2.
+- The publish guard.
 - Tests on Node 8.16.2 (Docker):
   ```
   docker run --rm -v "$PWD:/w:ro" -w /w node:8.16.2-stretch node test/test_signing.js
   ```
-  The updater suite: 708 passed, 0 failed (upstream `92de68e`: 706, plus our 2 adoption cases).
+  - `test_signing.js`: 53 checks.
+  - The updater suite: 708 passed, 0 failed (upstream `92de68e`: 706, plus our 2 adoption cases).
 
 ## Migration of a car on mgu-store
 
@@ -112,6 +133,42 @@ Plan of record, 2026-12-03, on upstream `92de68e` (mgu-updater 0.8.65, mgu-deplo
 - ~~Adoption after `source-remove`~~ done: `test_updater.js` "ids: an app whose source was removed is updated by the origin whose listing has its title". With another title, the app is listed by none and can be removed. `sourceRemove`'s comment ("no other source updates that") is only true when no source lists the same title.
 - The whole migration on a bench unit: an mgu-store setup with apps from 3 sources, a USB app, an `<id>2` alias and `mgu-vim`. Then `migrate`, `migrate --back` and `migrate` again.
 - Signing and verification on the unit's own Node 8 / OpenSSL (Docker Node 8.16.2 passes).
+
+## Beyond mgu-store: the roadmap
+
+Ordered by what protects cars most for the work it takes. ✅ done · ⚠ depends on something not yet checked on a unit.
+
+**Supply chain**
+1. ✅ Signed catalogs, key roles, root threshold, expiry, delegation serials, replay protection, recalls (above).
+2. Reproducible builds checked by two builders (CI and a second machine) before signing; a provenance record (SLSA-style) per artifact.
+3. A public append-only log of every signed catalog and delegation, so any use of a stolen key is visible.
+4. Release channels: bench, beta (owners opt in), stable. A catalog per channel, signed alike.
+5. Two signatures on an app: the developer's key (who wrote it) and the catalog's (it passed review).
+
+**On the unit**
+
+6. ⚠ One broker for the diagnostic link (TASU), through which every app goes:
+   - UDS writes are refused there, however an app hides them;
+   - the link is shared fairly, with a rate per app;
+   - it needs the per-app SOME/IP configuration (`/etc/vsomeip/<uid>_<uid>`) to deny apps direct TASU access.
+7. ⚠ Permissions enforced, not only shown: the installed manifest must be the signed one (`scocCheck`); the SOME/IP access an app gets follows its manifest.
+8. Budgets per car: the Store refuses an install past the cluster's 32 layers and 16 MiB of pixel memory, or a second app that keeps the diagnostic link busy.
+9. Stop a crash-looping app before MainApp wipes its data and uninstalls it, and keep its data.
+10. Back up apps' data before every update (and in migration), exportable to a stick or the phone.
+11. scoc-top in the Store: what each app costs now, what runs for nothing, stop / remove.
+
+**Checking**
+
+12. scoc-check on Node 8.16.2 itself (Docker), and CPU measured on emulated ARM.
+13. Odd car data in the probe: missing fields, `null`, out-of-range values, a provider that comes and goes.
+14. A one-hour soak for leaks, and profiles per firmware (MainApp 6.4.8, 8.1.1, 8.2.0, iDrive 8). The catalog says which ones an app was tested on.
+15. Two reviewers and a checklist for anything that writes to the car; licence, secret and BMW-SDK-file scans; an SBOM per artifact.
+
+**Owners and developers**
+
+16. Permission changes shown on update, and release notes.
+17. A submission portal, the browser emulator, and rejection reasons with the line of code.
+18. `security.txt`, a disclosure policy, and a recall drill.
 
 ## Next steps
 
