@@ -33,7 +33,9 @@ const CONF = {
     state_dir: `${D}/state`, trust_state: `${D}/state/trust.json`, scratch_dir: `${RUN}/scratch`,
     socket: `/dev/shm/${ID}/updater.sock`, web_port: '8471', web_secret: `${RUN}/web-secret`, log_file: `/tmp/${ID}.log`,
     store_app: 'scoc_store', reboot: '', privacy_tool: '', python: '', stats_url: '', default_sources: '',
-    github_client_id: '', github_app_url: '', require_signed: 'all', trust_keys: 'keys'
+    github_client_id: '', github_app_url: '', require_signed: 'all', trust_keys: 'keys',
+    // the built-in source: SCOC Store's own repository (its release "catalog", signed)
+    builtin_repo: 'SCOCRORO/scoc-store'
 };
 
 /* The shipped updater.conf with CONF's values in place (a key it lacks is added at the end). */

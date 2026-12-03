@@ -33,7 +33,7 @@ build({ keys: path.join(T, 'none'), version: '1.0.0', out: T }).then(() => ok('n
         ok('kit: every file has its sha256, the key is shipped', c.files.every((f) => /^[0-9a-f]{64}$/.test(f.sha256)) && fs.existsSync(path.join(x, 'files', 'keys', 'bench-1.pem')));
         ok('conf: its own identity and folders', val('self_id') === 'scoc-updater' && val('beside') === 'mgu-store' && val('state_dir') === '/var/opt/scoc-updater/state' &&
             val('local_conf') === '/var/opt/scoc-updater/updater.local.conf' && val('socket') === '/dev/shm/scoc-updater/updater.sock' &&
-            val('web_port') === '8471' && val('run_dir') === '/run/scoc-updater' && val('log_file') === '/tmp/scoc-updater.log' && val('store_app') === 'scoc_store');
+            val('web_port') === '8471' && val('run_dir') === '/run/scoc-updater' && val('log_file') === '/tmp/scoc-updater.log' && val('store_app') === 'scoc_store' && val('builtin_repo') === 'SCOCRORO/scoc-store');
         ok('conf: no reboot, no MainApp patch, no builds, no statistics, no default sources, signed only',
             val('reboot') === '' && val('privacy_tool') === '' && val('python') === '' && val('stats_url') === '' && val('default_sources') === '' &&
             val('require_signed') === 'all' && val('trust_keys') === 'keys');
