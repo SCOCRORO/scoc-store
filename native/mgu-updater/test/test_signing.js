@@ -133,8 +133,10 @@ ok('... after which the retired catalog key (serial 1) is refused on every sourc
     /replaced by serial 2/.test(throwsMsg(() => signing.check(asListing(viaKey(d1, '0.8.4', '2026-12-03T11:30:00.000Z')), 'mirror', pol({ state: STATE })))));
 ok('an expired catalog is refused through check() too', /stale catalog/.test(throwsMsg(() =>
     signing.check(asListing(viaKey(d2, '0.8.5', '2026-12-03T11:40:00.000Z')), 'scoc', pol({ state: STATE, now: at('2026-12-20T00:00:00.000Z') })))));
-ok('the updater\'s own copy of a listing it accepted (memo) passes', signing.check({ mode: 'catalog', memoKey: 'abc', components: [] }, 'scoc', p).memoKey === 'abc');
-ok('a fresh unsigned listing with a memo key does not pass as one', !!throwsMsg(() => signing.check(asListing(catalog('1.0.0'), { memoKey: 'abc' }), 'scoc', p)));
+ok('a memo copy without the signed catalog (from disk, or another updater) is refused', /not signed/.test(throwsMsg(() =>
+    signing.check({ mode: 'catalog', memoKey: 'abc', components: catalog('1.0.0').components }, 'scoc', p))));
+ok('a memo copy that carries the signed catalog is checked again in full (expiry included)', /stale catalog/.test(throwsMsg(() =>
+    signing.check(asListing(viaKey(d2, '0.8.3', '2026-12-03T11:00:00.000Z'), { memoKey: 'abc' }), 'scoc', pol({ state: STATE, now: at('2026-12-20T00:00:00.000Z') })))));
 ok('no root keys at all: everything is refused', /vouched for by 0/.test(throwsMsg(() => signing.check(asListing(viaKey(d2)), 'x', pol({ keys: path.join(T, 'none') })))));
 
 /* ---- recalls ---- */
@@ -150,7 +152,6 @@ ok('recall: kept on disk', JSON.parse(fs.readFileSync(RSTATE, 'utf8')).revoked['
     pol({ state: RSTATE }).recalled('scoc_garage', '0.7.9') === 'recalled');
 const stale = signing.check(asListing(signing.signCatalog(two, CAT, 'catalog-key', { issued: '2026-12-02T09:00:00.000Z', delegation: d2 })), 'usb:stick', pol({ state: RSTATE }));
 ok('recall: another source (a stick with an older, validly signed catalog) does not list it either', stale.components.map((c) => c.id).join() === 'scoc_garage');
-ok('recall: the updater\'s own copy of a listing is filtered too', signing.check({ mode: 'catalog', memoKey: 'k', components: two.components }, 'scoc', rp).components.length === 1);
 ok('recall: a malformed list refuses the catalog', /revoked list is malformed/.test(throwsMsg(() =>
     signing.check(asListing(signing.signCatalog(Object.assign({}, two, { revoked: [{ id: 'x', version: 'latest' }] }), CAT, 'catalog-key', { issued: '2026-12-03T09:30:00.000Z', delegation: d2 })), 'r2', pol()))));
 
@@ -179,6 +180,35 @@ later.push(() => {
     const def = folder('off-folder', catalog('9.9.9'));
     const r = sourcesLib.reader(def, {});
     ok('guard off: the reader itself', signing.guard(r, def, pol({ off: true })) === r);
+});
+
+/* ---- the updater's own choke point: every source's listing, whatever reader read it ---- */
+later.push(() => {
+    const { Updater } = require('../js/updater');
+    const ust = path.join(T, 'updater-state');
+    fs.mkdirSync(ust);
+    const u = new Updater({ state_dir: ust, trust_keys: FIX, require_signed: 'all', trust_state: path.join(ust, 'trust.json') });
+    u.trust = signing.policy(u.conf);
+    u.trust.now = () => NOW;
+    const rt = u.addRuntime({ id: 'gh-like', type: 'file', path: path.join(T, 'nowhere') });
+    ok('updater: the reader itself is not where the check lives (GitHub sources build their own readers)', typeof rt.reader.catalog === 'function');
+    let served = asListing(catalog('6.6.6'));
+    u.readSource = () => Promise.resolve(JSON.parse(JSON.stringify(served)));
+    return u.checkSource('gh-like').then(() => {
+        ok('updater: an unsigned listing, from any reader, is refused in checkSource and lists nothing',
+            rt.status === 'error' && /not signed/.test(rt.error) && rt.components.length === 0, `${rt.status} ${rt.error} ${JSON.stringify(rt.components)}`);
+        served = asListing(viaKey(d2, '0.9.9', '2026-12-03T11:50:00.000Z'));
+        return u.checkSource('gh-like').catch(() => null);
+    }).then(() => {
+        ok('updater: a signed listing is taken', rt.components.length === 1 && rt.components[0].version === '0.9.9', `${rt.status} ${rt.error}`);
+        served = asListing(catalog('6.6.6'));
+        return u.checkSource('gh-like').catch(() => null);
+    }).then(() => {
+        ok('updater: refused later (tampered, expired), what it listed before is dropped (fail closed)', rt.components.length === 0 && rt.status === 'error');
+        fs.writeFileSync(u.cacheFile('stale'), JSON.stringify({ mode: 'catalog', components: catalog('6.6.6').components, memo: { key: 'k', version: u.version } }));
+        const rt2 = u.addRuntime({ id: 'stale', type: 'file', path: path.join(T, 'nowhere') });
+        ok('updater: a listing kept on disk (by an earlier updater, unchecked) is not shown at start', rt2.components.length === 0 && rt2.memo === null);
+    });
 });
 
 /* ---- what ships ---- */

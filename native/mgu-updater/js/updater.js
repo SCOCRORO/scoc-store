@@ -1727,12 +1727,14 @@ class Updater {
      * release assets, as the GitHub reader keys it), so an unchanged one is
      * not read again; one an earlier updater version made is not used. */
     addRuntime(def) {
-        // SCOC Store: the reader lists only what a signed catalog holds (signing.js, updater.conf require_signed)
+        // SCOC Store: every listing passes signing.check in checkSource (updater.conf require_signed)
         this.trust = this.trust || signing.policy(this.conf);
-        const rt = { def, reader: signing.guard(sourcesLib.reader(def, this.ctx), def, this.trust), status: 'ok', error: null, checkedAt: null,
+        const rt = { def, reader: sourcesLib.reader(def, this.ctx), status: 'ok', error: null, checkedAt: null,
             channel: def.channel || null, mode: null, commit: null, components: [], checking: null, answered: false,
             tokenId: null, public: false, memo: null };
-        if (def.type !== 'usb') {
+        // SCOC Store: a listing kept from before is not shown again unchecked (it may have expired, been recalled,
+        // or come from an updater that did not check signatures): the source is read again
+        if (def.type !== 'usb' && !this.trust.required) {
             try {
                 const c = readJson(this.cacheFile(def.id));
                 let checked = 0;
@@ -2467,6 +2469,15 @@ class Updater {
         this.changed();
         rt.checking = this.freshTokens()
             .then(() => this.readSource(rt))
+            // SCOC Store: the one place every source's listing passes, whatever reader made it
+            .then((cat) => {
+                try {
+                    this.trust = this.trust || signing.policy(this.conf);
+                    return signing.check(cat, id, this.trust);
+                } catch (e) {
+                    throw Object.assign(e, { trust: true });
+                }
+            })
             .then((cat) => {
                 Object.assign(rt, { components: cat.components, mode: cat.mode, channel: cat.channel || rt.channel, commit: cat.commit || null,
                     copyOf: typeof cat.copyOf === 'string' ? cat.copyOf : null,
@@ -2501,6 +2512,10 @@ class Updater {
             }, (err) => {
                 rt.status = err.auth ? 'auth-needed' : 'error';
                 rt.error = err.message;
+                if (err.trust) {
+                    // refused: nothing it listed before stays installable (fail closed)
+                    Object.assign(rt, { components: [], memo: null, commit: null });
+                }
                 rt.answered = err.status !== undefined || !!err.auth;
                 console.log(`source ${id}: ${rt.status}: ${err.message}` +
                     `${err.apiRequests !== undefined ? `; ${err.apiRequests} GitHub API requests` : ''}`);

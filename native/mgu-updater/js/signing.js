@@ -265,10 +265,6 @@ function check(cat, sourceId, pol) {
     if (!pol.required) {
         return cat;
     }
-    if (cat && cat.signed === undefined && cat.memoKey) {
-        // the updater's own copy of a listing it read and accepted before (same catalog, same updater)
-        return withoutRecalled(cat, pol);
-    }
     if (!cat || cat.mode !== 'catalog') {
         throw new Error('SCOC Store installs only from signed catalogs: this source has no catalog.json');
     }
@@ -290,7 +286,8 @@ function check(cat, sourceId, pol) {
     return withoutRecalled(cat, pol);
 }
 
-/* A source reader whose catalog() lists only what the policy accepts; everything else passes through. */
+/* A source reader whose catalog() lists only what the policy accepts; everything else passes through.
+ * (The updater checks in checkSource, where every reader's listing passes; this is for other callers.) */
 function guard(reader, def, pol) {
     if (!pol.required) {
         return reader;
