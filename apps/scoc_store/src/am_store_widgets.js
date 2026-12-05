@@ -377,11 +377,16 @@ function sideNav(cv, t, b, o) {
     cv.roundRect(b.x, b.y, capW, b.h, capR, t.panelTop);
     cv.strokeRoundRect(b.x, b.y, capW, b.h, capR, 1.5, t.panelEdge);
     items.forEach((it, i) => {
-        const y = b.y + i * ih, on = i === (o.sel | 0), c = on ? '#0b0b12' : t.dim, iy = y + ih * 0.18;
-        if (on) cv.circle(b.x + capW / 2, iy + is / 2, Math.min(is * 0.62, capW / 2 - 8), '#ffffff');
+        const y = b.y + i * ih, on = i === (o.sel | 0), c = on ? t.accent || BLUE : t.dim;
+        const rowX = b.x + 12, rowY = y + 10, rowW = capW - 8, rowH = ih - 20;
+        if (on) {
+            cv.roundRect(rowX, rowY, rowW, rowH, Math.min(24, rowH / 3), withAlpha(c, 0.14));
+            cv.strokeRoundRect(rowX, rowY, rowW, rowH, Math.min(24, rowH / 3), 1.5, withAlpha(c, 0.3));
+        }
+        const iy = y + ih * 0.18;
         vicon(cv, it.vicon, b.x + capW / 2 - is * 0.36, iy + is * 0.14, is * 0.72, c);
         const ts = W.shrink(cv, String(it.label), capW - 16, Math.round(ls * 0.82), 'label', 0.6);
-        cv.text(W.fit(cv, String(it.label), capW - 16, ts), b.x + capW / 2, iy + is + ls * 1.75, ts, on ? '#ffffff' : t.dim, { align: 'center', font: on ? 'bold' : 'label' });
+        cv.text(W.fit(cv, String(it.label), capW - 16, ts), b.x + capW / 2, iy + is + ls * 1.75, ts, on ? c : t.dim, { align: 'center', font: on ? 'bold' : 'label' });
         if (it.badge && String(it.badge) !== '0') {
             const bx = b.x + capW / 2 + is * 0.82, by = iy + 2;
             cv.circle(bx, by, 30, t.bg); cv.circle(bx, by, 26, RED);
