@@ -332,11 +332,15 @@ function tabBar(cv, t, b, o) {
     cv.roundRect(b.x, b.y, b.w, b.h, b.h / 2, '#1c1c24f2');
     cv.strokeRoundRect(b.x, b.y, b.w, b.h, b.h / 2, 1.5, t.panelEdge);
     items.forEach((it, i) => {
-        const x = b.x + i * iw, on = i === (o.sel | 0), c = on ? BLUE : t.dim, pad = Math.max(6, b.h * 0.1);
-        if (on) cv.roundRect(x + pad, b.y + pad, iw - 2 * pad, b.h - 2 * pad, (b.h - 2 * pad) / 2, withAlpha('#ffffff', 0.1));
+        const x = b.x + i * iw, on = i === (o.sel | 0), c = on ? t.accent || BLUE : t.dim, pad = Math.max(6, b.h * 0.1);
+        if (on) {
+            const px = x + pad, py = b.y + pad, pw = iw - 2 * pad, ph = b.h - 2 * pad, pr = ph / 2;
+            cv.roundRect(px, py, pw, ph, pr, withAlpha(c, 0.15));
+            cv.strokeRoundRect(px, py, pw, ph, pr, 1.5, withAlpha(c, 0.34));
+        }
         vicon(cv, it.vicon, x + (iw - is) / 2, b.y + b.h * 0.13, is, c);
         const ts = W.shrink(cv, String(it.label), iw - 24, ls, 'label', 0.6);
-        cv.text(W.fit(cv, String(it.label), iw - 24, ts), x + iw / 2, b.y + b.h * 0.86, ts, on ? BLUE : t.dim, { align: 'center', font: on ? 'bold' : 'label' });
+        cv.text(W.fit(cv, String(it.label), iw - 24, ts), x + iw / 2, b.y + b.h * 0.86, ts, on ? c : t.dim, { align: 'center', font: on ? 'bold' : 'label' });
         if (it.badge && String(it.badge) !== '0') {
             const bx = x + iw / 2 + is * 0.62, by = b.y + b.h * 0.17, br = Math.round(b.h * 0.16);
             cv.circle(bx, by, br, RED);
