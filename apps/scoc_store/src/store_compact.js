@@ -98,26 +98,33 @@ function compact(W, H) {
         list('services', X + colW + 24, LIST_Y, colW, B - LIST_Y)
     ]);
 
-    const leftW = Math.round(CW * 0.56);
-    const rx = X + leftW + 24;
+    const leftW = Math.round(CW * 0.52);
+    const rx = X + leftW + 26;
     const rw = R - rx;
-    const SET_H = 72;
-    const HDR_W = 330;
+    const SET_H = 56;
+    const CHK_W = 290;
+    const RST_W = 340;
+    const SET_BTN_H = 62;
+    const CARD_Y = HEAD + 40;
+    const ACCESS_H = 286;
+    const UNIT_Y = CARD_Y + ACCESS_H + 14;
     const settings = screen('settings', 3, [
-        title('Settings'),
-        after('note', X + 230, CW - 230, AMBER),
-        label('reposLabel', X, HEAD + 8, 'SOURCES'),
-        list('repos', X, LIST_Y, leftW, B - SET_H - 12 - LIST_Y),
-        button('addRepo', X, B - SET_H, leftW, SET_H, 'Add source', 'tinted', 25, { vicon: 'plus', color: BLUE }),
-        el('connPanel', 'rect', rx, HEAD + 4, rw, B - HEAD - 4, { color: 'panelTop', radius: 20 }),
-        label('connLabel', rx + 18, HEAD + 18, 'ACCESS'),
-        list('access', rx + 12, HEAD + 52, rw - 24, 3 * LIST.rowH, { fit: true }),
-        text('unit', rx + 18, HEAD + 60 + 3 * LIST.rowH, rw - 36, 34, '', 26, 'bold'),
-        text('versions', rx + 18, HEAD + 100 + 3 * LIST.rowH, rw - 36, 60, '', 22, 'label', DIM, { wrap: true }),
-        // SCOC Store: the unit's two actions in the header, right (the panel is shorter above the tab bar)
-        button('checkNow', R - 2 * HDR_W - 16, M, HDR_W, HB_H, 'Check now', 'outline', 25, { vicon: 'refresh' }),
-        button('restart', R - HDR_W, M, HDR_W, HB_H, 'Restart head unit', 'outline', 25,
-            { vicon: 'refresh' })
+        el('logo', 'logo', X, M + 12, LOGO_W, 42, {}),
+        title('Settings', X + LOGO_W + 14),
+        after('note', X + LOGO_W + 260, R - RST_W - 14 - CHK_W - 16 - (X + LOGO_W + 260), AMBER),
+        text('reposLabel', X + 8, HEAD + 10, 400, 24, 'SOURCES', 19, 'bold', DIM),
+        el('reposPanel', 'rect', X, CARD_Y, leftW, B - SET_H - 12 - CARD_Y, { glass: true, radius: 24 }),
+        list('repos', X + 12, CARD_Y + 10, leftW - 24, 320, { rowH: 80, style: 'grouped', titleSize: 25, subSize: 20, ctlK: 0.78, empty: '' }),
+        button('addRepo', X, B - SET_H, leftW, SET_H, 'Add source', 'tinted', 24, { vicon: 'plus', color: '#00a0e9' }),
+        text('connLabel', rx + 8, HEAD + 10, 400, 24, 'ACCESS', 19, 'bold', DIM),
+        el('connPanel', 'rect', rx, CARD_Y, rw, ACCESS_H, { glass: true, radius: 24 }),
+        list('access', rx + 12, CARD_Y + 8, rw - 24, ACCESS_H - 16, { rowH: 54, fit: true, style: 'grouped', valueRight: true,
+            titleSize: 23, subSize: 20, ctlK: 0.72 }),
+        el('unitPanel', 'rect', rx, UNIT_Y, rw, B - UNIT_Y, { glass: true, radius: 24, accent: 'scoc' }),
+        text('unit', rx + 22, UNIT_Y + 18, rw - 130, 32, '', 24, 'bold'),
+        text('versions', rx + 22, UNIT_Y + 56, rw - 130, 46, '', 19, 'label', DIM, { wrap: true }),
+        button('checkNow', R - RST_W - 14 - CHK_W, M, CHK_W, SET_BTN_H, 'Check now', 'outline', 24, { vicon: 'refresh' }),
+        button('restart', R - RST_W, M, RST_W, SET_BTN_H, 'Restart head unit', 'outline', 24, { vicon: 'power' })
     ]);
 
     // a component's page: what it is on the left, the versions and the buttons in the panel on the right

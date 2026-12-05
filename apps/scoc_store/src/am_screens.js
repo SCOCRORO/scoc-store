@@ -890,12 +890,22 @@ module.exports = {
      }
     },
     {
+     "name": "logo",
+     "rtype": "gpu",
+     "gpu": "logo",
+     "x": 480,
+     "y": 152,
+     "w": 236,
+     "h": 66,
+     "opts": {}
+    },
+    {
      "name": "title",
      "rtype": "gpu",
      "gpu": "text",
-     "x": 480,
+     "x": 734,
      "y": 138,
-     "w": 1200,
+     "w": 900,
      "h": 90,
      "opts": {
       "text": "Settings",
@@ -906,32 +916,66 @@ module.exports = {
      }
     },
     {
+     "name": "note",
+     "rtype": "gpu",
+     "gpu": "text",
+     "x": 1020,
+     "y": 162,
+     "w": 900,
+     "h": 43,
+     "opts": {
+      "text": "",
+      "size": 32,
+      "font": "label",
+      "align": "left",
+      "color": "#ffb020",
+      "after": "title"
+     }
+    },
+    {
      "name": "reposLabel",
      "rtype": "gpu",
      "gpu": "text",
-     "x": 480,
-     "y": 292,
+     "x": 490,
+     "y": 256,
      "w": 600,
-     "h": 38,
+     "h": 34,
      "opts": {
       "text": "SOURCES",
-      "size": 30,
+      "size": 26,
       "font": "bold",
       "align": "left",
       "color": "dim"
      }
     },
     {
+     "name": "reposPanel",
+     "rtype": "gpu",
+     "gpu": "rect",
+     "x": 480,
+     "y": 296,
+     "w": 1220,
+     "h": 448,
+     "opts": {
+      "glass": true,
+      "radius": 30
+     }
+    },
+    {
      "name": "repos",
      "rtype": "gpu",
      "gpu": "appList",
-     "x": 480,
-     "y": 336,
-     "w": 1260,
-     "h": 390,
+     "x": 496,
+     "y": 310,
+     "w": 1188,
+     "h": 420,
      "opts": {
       "items": "",
-      "rowH": 130
+      "rowH": 105,
+      "style": "grouped",
+      "titleSize": 36,
+      "subSize": 27,
+      "ctlK": 0.92
      }
     },
     {
@@ -939,73 +983,93 @@ module.exports = {
      "rtype": "gpu",
      "gpu": "vbutton",
      "x": 480,
-     "y": 736,
-     "w": 1260,
-     "h": 94,
+     "y": 762,
+     "w": 1220,
+     "h": 78,
      "opts": {
       "text": "Add source",
       "vicon": "plus",
       "style": "tinted",
-      "color": "#3d9bff"
+      "size": 31,
+      "color": "#00a0e9"
      },
      "onTap": "event:addRepo"
-    },
-    {
-     "name": "connPanel",
-     "rtype": "gpu",
-     "gpu": "rect",
-     "x": 1840,
-     "y": 336,
-     "w": 1000,
-     "h": 494,
-     "opts": {
-      "color": "panelTop",
-      "radius": 28
-     }
     },
     {
      "name": "connLabel",
      "rtype": "gpu",
      "gpu": "text",
-     "x": 1880,
-     "y": 368,
+     "x": 1754,
+     "y": 256,
      "w": 600,
-     "h": 38,
+     "h": 34,
      "opts": {
       "text": "ACCESS",
-      "size": 30,
+      "size": 26,
       "font": "bold",
       "align": "left",
       "color": "dim"
      }
     },
     {
+     "name": "connPanel",
+     "rtype": "gpu",
+     "gpu": "rect",
+     "x": 1744,
+     "y": 296,
+     "w": 1096,
+     "h": 368,
+     "opts": {
+      "glass": true,
+      "radius": 30
+     }
+    },
+    {
      "name": "access",
      "rtype": "gpu",
      "gpu": "appList",
-     "x": 1880,
-     "y": 412,
-     "w": 920,
-     "h": 360,
+     "x": 1760,
+     "y": 308,
+     "w": 1064,
+     "h": 344,
      "opts": {
       "items": [],
-      "rowH": 120,
-      "fit": true
+      "rowH": 72,
+      "fit": true,
+      "style": "grouped",
+      "valueRight": true,
+      "titleSize": 32,
+      "subSize": 26,
+      "ctlK": 0.85
+     }
+    },
+    {
+     "name": "unitPanel",
+     "rtype": "gpu",
+     "gpu": "rect",
+     "x": 1744,
+     "y": 682,
+     "w": 1096,
+     "h": 158,
+     "opts": {
+      "glass": true,
+      "radius": 30,
+      "accent": "scoc"
      }
     },
     {
      "name": "unit",
      "rtype": "gpu",
      "gpu": "text",
-     "x": 2293,
-     "y": 374,
-     "w": 507,
-     "h": 30,
+     "x": 1778,
+     "y": 708,
+     "w": 880,
+     "h": 42,
      "opts": {
       "text": "",
-      "size": 22,
+      "size": 32,
       "font": "bold",
-      "align": "right",
+      "align": "left",
       "color": "text"
      }
     },
@@ -1013,31 +1077,32 @@ module.exports = {
      "name": "versions",
      "rtype": "gpu",
      "gpu": "text",
-     "x": 1880,
-     "y": 341,
-     "w": 920,
-     "h": 28,
+     "x": 1778,
+     "y": 762,
+     "w": 880,
+     "h": 62,
      "opts": {
       "text": "",
-      "size": 22,
+      "size": 24,
       "font": "label",
-      "align": "right",
-      "color": "dim"
+      "align": "left",
+      "color": "dim",
+      "wrap": true
      }
     },
     {
      "name": "checkNow",
      "rtype": "gpu",
      "gpu": "vbutton",
-     "x": 1880,
-     "y": 764,
-     "w": 440,
-     "h": 56,
+     "x": 1940,
+     "y": 138,
+     "w": 410,
+     "h": 78,
      "opts": {
       "text": "Check now",
       "vicon": "refresh",
       "style": "outline",
-      "size": 26
+      "size": 29
      },
      "onTap": "event:checkNow"
     },
@@ -1045,33 +1110,17 @@ module.exports = {
      "name": "restart",
      "rtype": "gpu",
      "gpu": "vbutton",
-     "x": 2340,
-     "y": 764,
-     "w": 460,
-     "h": 56,
+     "x": 2370,
+     "y": 138,
+     "w": 470,
+     "h": 78,
      "opts": {
       "text": "Restart head unit",
-      "vicon": "refresh",
+      "vicon": "power",
       "style": "outline",
-      "size": 26
+      "size": 29
      },
      "onTap": "event:restart"
-    },
-    {
-     "name": "note",
-     "rtype": "gpu",
-     "gpu": "text",
-     "x": 480,
-     "y": 227,
-     "w": 1300,
-     "h": 43,
-     "opts": {
-      "text": "",
-      "size": 34,
-      "font": "label",
-      "align": "left",
-      "color": "#ffb020"
-     }
     }
    ]
   },

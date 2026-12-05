@@ -18,47 +18,66 @@ const ICONS = {
         cv.line(...p(0.18, 0.24), ...p(0.82, 0.24), w, c); cv.line(...p(0.4, 0.13), ...p(0.6, 0.13), w, c);
         cv.polyline([p(0.27, 0.3), p(0.32, 0.88), p(0.68, 0.88), p(0.73, 0.3)], w, c);
         cv.line(...p(0.43, 0.4), ...p(0.44, 0.76), w * 0.8, c); cv.line(...p(0.57, 0.4), ...p(0.56, 0.76), w * 0.8, c); },
-    lock(cv, x, y, s, c) { const w = s * 0.09;
-        cv.arc(x + s / 2, y + s * 0.42, s * 0.2 - w, s * 0.2, -90, 90, c);
-        cv.line(x + s * 0.3 + w / 2, y + s * 0.42, x + s * 0.3 + w / 2, y + s * 0.5, w, c); cv.line(x + s * 0.7 - w / 2, y + s * 0.42, x + s * 0.7 - w / 2, y + s * 0.5, w, c);
-        cv.roundRect(x + s * 0.2, y + s * 0.48, s * 0.6, s * 0.4, s * 0.07, c); },
-    unlock(cv, x, y, s, c) { const w = s * 0.09, cx = x + s * 0.62;      // shackle open, swung to the right
-        cv.arc(cx, y + s * 0.34, s * 0.18 - w, s * 0.18, -90, 90, c);
-        cv.line(cx + s * 0.18 - w / 2, y + s * 0.34, cx + s * 0.18 - w / 2, y + s * 0.46, w, c);
-        cv.roundRect(x + s * 0.14, y + s * 0.48, s * 0.56, s * 0.4, s * 0.07, c); },
-    warning(cv, x, y, s, c) { const p = P(x, y, s), w = s * 0.09;
-        cv.polyline([p(0.5, 0.12), p(0.9, 0.84), p(0.1, 0.84), p(0.5, 0.12)], w, c);
-        cv.line(...p(0.5, 0.38), ...p(0.5, 0.6), w, c); cv.circle(...p(0.5, 0.72), w * 0.7, c); },
+    lock(cv, x, y, s, c) { const w = s * 0.08, rx = x + s * 0.21, ry = y + s * 0.47, rw = s * 0.58, rh = s * 0.40;
+        cv.arc(x + s / 2, y + s * 0.38, s * 0.19 - w, s * 0.19, -90, 90, c);
+        cv.line(x + s * 0.31 + w / 2, y + s * 0.38, x + s * 0.31 + w / 2, ry + w * 0.4, w, c);
+        cv.line(x + s * 0.69 - w / 2, y + s * 0.38, x + s * 0.69 - w / 2, ry + w * 0.4, w, c);
+        cv.roundRect(rx, ry, rw, rh, s * 0.09, c); },
+    unlock(cv, x, y, s, c) { const w = s * 0.08, cx = x + s * 0.63;      // shackle open, swung to the right
+        cv.arc(cx, y + s * 0.32, s * 0.17 - w, s * 0.17, -90, 90, c);
+        cv.line(cx + s * 0.17 - w / 2, y + s * 0.32, cx + s * 0.17 - w / 2, y + s * 0.47, w, c);
+        cv.roundRect(x + s * 0.15, y + s * 0.47, s * 0.56, s * 0.40, s * 0.09, c); },
+    warning(cv, x, y, s, c) { const p = P(x, y, s), w = s * 0.08;
+        cv.polyline([p(0.5, 0.13), p(0.89, 0.83), p(0.11, 0.83), p(0.5, 0.13)], w, c);
+        cv.line(...p(0.5, 0.37), ...p(0.5, 0.58), w, c); cv.circle(...p(0.5, 0.71), w * 0.68, c); },
     gear(cv, x, y, s, c) { const cx = x + s / 2, cy = y + s / 2;
         for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, d = [Math.sin(a), -Math.cos(a)], q = [d[1], -d[0]];
             const r0 = s * 0.28, r1 = s * 0.44, h = s * 0.07;
             cv.quad([[cx + d[0] * r0 + q[0] * h, cy + d[1] * r0 + q[1] * h], [cx + d[0] * r1 + q[0] * h, cy + d[1] * r1 + q[1] * h],
                 [cx + d[0] * r1 - q[0] * h, cy + d[1] * r1 - q[1] * h], [cx + d[0] * r0 - q[0] * h, cy + d[1] * r0 - q[1] * h]], c); }
         cv.arc(cx, cy, s * 0.17, s * 0.33, 0, 360, c); },
-    usb(cv, x, y, s, c) { const p = P(x, y, s), w = s * 0.075;
-        cv.line(...p(0.5, 0.2), ...p(0.5, 0.82), w, c); cv.circle(...p(0.5, 0.86), s * 0.07, c);
-        cv.quad([p(0.5, 0.06), p(0.6, 0.2), p(0.5, 0.2), p(0.4, 0.2)], c);
-        cv.polyline([p(0.5, 0.62), p(0.28, 0.48), p(0.28, 0.36)], w, c); cv.circle(...p(0.28, 0.32), s * 0.06, c);
-        cv.polyline([p(0.5, 0.54), p(0.72, 0.42), p(0.72, 0.32)], w, c); cv.roundRect(...p(0.66, 0.22), s * 0.12, s * 0.1, 1, c); },
-    refresh(cv, x, y, s, c) { const cx = x + s / 2, cy = y + s / 2, r = s * 0.34, w = s * 0.09;
-        cv.arc(cx, cy, r - w, r, 40, 330, c); const p = P(x, y, s); cv.quad([p(0.5, 0.06), p(0.68, 0.18), p(0.5, 0.3), p(0.5, 0.3)], c); },
+    usb(cv, x, y, s, c) { const p = P(x, y, s), w = s * 0.068;
+        cv.line(...p(0.5, 0.22), ...p(0.5, 0.82), w, c); cv.circle(...p(0.5, 0.85), s * 0.075, c);
+        cv.quad([p(0.5, 0.08), p(0.59, 0.22), p(0.5, 0.22), p(0.41, 0.22)], c);
+        cv.polyline([p(0.5, 0.64), p(0.28, 0.49), p(0.28, 0.36)], w, c); cv.circle(...p(0.28, 0.32), s * 0.06, c);
+        cv.polyline([p(0.5, 0.55), p(0.72, 0.42), p(0.72, 0.33)], w, c); cv.roundRect(...p(0.66, 0.23), s * 0.12, s * 0.10, s * 0.025, c); },
+    refresh(cv, x, y, s, c) { const cx = x + s / 2, cy = y + s / 2, r = s * 0.33, w = s * 0.085;
+        cv.arc(cx, cy, r - w, r, 46, 332, c);
+        const ax = cx + Math.sin(46 * Math.PI / 180) * (r - w / 2), ay = cy - Math.cos(46 * Math.PI / 180) * (r - w / 2);
+        cv.polyline([[ax - s * 0.15, ay - s * 0.01], [ax + s * 0.01, ay + s * 0.01], [ax - s * 0.01, ay - s * 0.15]], w * 0.9, c); },
+    power(cv, x, y, s, c) { const cx = x + s / 2, cy = y + s * 0.54, r = s * 0.33, w = s * 0.085;
+        cv.arc(cx, cy, r - w, r, 34, 326, c);
+        cv.line(cx, y + s * 0.14, cx, cy - s * 0.04, w, c); },
     // app identity icons
     gauge(cv, x, y, s, c) { const cx = x + s / 2, cy = y + s * 0.56, r = s * 0.4, w = s * 0.08;
         cv.arc(cx, cy, r - w, r, -125, 125, c);
         for (let k = -2; k <= 2; k++) { const a = k * 50 * Math.PI / 180; cv.line(cx + Math.sin(a) * r * 0.62, cy - Math.cos(a) * r * 0.62, cx + Math.sin(a) * r * 0.74, cy - Math.cos(a) * r * 0.74, w * 0.6, c); }
         cv.line(cx, cy, cx + r * 0.5, cy - r * 0.42, w * 0.9, c); cv.circle(cx, cy, w * 1.1, c); },
-    // Wi-Fi: three arcs over a dot (IterioDev App Manager 2.0.6)
-    wifi(cv, x, y, s, c) { const cx = x + s / 2, cy = y + s * 0.8, w = s * 0.09;
-        for (const r of [0.26, 0.46, 0.66]) cv.arc(cx, cy, s * r - w, s * r, -45, 45, c);
-        cv.circle(cx, cy, s * 0.08, c); },
-    phone(cv, x, y, s, c) { const w = s * 0.08;
-        cv.strokeRoundRect(x + s * 0.3, y + s * 0.1, s * 0.4, s * 0.8, s * 0.08, w, c); cv.line(x + s * 0.44, y + s * 0.78, x + s * 0.56, y + s * 0.78, w * 0.8, c); },
-    route(cv, x, y, s, c) { const p = P(x, y, s), w = s * 0.08;
-        cv.line(...p(0.3, 0.88), ...p(0.44, 0.12), w, c); cv.line(...p(0.7, 0.88), ...p(0.56, 0.12), w, c);
-        for (const v of [0.2, 0.45, 0.7]) cv.line(...p(0.5, v), ...p(0.5, v + 0.12), w * 0.8, c); },
+    wifi(cv, x, y, s, c) { const cx = x + s / 2, cy = y + s * 0.79, w = s * 0.082;
+        for (const r of [0.24, 0.43, 0.62]) cv.arc(cx, cy, s * r - w, s * r, -45, 45, c);
+        cv.circle(cx, cy - s * 0.02, s * 0.072, c); },
+    phone(cv, x, y, s, c) { const w = s * 0.072;
+        cv.strokeRoundRect(x + s * 0.29, y + s * 0.11, s * 0.42, s * 0.78, s * 0.10, w, c);
+        cv.roundRect(x + s * 0.42, y + s * 0.17, s * 0.16, s * 0.055, s * 0.027, c);
+        cv.line(x + s * 0.43, y + s * 0.79, x + s * 0.57, y + s * 0.79, w * 0.75, c); },
+    route(cv, x, y, s, c) { const p = P(x, y, s), w = s * 0.076;
+        cv.line(...p(0.32, 0.24), ...p(0.32, 0.76), w, c);
+        cv.polyline([p(0.32, 0.60), p(0.54, 0.42), p(0.68, 0.42)], w, c);
+        cv.circle(...p(0.32, 0.22), s * 0.085, c);
+        cv.circle(...p(0.32, 0.78), s * 0.085, c);
+        cv.circle(...p(0.70, 0.42), s * 0.085, c); },
     wrench(cv, x, y, s, c) { const p = P(x, y, s);                    // open-end wrench: C-shaped head + handle
         cv.line(...p(0.2, 0.8), ...p(0.52, 0.48), s * 0.14, c);
         cv.arc(...p(0.64, 0.36), s * 0.08, s * 0.21, 85, 365, c); },
+    globe(cv, x, y, s, c) { const cx = x + s / 2, cy = y + s / 2, r = s * 0.38, w = s * 0.07;
+        const d = r * 0.916, R = r * 1.356;
+        cv.arc(cx, cy, r - w, r, 0, 360, c);
+        cv.line(cx - r + w / 2, cy, cx + r - w / 2, cy, w * 0.85, c);
+        cv.arc(cx - d, cy, R - w * 0.85, R, 42.5, 137.5, c);
+        cv.arc(cx + d, cy, R - w * 0.85, R, -137.5, -42.5, c); },
+    person(cv, x, y, s, c) { const cx = x + s / 2;
+        cv.circle(cx, y + s * 0.30, s * 0.165, c);
+        cv.arc(cx, y + s * 0.85, 0, s * 0.32, -84, 84, c); },
 };
 
 function vicon(cv, name, x, y, s, c) { const f = ICONS[name]; if (f) f(cv, x, y, s, c); return !!f; }

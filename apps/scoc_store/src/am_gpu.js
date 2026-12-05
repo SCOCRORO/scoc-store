@@ -31,7 +31,26 @@ const DRAW = Object.assign({
             y += Math.max(1, W.wrap(cv, para, b.x, y, b.w, o.size, pc, room, o.font)) * o.size * 1.25;
         }
     },
-    rect: (cv, t, b, o) => cv.roundRect(b.x, b.y, b.w, b.h, Math.min(o.radius || 0, b.w / 2, b.h / 2), t[o.color] || o.color || t.panelTop),
+    rect: (cv, t, b, o) => {
+        const r = Math.min(o.radius || 0, b.w / 2, b.h / 2);
+        if (!o.glass) return cv.roundRect(b.x, b.y, b.w, b.h, r, t[o.color] || o.color || t.panelTop);
+        if (o.accent === 'scoc') {
+            cv.rampRect(b.x, b.y, b.w, b.h, r, ['#161820', '#0b0d12'], b.x, b.w);
+            const sw = Math.max(12, Math.round(b.h * 0.19)), lean = b.h * Math.tan(14 * Math.PI / 180);
+            const sx = b.x + b.w - r - sw * 3 - lean - 6;
+            cv.clip(b.x, b.y, b.w, b.h);
+            ['#0066b1', '#00a0e9', '#e4002b'].forEach((c, i) => {
+                const x0 = sx + i * sw;
+                cv.quad([[x0 + lean, b.y], [x0 + lean + sw, b.y], [x0 + sw, b.y + b.h], [x0, b.y + b.h]], withAlpha(c, 0.55));
+            });
+            cv.noclip();
+            cv.card(b.x, b.y, b.w, b.h, r, [[0, withAlpha('#000000', 0)], [1, withAlpha('#000000', 0.32)]]);
+        } else {
+            cv.card(b.x, b.y, b.w, b.h, r, [[0, withAlpha('#ffffff', 0.075)], [0.45, withAlpha('#ffffff', 0.038)], [1, withAlpha('#ffffff', 0.02)]]);
+        }
+        cv.line(b.x + r, b.y + 1, b.x + b.w - r, b.y + 1, 1, withAlpha('#ffffff', 0.22));
+        cv.strokeRoundRect(b.x, b.y, b.w, b.h, r, 1.5, t[o.edge] || o.edge || withAlpha('#ffffff', 0.13));
+    },
 }, W.DRAW, S.DRAW, Q.DRAW);
 
 const DEFAULTS = Object.create(null);

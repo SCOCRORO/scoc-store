@@ -397,14 +397,16 @@ f = screen('settings');
 eq(f.labels.slice(4), ['robertnisipeanu/mgu-store', 'cauliflower/idrive7-apps', 'IterioDev/car-apps', 'USB STICK', 'Add source',
     'Wi-Fi', 'Accounts', 'Preferred connection', 'Proxy', 'Phone access', 'Check now']);
 eq(text(f, 'unit'), 'iDrive 7 · BMW MGU P18_23w44.2-1-3 mgu-high');
-// iDrive 8: the head unit's line, on the Access card's label's line, starts after the label in every language
-// (drawn in each language, ACCESS with rows and HEAD UNIT without)
+// iDrive 8: the Access label clears the Access card and header buttons in every language, and the head unit card
+// holds its unit and versions lines without overlapping each other
 {
     const i18n = require(path.join(__dirname, '..', 'src', 'i18n.js'));
     const { Recorder } = require(path.join(__dirname, '..', 'src', 'kit_record.js'));
     const set = SCREENS.screens.find((x) => x.name === 'settings').components;
     const unit = set.find((c) => c.name === 'unit');
     const versions = set.find((c) => c.name === 'versions');
+    const unitPanel = set.find((c) => c.name === 'unitPanel');
+    const connPanel = set.find((c) => c.name === 'connPanel');
     const lab = set.find((c) => c.name === 'connLabel');
     const draw = Recorder.prototype.text;
     let end = 0, widest = '';
@@ -434,8 +436,9 @@ eq(text(f, 'unit'), 'iDrive 7 · BMW MGU P18_23w44.2-1-3 mgu-high');
         i18n.useDrawn(false);
         i18n.setHmiLanguage(null);
     }
-    ok(end > lab.x && end + 16 <= unit.x && versions.y + versions.h <= unit.y,
-        `iDrive 8: the label (widest "${widest}", to x ${Math.round(end)}) clear of the head unit's line at ${unit.x}`);
+    ok(end > lab.x && end <= connPanel.x + connPanel.w && lab.y + lab.h <= connPanel.y &&
+        unit.y >= unitPanel.y && unit.y + unit.h <= versions.y && versions.y + versions.h <= unitPanel.y + unitPanel.h,
+    `iDrive 8: the label (widest "${widest}", to x ${Math.round(end)}) and head unit card fit cleanly`);
 }
 // the Access card shows all its rows at once, in order, on every unit: none scrolled to, the focus on each moves nothing
 Object.keys(UNITS).forEach((u) => {

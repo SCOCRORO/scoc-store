@@ -27,12 +27,18 @@ function appIcon(cv, t, a, x, y, s, bg) {
     const cx = x + s / 2, cy = y + s / 2, round = a.kind && a.kind !== 'app', c = pair(a.colors, ['#48484a', '#2c2c2e']);
     const img = a.icon ? W.picture(a.icon) : null;
     if (img) cv.image(img, x, y, s, s, round ? s / 2 : s * 0.225);
-    else cv.card(x, y, s, s, round ? s / 2 : s * 0.225, [[0, c[0]], [1, c[1]]]);
+    else {
+        cv.card(x, y, s, s, round ? s / 2 : s * 0.225, [[0, c[0]], [1, c[1]]]);
+        if (!round && a.glyphColor) {
+            cv.card(x, y, s, s, s * 0.225, [[0, withAlpha(a.glyphColor, 0.20)], [0.65, withAlpha(a.glyphColor, 0.04)], [1, withAlpha('#000000', 0)]]);
+            cv.strokeRoundRect(x + 0.5, y + 0.5, s - 1, s - 1, s * 0.225, 1, withAlpha(a.glyphColor, 0.38));
+        } else if (!round) cv.strokeRoundRect(x + 0.5, y + 0.5, s - 1, s - 1, s * 0.225, 1, withAlpha('#ffffff', 0.18));
+    }
     if (!img) {
-        const g = s * 0.56;
-        if (!(a.vicon && vicon(cv, a.vicon, cx - g / 2, cy - g / 2, g, '#ffffff'))) {
+        const g = s * (a.glyphColor ? 0.52 : 0.56);
+        if (!(a.vicon && vicon(cv, a.vicon, cx - g / 2, cy - g / 2, g, a.glyphColor || '#ffffff'))) {
             const letter = String(a.letter || a.title || '?').trim()[0] || '?';
-            cv.text(letter.toUpperCase(), cx, cy + s * 0.18, Math.round(s * 0.5), '#ffffff', { align: 'center', font: 'bold' });
+            cv.text(letter.toUpperCase(), cx, cy + s * 0.18, Math.round(s * 0.5), a.glyphColor || '#ffffff', { align: 'center', font: 'bold' });
         }
     }
     if (typeof a.progress === 'number' && a.progress >= 0 && !a.pillProgress) {
@@ -256,37 +262,59 @@ function rightBoxes(b, it, cv, c) {
 }
 // (the Store: o.titleSize, o.subSize and o.ctlK size a smaller row's texts and controls; the defaults are the design's)
 function appList(cv, t, b, o) {
-    const v = listView(b, o), gap = v.gap, q = o.ctlK || 1, ts = o.titleSize || 40, ss = o.subSize || 30;
+    const v = listView(b, o), gap = v.gap, q = o.ctlK || 1, ts = o.titleSize || 40, ss = o.subSize || 30, grouped = o.style === 'grouped';
     cv.clip(b.x, b.y, b.w, b.h);
     v.all.slice(v.first, v.end).forEach((it, k) => {
-        const y = b.y + (v.first + k - v.top) * v.rh, h = v.rh - gap, s = Math.round(h * 0.73);
-        cv.roundRect(b.x, y, b.w, h, 24 * q, t.panelTop);
-        let tx = b.x + 28 * q;
+        const y = b.y + (v.first + k - v.top) * v.rh, h = v.rh - gap;
+        const s = grouped ? Math.round(h * (o.valueRight ? 0.68 : 0.64)) : Math.round(h * 0.73);
+        if (!grouped) cv.roundRect(b.x, y, b.w, h, 24 * q, t.panelTop);
+        let tx = b.x + (grouped ? 16 : 28) * q;
         if (it.icon || it.vicon || it.colors || it.letter) {
-            if (it.plain && it.vicon) vicon(cv, it.vicon, b.x + 28 * q, y + (h - s) / 2, s, C(t, it.iconColor, t.text));
-            else appIcon(cv, t, it, b.x + 22 * q, y + (h - s) / 2, s, t.panelTop);
-            tx = b.x + 22 * q + s + 32 * q;
+            const ix = b.x + (grouped ? 16 : 22) * q;
+            if (it.plain && it.vicon) vicon(cv, it.vicon, b.x + (grouped ? 18 : 28) * q, y + (h - s) / 2, s, C(t, it.iconColor, t.text));
+            else appIcon(cv, t, it, ix, y + (h - s) / 2, s, grouped ? '#14151c' : t.panelTop);
+            tx = ix + s + (grouped ? 22 : 32) * q;
         }
         const boxes = rightBoxes(b, it, cv, q), room = (boxes.length ? boxes[boxes.length - 1].x : b.x + b.w) - tx - 8;
-        if (v.line) {
+        if (o.valueRight) {
+            const title = W.fit(cv, String(it.title || ''), room, ts, 'bold');
+            const sx = tx + cv.text(title, tx, y + h / 2 + ts * 0.36, ts, t.text, { font: 'bold' }) + 20 * q;
+            const sw = tx + room - sx, dotReserve = it.subDot ? 22 * q : 0;
+            const sz = it.sub ? W.shrink(cv, it.sub, sw - dotReserve, ss, undefined, 0.85) : ss;
+            if (it.sub && sw > 0) {
+                const subC = C(t, it.subColor, t.dim);
+                const subStr = W.fit(cv, String(it.sub), sw - dotReserve, sz);
+                const subW = cv.text(subStr, tx + room, y + h / 2 + sz * 0.36, sz, subC, { align: 'right' });
+                if (it.subDot) {
+                    const dotR = Math.max(3.5, sz * 0.19);
+                    cv.circle(tx + room - subW - 8 * q - dotR, y + h / 2, dotR, subC);
+                }
+            }
+        } else if (v.line) {
             const title = W.fit(cv, String(it.title || ''), room, ts, 'bold');
             const sx = tx + cv.text(title, tx, y + h / 2 + ts * 0.36, ts, t.text, { font: 'bold' }) + 24 * q;
             const sw = tx + room - sx, sz = it.sub ? W.shrink(cv, it.sub, sw, ss, undefined, 0.85) : ss;
             if (it.sub && sw > 0) cv.text(W.fit(cv, String(it.sub), sw, sz), sx, y + h / 2 + ts * 0.36, sz, C(t, it.subColor, t.dim));
         } else {
-            cv.text(W.fit(cv, String(it.title || ''), room, ts, 'bold'), tx, it.sub ? y + h * 0.47 : y + h / 2 + ts * 0.36, ts, t.text, { font: 'bold' });
-            if (it.sub) cv.text(W.fit(cv, String(it.sub), room, ss), tx, y + h * 0.83, ss, C(t, it.subColor, t.dim));
+            cv.text(W.fit(cv, String(it.title || ''), room, ts, 'bold'), tx, it.sub ? y + h * (grouped ? 0.45 : 0.47) : y + h / 2 + ts * 0.36, ts, t.text, { font: 'bold' });
+            if (it.sub) cv.text(W.fit(cv, String(it.sub), room, ss), tx, y + h * (grouped ? 0.81 : 0.83), ss, C(t, it.subColor, t.dim));
         }
         const cy = y + h / 2;
         for (const rb of boxes) {
             const re = rb.x + rb.w - 24 * q;                // the control's right edge
-            if (rb.kind === 'chevron') W.chevron(cv, re - 28 * q, cy, 22 * q, 'right', 4 * q, t.dim);
+            if (rb.kind === 'chevron') W.chevron(cv, re - (grouped ? 18 : 28) * q, cy, (grouped ? 19 : 22) * q, 'right', (grouped ? 3.2 : 4) * q, grouped ? withAlpha('#ffffff', 0.38) : t.dim);
             else if (rb.kind === 'trash') vicon(cv, 'trash', re - 66 * q, cy - 30 * q, 60 * q, t.dim);
             else if (rb.kind === 'toggle') {
                 const on = rb.arg === 'on', tw = 150 * q, th = 76 * q, tx0 = re - tw;
                 cv.roundRect(tx0, cy - th / 2, tw, th, th / 2, on ? GREEN : t.fill2 || '#3a3a3c');
                 cv.circle(on ? tx0 + tw - th / 2 : tx0 + th / 2, cy, th / 2 - 8 * q, '#ffffff');
-            } else if (rb.kind === 'chip') chip(cv, rb.arg, re, cy - 30 * q, 60 * q, C(t, it.chipColor, BLUE), it.chipDot, true);
+            } else if (rb.kind === 'chip') {
+                const ch = (grouped ? 44 : 60) * q;
+                chip(cv, rb.arg, re, cy - ch / 2, ch, C(t, it.chipColor, BLUE), it.chipDot, true);
+            }
+        }
+        if (grouped && v.first + k < v.all.length - 1) {
+            cv.fillRect(tx, y + h + gap / 2, b.x + b.w - 14 * q - tx, 1, withAlpha('#ffffff', 0.11));
         }
     });
     cv.noclip();
@@ -369,9 +397,19 @@ function vbutton(cv, t, b, o) {
         vicon(cv, o.vicon, b.x + (b.w - g) / 2, b.y + (b.h - g) / 2, g, off ? t.dim : c);
         return;
     }
-    if (o.style === 'primary') cv.roundRect(b.x, b.y, b.w, b.h, r, off ? t.fill || '#2c2c2e' : c);
-    else cv.roundRect(b.x, b.y, b.w, b.h, r, t.fill || '#2c2c2e');
-    const fg = off ? t.dim : o.style === 'primary' ? '#ffffff' : o.style === 'outline' ? t.text : c;
+    if (o.style === 'primary') {
+        if (off) cv.roundRect(b.x, b.y, b.w, b.h, r, t.fill || '#2c2c2e');
+        else cv.card(b.x, b.y, b.w, b.h, r, [[0, c], [1, mix(c, '#000000', 0.14)]]);
+    } else if (o.style === 'tinted') {
+        if (off) cv.roundRect(b.x, b.y, b.w, b.h, r, withAlpha(c, 0.08));
+        else cv.card(b.x, b.y, b.w, b.h, r, [[0, withAlpha(c, 0.22)], [1, withAlpha(c, 0.11)]]);
+        cv.strokeRoundRect(b.x, b.y, b.w, b.h, r, 1.5, withAlpha(c, off ? 0.12 : 0.42));
+    } else {
+        if (off) cv.roundRect(b.x, b.y, b.w, b.h, r, withAlpha('#ffffff', 0.045));
+        else cv.card(b.x, b.y, b.w, b.h, r, [[0, withAlpha('#ffffff', 0.105)], [1, withAlpha('#ffffff', 0.05)]]);
+        cv.strokeRoundRect(b.x, b.y, b.w, b.h, r, 1.5, withAlpha('#ffffff', off ? 0.08 : 0.18));
+    }
+    const fg = off ? t.dim : o.style === 'primary' ? '#ffffff' : o.style === 'outline' ? t.text : mix(c, '#ffffff', 0.25);
     const hasIcon = !!o.vicon, room = b.w - 2 * pad - (hasIcon ? is + 18 : 0);
     const ts = W.shrink(cv, String(o.text || ''), room, s, 'bold'), text = W.fit(cv, String(o.text || ''), room, ts, 'bold');
     const tw = cv.textWidth(text, ts, { font: 'bold' }) + (hasIcon ? is + 18 : 0), x1 = b.x + (b.w - tw) / 2;

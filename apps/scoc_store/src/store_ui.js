@@ -326,15 +326,22 @@ function usbView(m) {
     };
 }
 
+const SCOC_BLUE = '#00a0e9';
+const SQUIRCLE = '#21242e,#12141b';
+
 function sourceRow(s) {
     const status = sourceState(s);
     const bad = [tr("Sign in"), tr("Error"), tr("Offline")].indexOf(status) >= 0;
+    const checking = status === tr("Checking");
     const line = [sourceChannel(s), sourceAccount(s), typeof s.components === 'number' ? plural(s.components, 'component') : '']
         .filter(Boolean).join(' · ');
-    return { id: s.id, title: sourceLabel(s), sub: bad || status === tr("Checking") ? status : line || status,
-        subColor: bad ? AMBER : status === tr("Checking") ? BLUE : DIM, plain: true,
-        vicon: bad ? 'warning' : s.usb ? 'usb' : s.auth ? 'lock' : 'unlock', iconColor: bad ? AMBER : GREEN,
-        right: 'chevron', act: { do: 'open', page: { name: 'source', id: s.id } } };
+    const glyphColor = bad ? AMBER : checking ? SCOC_BLUE : s.usb ? '#64d2ff' : s.auth ? GREEN : SCOC_BLUE;
+    return { id: s.id, title: sourceLabel(s), sub: line || (bad || checking ? '' : status),
+        subColor: DIM,
+        vicon: bad ? 'warning' : s.usb ? 'usb' : s.auth ? 'lock' : 'globe',
+        colors: SQUIRCLE, glyphColor,
+        right: bad || checking ? `chip:${status}+chevron` : 'chevron', chipColor: bad ? AMBER : BLUE,
+        act: { do: 'open', page: { name: 'source', id: s.id } } };
 }
 
 function settingsView(m) {
@@ -349,13 +356,17 @@ function settingsView(m) {
         const s = wifiState(w);
         const paused = pausedLine(w);
         const sub = paused || [s[0], bandOf(w)].filter(Boolean).join(' · ');
-        access.push({ id: 'wifi', title: 'Wi-Fi', sub, subColor: paused ? DIM : s[1], plain: true, vicon: 'wifi', iconColor: s[1] === DIM ? 'text' : s[1],
+        const wColor = !w.enabled ? '#8e94a4' : s[1] === AMBER ? AMBER : SCOC_BLUE;
+        access.push({ id: 'wifi', title: 'Wi-Fi', sub, subColor: paused ? DIM : s[1], subDot: !paused && s[1] === GREEN,
+            vicon: 'wifi', colors: SQUIRCLE, glyphColor: wColor,
             right: 'chevron', act: { do: 'open', page: { name: 'wifi' } } });
-        prefer = { id: 'prefer', title: tr("Preferred connection"), sub: groupLabel(m.st.uplink.preferred || ''), plain: true, vicon: 'route',
-            iconColor: 'text', right: 'chevron', act: { do: 'open', page: { name: 'prefer' } } };
+        prefer = { id: 'prefer', title: tr("Preferred connection"), sub: groupLabel(m.st.uplink.preferred || ''),
+            vicon: 'route', colors: SQUIRCLE, glyphColor: GREEN,
+            right: 'chevron', act: { do: 'open', page: { name: 'prefer' } } };
     }
     if (toks) {
-        access.push({ id: 'accounts', title: tr("Accounts"), sub: accountsState(toks), plain: true, vicon: 'lock', iconColor: 'text',
+        access.push({ id: 'accounts', title: tr("Accounts"), sub: accountsState(toks),
+            vicon: 'person', colors: SQUIRCLE, glyphColor: '#98a2ff',
             right: 'chevron', act: { do: 'open', page: { name: 'accounts' } } });
     }
     if (prefer) {
@@ -364,33 +375,43 @@ function settingsView(m) {
     const px = proxyOf(m);
     if (px) {
         access.push({ id: 'proxy', title: tr("Proxy"), sub: !px.on ? tr("Off") : px.error ? tr("Error") : px.address,
-            subColor: px.error ? AMBER : DIM, plain: true, vicon: 'route', iconColor: px.error ? AMBER : 'text',
+            subColor: px.error ? AMBER : px.on ? SCOC_BLUE : DIM, subDot: px.on && !px.error,
+            vicon: 'globe', colors: SQUIRCLE, glyphColor: px.error ? AMBER : px.on ? SCOC_BLUE : '#9aa2b4',
             right: 'chevron', act: { do: 'open', page: { name: 'proxy' } } });
     }
     if (web) {
-        access.push({ id: 'phone', title: tr("Phone access"), sub: phoneState(web), plain: true, vicon: 'phone', iconColor: 'text',
+        access.push({ id: 'phone', title: tr("Phone access"), sub: phoneState(web),
+            subColor: web.enabled ? GREEN : DIM, subDot: !!web.enabled,
+            vicon: 'phone', colors: SQUIRCLE, glyphColor: web.enabled ? GREEN : '#64d2ff',
             right: 'chevron', act: { do: 'open', page: { name: 'phone' } } });
     }
     const usage = statsOf(m);
     if (usage) {
-        access.push({ id: 'stats', title: tr("Share usage statistics"), sub: usage.on ? tr("On") : tr("Off"), plain: true, vicon: 'gauge',
-            iconColor: 'text', right: 'chevron', act: { do: 'open', page: { name: 'stats' } } });
+        access.push({ id: 'stats', title: tr("Share usage statistics"), sub: usage.on ? tr("On") : tr("Off"),
+            vicon: 'gauge', colors: SQUIRCLE, glyphColor: SCOC_BLUE,
+            right: 'chevron', act: { do: 'open', page: { name: 'stats' } } });
     }
     const unit = st && st.unit;
     const renderers = st && st.allProviders && Array.isArray(st.allProviders.renderer) ? st.allProviders.renderer : [];
+    const unitText = unit && unit.hmi ? [hmiNames([unit.hmi]), unit.firmware].filter(Boolean).join(' · ') : '';
+    const versionsText = [st && st.updater ? tr("Updater {0}", st.updater.version) : '', m.version ? tr("Store {0}", m.version) : '',
+        renderers.length ? tr("Renderer {0}", renderers.map((r) => `${r.id} ${r.version}`).join(', ')) : ''].filter(Boolean).join(' · ');
     return {
         note: { text: m.note || (restartFailed(m) || '') },
+        reposLabel: srcs ? { hidden: false } : hidden,
+        reposPanel: srcs ? { hidden: false } : hidden,
         repos: srcs ? { items: srcs.map(sourceRow), empty: tr("None") } : { items: [], empty: '' },
-        addRepo: srcs ? button(tr("Add source"), { do: 'add-source' }, { vicon: 'plus', style: 'tinted', color: BLUE }) : hidden,
+        addRepo: srcs ? button(tr("Add source"), { do: 'add-source' }, { vicon: 'plus', style: 'tinted', color: SCOC_BLUE }) : hidden,
+        connPanel: access.length ? { hidden: false } : hidden,
         access: { items: access },
-        connLabel: { text: access.length ? tr("ACCESS") : tr("HEAD UNIT") },
-        unit: { text: unit && unit.hmi ? [hmiNames([unit.hmi]), unit.firmware].filter(Boolean).join(' · ') : '' },
-        versions: { text: [st && st.updater ? tr("Updater {0}", st.updater.version) : '', m.version ? tr("Store {0}", m.version) : '',
-            renderers.length ? tr("Renderer {0}", renderers.map((r) => `${r.id} ${r.version}`).join(', ')) : ''].filter(Boolean).join(' · ') },
+        connLabel: access.length || unitText || versionsText ? { text: access.length ? tr("ACCESS") : tr("HEAD UNIT"), hidden: false } : hidden,
+        unitPanel: unitText || versionsText ? { hidden: false } : hidden,
+        unit: { text: unitText },
+        versions: { text: versionsText },
         checkNow: m.connected ? button(st.catalog && st.catalog.checking ? tr("Checking") : tr("Check now"), { do: 'check' },
-            { vicon: 'refresh', style: 'outline', size: 26 }) : hidden,
+            { vicon: 'refresh', style: 'outline' }) : hidden,
         restart: restartShown(m) ? button(tr("Restart head unit"), { do: 'open', page: { name: 'confirm', kind: 'restart' } },
-            { vicon: 'refresh', style: 'outline', size: 26, disabled: !canRestart(m) }) : hidden
+            { vicon: 'power', style: 'outline', disabled: !canRestart(m) }) : hidden
     };
 }
 

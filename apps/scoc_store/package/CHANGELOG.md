@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.0
+
+- Settings in the SCOC Store glass look (iDrive 7 and iDrive 8): the SCOC wordmark beside Settings, frosted glass
+  pills for Check now (refresh) and Restart head unit (power), inset-grouped glass cards with hairlines, machined
+  dark-titanium squircle icon badges, status pills on Sources needing attention, right-aligned Access values with status
+  dots, a tinted Add source pill, and a dedicated carbon BMW MGU card with leaning M stripes.
+- Theme atmospheric glow in SCOC M blues (`#0066b1` and `#00a0e9`).
+
 ## 1.2.1
 
 - The tile in the car's menu has an id of its own. Until now it had the one of mgu-store's Store, so the menu kept a

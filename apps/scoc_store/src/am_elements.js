@@ -19,7 +19,8 @@ const SIZE = F('size', 'int', 0);
 const ELEMENTS = {
     text: { fields: [F('text', 'text', 'Hello'), F('size', 'int', 48), F('font', 'select', 'label'),
         F('align', 'select', 'left'), F('color', 'color', 'text'), F('wrap', 'bool', false)] },
-    rect: { fields: [F('color', 'color', 'panelTop'), F('radius', 'num', 16)] },
+    rect: { fields: [F('color', 'color', 'panelTop'), F('radius', 'num', 16), F('glass', 'bool', false),
+        F('edge', 'color', ''), F('accent', 'text', '')] },
     tabs: { fields: [F('items', 'text', 'Comfort,Cluster,Lighting,Multimedia'), F('sel', 'int', 0),
         F('style', 'select', 'joined'), SIZE, F('color', 'color', '')] },
     field: { fields: [F('text', 'text', 'Turn on the fog lights'), F('label', 'text', ''), F('caret', 'bool', false),
