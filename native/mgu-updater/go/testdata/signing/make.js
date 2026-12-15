@@ -29,6 +29,9 @@ const out = {
         { issued: '2026-12-04T10:00:00.000Z', delegation: delegation(1, [[ROOT, 'test-key']]) }),
     'delegated-two-roots.json': signing.signCatalog(catalog([comp('scoc_garage', '1.0.0')]), CAT, 'catalog-key',
         { issued: ISSUED, delegation: delegation(2, [[ROOT, 'test-key'], [ROOT2, 'root-2']]) }),
+    // test-key signs as test-key and again as test-key-copy: one key, two names
+    'delegated-same-key-twice.json': signing.signCatalog(catalog([comp('scoc_garage', '1.0.0')]), CAT, 'catalog-key',
+        { issued: ISSUED, delegation: delegation(2, [[ROOT, 'test-key'], [ROOT, 'test-key-copy']]) }),
     'delegated-older.json': signing.signCatalog(catalog([comp('scoc_garage', '0.9.0')]), CAT, 'catalog-key',
         { issued: '2026-12-02T10:00:00.000Z', delegation: delegation(2, [[ROOT, 'test-key']]) }),
     'revoked.json': signing.signCatalog(Object.assign(catalog([comp('scoc_garage', '1.0.0'), comp('scoc_other', '1.0.0')]),

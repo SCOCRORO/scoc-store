@@ -147,6 +147,22 @@ func TestSigningThreshold(t *testing.T) {
 	wantRefused(t, p.check(listingOf(t, "direct.json"), "t"), "fewer than 2 root keys")
 }
 
+// One root key under two file names is one key: it does not meet a threshold of 2 alone.
+func TestSigningThresholdSameKeyTwice(t *testing.T) {
+	dup := t.TempDir()
+	b, err := os.ReadFile(filepath.Join(fixtureKeys, "test-key.pem"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"test-key.pem", "test-key-copy.pem"} {
+		if err := os.WriteFile(filepath.Join(dup, n), b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p := policyFor(t, dup, map[string]string{"root_threshold": "2"})
+	wantRefused(t, p.check(listingOf(t, "delegated-same-key-twice.json"), "s"), "vouched for by 1 of the 2 root keys needed")
+}
+
 func TestSigningRecall(t *testing.T) {
 	p := policyFor(t, fixtureKeys, nil)
 	l := listingOf(t, "revoked.json")

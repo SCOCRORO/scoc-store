@@ -150,6 +150,34 @@ function appIcon(stagedDir) {
     return b && isIcon(b) ? { file, sha256: crypto.createHash('sha256').update(b).digest('hex') } : undefined;
 }
 
+/* A PEM's base64 body: the same key whatever its line breaks. */
+function pemBody(text) {
+    return String(text).replace(/-----[^-]+-----/g, '').replace(/\s+/g, '');
+}
+
+/* The public keys under a test-key folder (every .pem, in every subfolder), by pemBody. */
+function testKeys(dir) {
+    const out = new Set();
+    const walk = (d) => {
+        let names = [];
+        try {
+            names = fs.readdirSync(d);
+        } catch (e) {
+            return;
+        }
+        names.forEach((n) => {
+            const p = path.join(d, n);
+            if (isDir(p)) {
+                walk(p);
+            } else if (/\.pem$/.test(n)) {
+                out.add(pemBody(fs.readFileSync(p, 'utf8')));
+            }
+        });
+    };
+    walk(dir);
+    return out;
+}
+
 /* Every releasable component in a repo tree (the working tree or an export). */
 function components(root = REPO) {
     const out = [];
@@ -221,8 +249,13 @@ function components(root = REPO) {
             const conf = fs.existsSync(confFile) ? fs.readFileSync(confFile, 'utf8') : '';
             const strict = /^\s*require_signed\s*=\s*all\s*$/m.test(conf);
             const keys = (c.files || []).filter((f) => /^keys\/[a-z0-9][a-z0-9._-]*\.pem$/.test(f.path) && fs.existsSync(path.join(root, dir, f.from)));
+            // the test keys' private halves are in this repository: an updater that trusts one trusts anyone
+            const test = testKeys(path.join(root, dir, 'test', 'fixtures', 'signing'));
+            const shipsTest = keys.filter((f) => test.has(pemBody(fs.readFileSync(path.join(root, dir, f.from), 'utf8'))));
             if (strict && !keys.length) {
                 keyless = `${dir}: updater.conf requires signed catalogs but component.json ships no keys/<keyId>.pem: not published`;
+            } else if (shipsTest.length) {
+                keyless = `${dir}: ${shipsTest.map((f) => f.path).join(', ')} is a test key (test/fixtures/signing): not published`;
             }
         }
         out.push(Object.assign({

@@ -4,8 +4,8 @@
  * from it, as files, for scoc-check to look at and the server to sign and serve (SCOC_STORE.md, "How an
  * owner adds an app").
  *
- * It reads the source with the updater's own readers (native/mgu-updater/js/sources.js) and fetcher,
- * so every layout the car reads is read the same way here:
+ * It reads the source with the updater's own readers (native/mgu-updater/js/sources.js), through
+ * server/net.js, so every layout the car reads is read the same way here:
  *   catalog   a catalog.json (GitHub release `catalog`, an https URL, a folder): its artifacts,
  *             checked against their size and sha256
  *   repo      mgu-repo.json: a component without a build script is packed from its folder, as the
@@ -20,7 +20,7 @@
  *   { source, mode, channel, commit, at, packages: [{ id, kind, version, title, file, size, sha256 }],
  *     needsBuild: [{ id, version, why }], skipped: [...], failed: [{ id, version, error }] }
  *
- * Runs on the server's Node (not the unit's): the updater's code is Node 8 and runs on newer Nodes too.
+ * Runs on the server's Node (18 or newer: fetch); the readers are Node 8 code and run on it too.
  */
 const crypto = require('crypto');
 const fs = require('fs');
@@ -29,7 +29,7 @@ const path = require('path');
 
 const UPDATER = path.join(__dirname, '..', 'native', 'mgu-updater', 'js');
 const sourcesLib = require(path.join(UPDATER, 'sources'));
-const { Fetcher } = require(path.join(UPDATER, 'updater'));
+const { Net } = require('./net');
 
 const VERSION = 'scoc-intake/0.1.0';
 const MAX_PACKAGE = 200 << 20;
@@ -50,12 +50,11 @@ function sourceOf(link) {
     throw new Error('not a GitHub repo (owner/repo or its github.com link), an https catalog URL or a folder: ' + s);
 }
 
-function context(work, token) {
-    const conf = { state_dir: path.join(work, 'state'), scratch_dir: path.join(work, 'scratch'), scratch_max_bytes: String(1 << 30) };
-    fs.mkdirSync(conf.state_dir, { recursive: true });
-    fs.mkdirSync(conf.scratch_dir, { recursive: true });
+function context(work, token, net) {
+    const state = path.join(work, 'state');
+    fs.mkdirSync(state, { recursive: true });
     return {
-        net: new Fetcher(conf),
+        net: net || new Net(),
         tokenFor: () => token || '',
         version: VERSION,
         githubApi: 'https://api.github.com',
@@ -64,14 +63,14 @@ function context(work, token) {
         githubCodeload: 'https://codeload.github.com',
         maxRepoBytes: 64 << 20,
         maxBuildBytes: MAX_PACKAGE,
-        cacheDir: path.join(conf.state_dir, 'index'),
-        batch: sourcesLib.batchCache(path.join(conf.state_dir, 'blobs'))
+        cacheDir: path.join(state, 'index'),
+        batch: sourcesLib.batchCache(path.join(state, 'blobs'))
     };
 }
 
 const sha256 = (b) => crypto.createHash('sha256').update(b).digest('hex');
 
-/* A download's bytes: the fetcher hands back a Buffer, or a file it wrote. */
+/* A download's bytes: a Buffer (server/net.js), or a file a folder reader names. */
 function bytesOf(got) {
     if (Buffer.isBuffer(got)) return got;
     if (got && typeof got.path === 'string') return fs.readFileSync(got.path);
@@ -79,7 +78,7 @@ function bytesOf(got) {
     throw new Error('the download gave no bytes');
 }
 
-/* One component's package bytes, as the updater would have installed it (updater.js artifact()). */
+/* One component's package bytes, as the updater would have installed it (checked against the catalog). */
 function packageOf(reader, entry, isPublic) {
     if (!entry.path) {
         return Promise.resolve(reader.artifact(entry, null)).then((got) => {
@@ -102,7 +101,7 @@ function intake(link, out, o) {
     o = o || {};
     const def = sourceOf(link);
     const work = fs.mkdtempSync(path.join(os.tmpdir(), 'scoc-intake-'));
-    const reader = sourcesLib.reader(def, context(work, o.token));
+    const reader = sourcesLib.reader(def, context(work, o.token, o.net));
     fs.mkdirSync(out, { recursive: true });
     const rec = { source: link, mode: null, channel: null, commit: null, at: new Date().toISOString(), packages: [], needsBuild: [], skipped: [], failed: [] };
     const done = () => {

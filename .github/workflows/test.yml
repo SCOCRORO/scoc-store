@@ -29,6 +29,7 @@ jobs:
       privacy: ${{ steps.paths.outputs.privacy }}
       deploy: ${{ steps.paths.outputs.deploy }}
       tools: ${{ steps.paths.outputs.tools }}
+      trust: ${{ steps.paths.outputs.trust }}
     steps:
       - id: paths
         env:
@@ -36,7 +37,7 @@ jobs:
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
         run: |
-          store=false updater=false uplink=false render=false privacy=false deploy=false tools=false all=false
+          store=false updater=false uplink=false render=false privacy=false deploy=false tools=false trust=false all=false
           if [ -z "$PR" ]; then
             all=true
           else
@@ -45,7 +46,8 @@ jobs:
               case $f in
               README.md|CONTRIBUTING.md|AGENTS.md|CLAUDE.md|LICENSE|LICENSES/*|docs/*) ;;
               apps/robertn_store/*|apps/scoc_store/*) store=true ;;
-              native/mgu-updater/*) updater=true store=true ;;
+              native/mgu-updater/*) updater=true store=true trust=true ;;
+              server/*) trust=true ;;
               native/mgu-uplink/*) uplink=true ;;
               native/mgu-render/*) render=true store=true ;;
               native/app-privacy/*) privacy=true ;;
@@ -56,7 +58,7 @@ jobs:
             done <<< "$files"
           fi
           if [ "$all" = true ]; then
-            store=true updater=true uplink=true render=true privacy=true deploy=true tools=true
+            store=true updater=true uplink=true render=true privacy=true deploy=true tools=true trust=true
           fi
           {
             echo "store=$store"
@@ -66,6 +68,7 @@ jobs:
             echo "privacy=$privacy"
             echo "deploy=$deploy"
             echo "tools=$tools"
+            echo "trust=$trust"
           } | tee -a "$GITHUB_OUTPUT"
 
   store:
@@ -184,8 +187,25 @@ jobs:
           persist-credentials: false
       - run: sh tools/test/run.sh
 
+  # SCOC Store's signer (release/sign.js) and the check server's intake; the updater's checks run in its job (go test)
+  trust:
+    needs: changes
+    if: needs.changes.outputs.trust == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22.12.0
+      - run: |
+          node native/mgu-updater/test/test_signing.js
+          node server/test_net.js
+          node server/test_intake.js
+
   ci:
-    needs: [changes, store, updater, uplink, render, privacy, deploy, tools]
+    needs: [changes, store, updater, uplink, render, privacy, deploy, tools, trust]
     if: always()
     runs-on: ubuntu-24.04
     steps:

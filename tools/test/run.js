@@ -794,6 +794,44 @@ function testReleaseIcons() {
         JSON.stringify([e.icon, e.iconSha256, t.icon]));
 }
 
+/* release.js: an updater that requires signed catalogs is listed but never published without a root key,
+ * nor with one of the test keys, whose private halves are in this repository. */
+function testReleaseKeys() {
+    const { components } = require(path.join(__dirname, '..', '..', 'release', 'release.js'));
+    const os = require('os');
+    // Node 8 has no mkdirSync recursive
+    const mkdirs = (d) => d.split(path.sep).reduce((p, part) => {
+        const q = p + part + path.sep;
+        if (!fs.existsSync(q)) {
+            fs.mkdirSync(q);
+        }
+        return q;
+    }, '');
+    const fixtures = path.join(REPO, 'native', 'mgu-updater', 'test', 'fixtures', 'signing');
+    const tree = (keys) => {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mgu-keys-'));
+        const dir = path.join(root, 'native', 'mgu-updater');
+        mkdirs(path.join(root, 'apps'));
+        mkdirs(path.join(dir, 'keys'));
+        // the test keys, one in a subfolder
+        mkdirs(path.join(dir, 'test', 'fixtures', 'signing', 'root2'));
+        ['test-key.pem', 'root2/root-2.pem'].forEach((f) => fs.copyFileSync(path.join(fixtures, f), path.join(dir, 'test', 'fixtures', 'signing', f)));
+        fs.writeFileSync(path.join(dir, 'updater.conf'), 'require_signed = all\n');
+        Object.keys(keys).forEach((k) => fs.writeFileSync(path.join(dir, 'keys', k), keys[k]));
+        fs.writeFileSync(path.join(dir, 'component.json'), JSON.stringify({ id: 'mgu-updater', kind: 'tool', version: '1.0.0',
+            files: Object.keys(keys).map((k) => ({ path: `keys/${k}`, from: `keys/${k}`, mode: '0644' })) }));
+        return components(root).find((c) => c.id === 'mgu-updater');
+    };
+    // a key no test fixture has (online/catalog-key is left out of the tree's fixtures)
+    const real = fs.readFileSync(path.join(fixtures, 'online', 'catalog-key.pem'), 'utf8');
+    // the same test key with other line breaks is still the test key
+    const test = fs.readFileSync(path.join(fixtures, 'root2', 'root-2.pem'), 'utf8').replace(/\n/g, '\r\n');
+    check('release keys: none shipped: not published', /ships no keys/.test(tree({}).keyless || ''));
+    check('release keys: a test key shipped: not published', /keys\/root-a\.pem is a test key/.test(tree({ 'root-a.pem': test }).keyless || ''),
+        tree({ 'root-a.pem': test }).keyless);
+    check('release keys: a real root key: published', tree({ 'root-a.pem': real }).keyless === null);
+}
+
 /* release.js publish: a gated component needs a successful release-check/<id>
  * status on its source commit. */
 function testReleaseGate() {
@@ -1064,6 +1102,7 @@ try {
     testReleaseRequires();
     testReleaseTexts();
     testReleaseIcons();
+    testReleaseKeys();
     testReleaseGate();
     testReleaseVersions();
     testUntar();

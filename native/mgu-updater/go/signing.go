@@ -170,6 +170,8 @@ func sigHolds(obj ordObj, keyID string, key *ecdsa.PublicKey) bool {
 }
 
 // rootSigners: the distinct root keys whose signature on obj holds, sorted.
+// Distinct by the key itself: one key under two file names counts once
+// toward root_threshold.
 func (p *trustPolicy) rootSigners(obj ordObj) []string {
 	var ids []string
 	for id, k := range p.keys {
@@ -178,7 +180,17 @@ func (p *trustPolicy) rootSigners(obj ordObj) []string {
 		}
 	}
 	sort.Strings(ids)
-	return ids
+	seen := map[string]bool{}
+	distinct := ids[:0]
+	for _, id := range ids {
+		der, err := x509.MarshalPKIXPublicKey(p.keys[id])
+		if err != nil || seen[string(der)] {
+			continue
+		}
+		seen[string(der)] = true
+		distinct = append(distinct, id)
+	}
+	return distinct
 }
 
 func arrOf(v any) []any {
