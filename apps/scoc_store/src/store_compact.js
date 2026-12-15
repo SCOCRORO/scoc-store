@@ -5,7 +5,7 @@
  */
 
 const M = 14;                 // outer margin: focus-ring room
-    const NAV_ITEMS = 'Store, grid\nInstalled, check\nSearch, search\nUSB, usb\nSettings, gear';
+const NAV_ITEMS = 'Store, grid\nInstalled, check\nSearch, search\nUSB, usb\nSettings, gear';
 const TEXT = 'text';
 const DIM = 'dim';
 const AMBER = '#E2A33A';
@@ -26,17 +26,24 @@ function compact(W, H) {
     const B = H - M - 14;
     const ROOT_B = B - 70;          // reserve a fixed bottom navigation rail on root destinations
     const CW = R - X;
-    const spine = (sel) => el('spine', 'sideNav', 0, 0, W, 70, { items: NAV_ITEMS, sel, labelSize: 19 });
-    const screen = (name, sel, components) => ({ kind: 'gpu', name, theme: 'scoc', bg: 'theme',
-        components: [Object.assign(spine(sel), ['store', 'installed', 'usb', 'settings'].indexOf(name) >= 0
-            ? { opts: Object.assign({}, spine(sel).opts, { hidden: true }) } : {})].concat(components.map((c) => {
-        const x = Math.max(M, c.x - (X - M));
-        const w = c.w > 1200 || c.name === 'unit' || c.name === 'versions' ? c.w + c.x - x : c.w;
-        const h = name === 'confirm' ? c.h : Math.max(1, Math.round(c.h * 0.84));
-        const y = name === 'confirm' ? 70 + c.y : Math.round(70 + c.y * 0.84);
-        return Object.assign({}, c, { x, y, w, h,
-            opts: c.name === 'bindingRule' ? Object.assign({}, c.opts, { hidden: true }) : c.opts });
-    })) });
+    /* The design's nav: hidden on the bar's destinations (they have their
+     * bottomNav) and on a modal screen (confirm, type); a page's bottom bar.
+     * A page starts at the top, with no room kept for a header bar. */
+    const ROOTS = ['store', 'installed', 'usb', 'settings'];
+    const screen = (name, sel, components) => {
+        const page = ROOTS.indexOf(name) < 0 && name !== 'confirm';
+        const spine = el('spine', 'sideNav', X, 554, CW - 6, 90, { items: NAV_ITEMS, sel, style: 'bottom',
+            hidden: !page || name === 'type' });
+        return { kind: 'gpu', name, theme: 'scoc', bg: 'theme', components: [spine].concat(components).map((c) => {
+            const x = Math.max(M, c.x - (X - M));
+            const w = c.w > 1200 || c.name === 'unit' || c.name === 'versions' ? c.w + c.x - x : c.w;
+            const scaled = name !== 'confirm' || c === spine;
+            const h = scaled ? Math.max(1, Math.round(c.h * 0.84)) : c.h;
+            const y = scaled ? Math.round((page && c !== spine ? M : 70) + c.y * 0.84) : 70 + c.y;
+            return Object.assign({}, c, { x, y, w, h,
+                opts: c.name === 'bindingRule' ? Object.assign({}, c.opts, { hidden: true }) : c.opts });
+        }) };
+    };
 
     const HEAD = M + 62;
     const title = (t, x) => text('title', x === undefined ? X : x, M + 4, 620, 56, t, 46, 'bold');
@@ -173,18 +180,15 @@ function compact(W, H) {
     const app = screen('app', 0, [
         back(),
         el('icon', 'appIcon', X + 76, M, 120, 120, { vicon: '', colors: '#171A21,#111317' }),
-        text('detailEyebrow', ix, 0, lw - 216, 18, 'App', 13, 'bold', BLUE),
         text('name', ix, M + 18, lw - 216, 58, '', 54, 'bold'),
         text('author', ix, M + 80, lw - 216, 28, '', 24, 'label', DIM),
         el('facts', 'chips', ix, M + 116, lw - 216, 42, { items: '' }),
-        text('aboutLabel', X + 4, M + 148, lw - 8, 18, 'App', 14, 'bold', DIM),
         el('infoPanel', 'rect', X, M + 168, lw, INFO_H, { glass: true, radius: 24 }),
         el('errorPanel', 'rect', X, M + 168, lw, INFO_H, { glass: true, radius: 24, hidden: true }),
         el('errorAccent', 'rect', X + 24, M + 168, lw - 48, 3, { color: RED, radius: 2, hidden: true }),
         text('desc', X + 24, M + 190, lw - 48, INFO_H - 42, '', 26, 'label', TEXT, { wrap: true }),
         text('problem', X + 4, M + 168 + INFO_H + 14, lw - 8, 90, '', 25, 'label', AMBER, { wrap: true }),
         el('panel', 'rect', px, M, PW, APP_PAN_H, { glass: true, radius: 24 }),
-        text('releaseLabel', px + 24, M + 12, PW - 48, 20, '', 15, 'bold', DIM),
         el('releaseDivider', 'rect', px + 24, M + 112, PW - 48, 1, { color: '#343943', radius: 1 }),
         text('instLabel', px + 24, M + 40, 200, 26, '', 20, 'label', DIM),
         text('instValue', px + 24, M + 66, 200, 46, '', 38, 'num'),

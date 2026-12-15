@@ -224,7 +224,7 @@ function tile(m, c, busy, name) {
         description, act: { do: 'open', page: pageOf(c) } }, tileState(c, busy));
 }
 
-function nav(m, tab, includeSearch) {
+function nav(m, tab) {
     const updates = comps(m).filter((c) => c.status === 'update' && !notForUnit(c) && !c.blocked && !startPending(c)).length;
     const usbIds = (sources(m) || []).filter((s) => s.usb).map((s) => s.id);
     const usbNew = comps(m).filter((c) => usbIds.indexOf(c.source) >= 0 && (c.status === 'available' || c.status === 'update') &&
@@ -235,9 +235,9 @@ function nav(m, tab, includeSearch) {
     const destinations = [
         ['store', tr("Store"), 'grid', ''], ['installed', tr("Installed"), 'check', updates || ''],
         ['search', tr("Search"), 'search', ''], ['usb', 'USB', 'usb', usbNew || ''], ['settings', tr("Settings"), 'gear', '']
-    ].filter((item) => (includeSearch && m.connected && comps(m).length > 0) || item[0] !== 'search');
+    ].filter((item) => (m.connected && comps(m).length > 0) || item[0] !== 'search');
     const sel = Math.max(0, destinations.findIndex((item) => item[0] === tab));
-    return { sel, footer: state, style: includeSearch ? 'bottom' : '',
+    return { sel, footer: state, style: 'bottom',
         items: destinations.map(([tab, label, vicon, badge]) => ({ id: tab, label, vicon, badge: String(badge),
             act: tab === 'search' ? { do: 'search' } : { do: 'tab', tab } })) };
 }
@@ -471,7 +471,7 @@ function settingsView(m) {
 function appView(m, page) {
     const c = rowOf(m, page);
     if (!c) {
-        return { name: { text: tr("Not listed") }, author: { text: '' }, facts: { items: [] }, desc: { text: '' }, releaseLabel: { text: `${tr("Installed")} / ${tr("Available")}` }, icon: { vicon: 'warning' },
+        return { name: { text: tr("Not listed") }, author: { text: '' }, facts: { items: [] }, desc: { text: '' }, icon: { vicon: 'warning' },
             instValue: { text: '' }, availLabel: { text: '' }, availValue: { text: '' }, problem: { text: '' }, note1: { text: '' }, note2: { text: '' },
             note3: { text: '' }, progress: hidden, primary: hidden, secondary: hidden };
     }
@@ -484,7 +484,6 @@ function appView(m, page) {
     const errorVisible = !!c.error && !mine && !description;
     const v = {
         icon: Object.assign(iconOf(c), { badge: mine ? '' : s.badge, progress: s.progress }),
-        releaseLabel: { text: `${tr("Installed")} / ${tr("Available")}` },
         name: { text: c.title },
         author: { text: [c.author && tr("by {0}", c.author), c.source && tr("from {0}", src ? sourceLabel(src) : c.from || c.source)].filter(Boolean).join(' · ') },
         facts: { items: [{ text: tr("Version {0}", c.version) }, c.revision && { text: tr("Commit {0}", c.revision) }, c.size && { text: size(c.size) },
@@ -497,7 +496,6 @@ function appView(m, page) {
         infoPanel: { hidden: !description },
         errorPanel: errorVisible ? { hidden: false } : hidden,
         errorAccent: errorVisible ? { hidden: false } : hidden,
-        aboutLabel: { hidden: !description },
         // what an installed tool says is wrong (the updater's problem: mgu-render's page template)
         problem: { text: c.problem || '' },
         instLabel: { text: tr("Installed") },
@@ -950,7 +948,7 @@ function view(m) {
     case 'stats': values = statsView(m); break;
     default: screen = 'store'; values = storeView(m);
     }
-    values.nav = nav(m, m.tab, ['store', 'installed', 'usb', 'settings'].indexOf(screen) >= 0);
+    values.nav = nav(m, m.tab);
     if (values.back === undefined) {
         values.back = { act: { do: 'back' } };
     }

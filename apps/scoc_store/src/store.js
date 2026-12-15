@@ -795,7 +795,7 @@ class Store extends OnlineApp {
             this._spell(tr("Search"), null, { layout: 'text', go: tr("Search"), max: 100, text: this._searchQuery || '' }).then((text) => {
                 if (text !== null && text !== undefined) {
                     this._searchQuery = String(text).trim();
-                    this._drawn.refresh();
+                    this._drawn.setTab('store');      // the results: the Store's grid
                 }
             });
             break;

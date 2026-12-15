@@ -72,7 +72,7 @@ function record(st, opts = {}) {
     if (st.bg !== 'none') {
         const a = st.bgArea === 'app' ? area : { x: 0, y: 0, w: tg.w, h: tg.h };
         rec.fillRect(a.x, a.y, a.w, a.h, st.bg && st.bg !== 'theme' ? st.bg : t.bg);
-        const navC = (st.components || []).find((c) => (c.name === 'nav' || c.name === 'spine') && !(c.opts && c.opts.hidden));
+        const navC = (st.components || []).find((c) => (c.name === 'nav' || c.name === 'spine') && !(c.opts && (c.opts.hidden || c.opts.style === 'bottom')));
         if (navC && (!st.bg || st.bg === 'theme')) {
             const secs = t.sections || ['#0066B1', '#0066B1', '#0066B1', '#0066B1'];
             const hue = secs[(navC.opts && navC.opts.sel | 0) % secs.length] || t.accent;

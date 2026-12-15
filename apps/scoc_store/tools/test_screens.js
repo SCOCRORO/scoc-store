@@ -31,7 +31,7 @@ function screen(name, over, stOver) {
     f.labels = f.items.map((i) => i.label);
     return f;
 }
-const own = (f) => f.labels.slice(0, -4);      // a page's items before its five primary destinations
+const own = (f) => f.items.filter((it) => !it.nav).map((it) => it.label);   // a page's items, without the bottom bar's
 const text = (f, el) => (f.values[el] || {}).text;
 
 const I8 = UNITS['iDrive 8'];
@@ -127,7 +127,7 @@ ok(Number.isInteger(g.max) && g.max > 0, 'the discovery shelf scrolls by complet
 
 // a component's page: its install, update, or nothing; Remove
 f = screen('app-update');
-eq(own(f), ['Update to a1b2c3d', 'Remove', 'Back'], 'a page: its buttons, Back, the side menu');
+eq(own(f), ['Update to a1b2c3d', 'Remove', 'Back'], 'a page: its buttons, Back, then the bottom bar');
 eq(text(f, 'author'), 'by robertn · from cauliflower/idrive7-apps');
 eq(f.items[1].act, { do: 'open', page: { name: 'confirm', kind: 'remove', id: 'gauges' } });
 ok(/^Speed, revs/.test(text(f, 'desc')), 'the description');
@@ -151,7 +151,7 @@ eq([text(f, 'note1'), text(f, 'note2')], ['Not for this head unit', 'For iDrive 
 const st = Object.assign(fixture.state(), { busy: null });
 st.components = [Object.assign({}, st.components[1], { compat: 'no', mguHmi: ['ID8'] })];
 f = frame(fixture.model({ stack: [{ name: 'main' }, { name: 'app', id: 'doom' }] }, st), { textScale: 1, focus: 0, scroll: {} });
-eq([f.items.map((i) => i.label).slice(0, -4), text(f, 'note1')], [['Remove', 'Back'], 'Not for this head unit']);
+eq([own(f), text(f, 'note1')], [['Remove', 'Back'], 'Not for this head unit']);
 f = frame(fixture.model({}, st), { textScale: 1, focus: 0, scroll: {} });
 eq([f.values.grid.items[0].sub, f.values.grid.items[0].badge, f.values.nav.items[1].badge], ['Not for this head unit', 'installed', ''],
     'says so, installed, not counted as an update');
@@ -259,7 +259,7 @@ const followed = frame(fixture.model({ stack: [{ name: 'main' }, { name: 'app', 
 eq(text(followed, 'instValue'), two.components[1].version, 'the page shows the row it became');
 f = screen('app-renderer');
 eq(own(f), ['Install', 'Back'], 'a second renderer installs beside the first');
-eq([f.values.aboutLabel.hidden, f.values.infoPanel.hidden], [true, true], 'empty package overview collapses both its label and panel');
+eq(f.values.infoPanel.hidden, true, 'empty package overview collapses its panel');
 eq(f.items[0].act, { do: 'install', id: 'mgu-render' });
 eq([text(f, 'note1'), f.values.facts.items.map((c) => c.text).pop()], ['', 'renderer']);
 const broken = fixture.state();
@@ -281,12 +281,12 @@ const later = Object.assign(fixture.state(), { busy: null });
 later.components = [Object.assign({}, later.components[3], { pendingReboot: true }), Object.assign({}, later.components[1], { pendingReboot: true })];
 const laterOf = (over) => frame(fixture.model(over, later), { textScale: 1, focus: 0, scroll: {} });
 f = laterOf({ stack: [{ name: 'main' }, { name: 'app', id: 'car_vitals' }] });
-eq([f.items.map((i) => i.label).slice(0, -4), text(f, 'note1')], [['Restart head unit', 'Back'], 'Restart pending'], 'first install');
-eq(laterOf({ stack: [{ name: 'main' }, { name: 'app', id: 'doom' }] }).items.map((i) => i.label).slice(0, -4),
+eq([own(f), text(f, 'note1')], [['Restart head unit', 'Back'], 'Restart pending'], 'first install');
+eq(own(laterOf({ stack: [{ name: 'main' }, { name: 'app', id: 'doom' }] })),
     ['Restart head unit', 'Remove', 'Back'], 'update of an installed app');
 later.busy = { id: 'other', op: 'install', phase: 'install' };
 f = laterOf({ stack: [{ name: 'main' }, { name: 'app', id: 'car_vitals' }] });
-eq([f.values.primary.text, f.values.primary.disabled, f.items.map((i) => i.label).slice(0, -4)], ['Restart head unit', true, ['Back']], 'greyed out while another install runs');
+eq([f.values.primary.text, f.values.primary.disabled, own(f)], ['Restart head unit', true, ['Back']], 'greyed out while another install runs');
 later.busy = null;
 f = laterOf({});
 eq([f.values.grid.items.map((t) => [t.id, t.sub, t.badge]), f.values.nav.items[1].badge],
@@ -317,25 +317,25 @@ eq([f.items[0].label, JSON.stringify(f.items[0].act)], ['Try again', JSON.string
 // with the updater's nextStart: a queued first install has Remove (drops it), a queued removal none; a failed apply shows why
 later.components = [Object.assign({}, later.components[0], { nextStart: 'install' }),
     Object.assign({}, later.components[1], { status: 'installed', installed: '1.0.1', nextStart: 'remove' })];
-eq(laterOf({ stack: [{ name: 'main' }, { name: 'app', id: 'car_vitals' }] }).items.map((i) => i.label).slice(0, -4),
+eq(own(laterOf({ stack: [{ name: 'main' }, { name: 'app', id: 'car_vitals' }] })),
     ['Restart head unit', 'Remove', 'Back'], 'a queued first install can be removed');
-eq(laterOf({ stack: [{ name: 'main' }, { name: 'app', id: 'doom' }] }).items.map((i) => i.label).slice(0, -4),
+eq(own(laterOf({ stack: [{ name: 'main' }, { name: 'app', id: 'doom' }] })),
     ['Restart head unit', 'Back'], 'a queued removal: not offered again');
 eq(text(laterOf({ stack: [{ name: 'main' }, { name: 'app', id: 'car_vitals' }, { name: 'confirm', kind: 'remove', id: 'car_vitals' }] }), 'title'),
     'Remove M Vitals?');
 later.components = [Object.assign({}, later.components[0], { pendingReboot: false, nextStart: null,
     error: 'the install at the start of the head unit failed: package checksum mismatch at /x' })];
 f = laterOf({ stack: [{ name: 'main' }, { name: 'app', id: 'car_vitals' }] });
-eq([f.items.map((i) => i.label).slice(0, -4), f.values.desc.lead],
+eq([own(f), f.values.desc.lead],
     [['Try again', 'Back'], 'Failed: the install at the start of the head unit failed: package checksum mismatch at /x']);
 // with the updater's applyFailed: a failed first install also has Remove (clears it); a failed removal's Try again removes
 later.components[0].applyFailed = 'install';
-eq(laterOf({ stack: [{ name: 'main' }, { name: 'app', id: 'car_vitals' }] }).items.map((i) => i.label).slice(0, -4),
+eq(own(laterOf({ stack: [{ name: 'main' }, { name: 'app', id: 'car_vitals' }] })),
     ['Try again', 'Remove', 'Back'], 'a failed first install can be cleared');
 later.components = [Object.assign({}, fixture.state().components[1], { status: 'installed', installed: '1.0.1', applyFailed: 'remove',
     error: 'the removal at the start of the head unit failed: x' })];
 f = laterOf({ stack: [{ name: 'main' }, { name: 'app', id: 'doom' }] });
-eq([f.items.map((i) => i.label).slice(0, -4), f.items[0].act], [['Try again', 'Back'], { do: 'open', page: { name: 'confirm', kind: 'remove', id: 'doom' } }],
+eq([own(f), f.items[0].act], [['Try again', 'Back'], { do: 'open', page: { name: 'confirm', kind: 'remove', id: 'doom' } }],
     'a failed removal is tried again');
 
 // an error of about 200 characters is drawn in full, in either unit's box: on a component's page above its description,

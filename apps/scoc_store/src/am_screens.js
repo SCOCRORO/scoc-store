@@ -343,22 +343,6 @@ module.exports = {
      }
     },
     {
-     "name": "detailEyebrow",
-     "rtype": "gpu",
-     "gpu": "text",
-     "x": 1004,
-     "y": 126,
-     "w": 1000,
-     "h": 30,
-     "opts": {
-      "text": "App",
-      "size": 23,
-      "font": "bold",
-      "align": "left",
-      "color": "#0066B1"
-     }
-    },
-    {
      "name": "name",
      "rtype": "gpu",
      "gpu": "text",
@@ -436,22 +420,6 @@ module.exports = {
      "opts": { "color": "#E4002B", "radius": 2, "hidden": true }
     },
     {
-     "name": "aboutLabel",
-     "rtype": "gpu",
-     "gpu": "text",
-     "x": 490,
-     "y": 462,
-     "w": 900,
-     "h": 30,
-     "opts": {
-      "text": "App",
-      "size": 24,
-      "font": "bold",
-      "align": "left",
-      "color": "#92969E"
-     }
-    },
-    {
      "name": "desc",
      "rtype": "gpu",
      "gpu": "text",
@@ -477,22 +445,6 @@ module.exports = {
      "opts": {
       "glass": true,
       "radius": 28
-     }
-    },
-    {
-     "name": "releaseLabel",
-     "rtype": "gpu",
-     "gpu": "text",
-     "x": 2140,
-     "y": 164,
-     "w": 660,
-     "h": 26,
-     "opts": {
-      "text": "",
-      "size": 20,
-      "font": "bold",
-      "align": "left",
-      "color": "#92969E"
      }
     },
     {

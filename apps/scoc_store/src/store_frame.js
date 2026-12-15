@@ -42,7 +42,8 @@ function screensOf(layout) {
  * (the side menu at x 126 to the right edge, the title at y 114 to the
  * bottom at 840), with a margin. */
 const VIEWPORT = { x: 106, y: 100, w: 2754, h: 856 };
-const COMPACT_H = 700;                    // a box lower than this gets src/store_compact.js's layout
+const PAGE_DX = 177;                      // a page's content (x 480 to 2840) moved to the middle of x 132 to 2834
+const COMPACT_H = 700;                   // a box lower than this gets src/store_compact.js's layout
 const FOCUS = '#E4002B';
 const FOCUS_INNER = '#F4F4F2';
 const EPS = 1e-6;                         // rows: a scrolled row this close to the edge counts as shown
@@ -272,12 +273,16 @@ function screenOf(v, scroll, layout) {
                     def.name === 'settings' && ['reposLabel', 'reposPanel', 'repos', 'addRepo', 'connLabel', 'connPanel', 'access', 'unitPanel', 'unit', 'versions', 'checkNow', 'restart'].indexOf(c.name) >= 0;
                 if (move) return Object.assign({}, c, { x: c.x - 328, w: c.w + (wide ? 250 : 0), opts });
             }
+            // a page: the bottom bar (none on a modal one), its content centred where the side menu was
+            if (c.name === 'nav' && def.name !== 'confirm' && def.name !== 'type') {
+                return Object.assign({}, c, { x: 126, y: 842, w: 2714, h: 100,
+                    opts: Object.assign({}, opts, { style: 'bottom', brand: '', footer: '' }) });
+            }
             if (c.name === 'nav' || c.name === 'spine') {
-                return Object.assign({}, c, { x: 126, y: 114, w: 2714, h: 90,
-                    opts: Object.assign({}, opts, { brand: 'SCOC', footer: '', style: 'tabs' }) });
+                return Object.assign({}, c, { opts: Object.assign({}, opts, { hidden: true }) });
             }
             const rootScreen = ['store', 'installed', 'usb', 'settings'].indexOf(def.name) >= 0;
-            return Object.assign({}, c, { y: c.y + (rootScreen ? 0 : 112), opts });
+            return Object.assign({}, c, { x: c.x - (rootScreen ? 0 : PAGE_DX), opts });
         }
         return Object.assign({}, c, { opts });
     });
