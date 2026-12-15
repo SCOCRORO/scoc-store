@@ -30,6 +30,7 @@ function compact(W, H) {
      * bottomNav) and on a modal screen (confirm, type); a page's bottom bar.
      * A page starts at the top, with no room kept for a header bar. */
     const ROOTS = ['store', 'installed', 'usb', 'settings'];
+    const ROOT_K = (70 + ROOT_B * 0.84 - M) / ROOT_B;
     const screen = (name, sel, components) => {
         const page = ROOTS.indexOf(name) < 0 && name !== 'confirm';
         const spine = el('spine', 'sideNav', X, 554, CW - 6, 90, { items: NAV_ITEMS, sel, style: 'bottom',
@@ -37,9 +38,12 @@ function compact(W, H) {
         return { kind: 'gpu', name, theme: 'scoc', bg: 'theme', components: [spine].concat(components).map((c) => {
             const x = Math.max(M, c.x - (X - M));
             const w = c.w > 1200 || c.name === 'unit' || c.name === 'versions' ? c.w + c.x - x : c.w;
-            const scaled = name !== 'confirm' || c === spine;
-            const h = scaled ? Math.max(1, Math.round(c.h * 0.84)) : c.h;
-            const y = scaled ? Math.round((page && c !== spine ? M : 70) + c.y * 0.84) : 70 + c.y;
+            const bar = c === spine || c.name === 'bottomNav';
+            const scaled = name !== 'confirm' || bar;
+            // a destination's content from the top down to where it ended under the old header bar
+            const k = !bar && ROOTS.indexOf(name) >= 0 ? ROOT_K : 0.84;
+            const h = scaled ? Math.max(1, Math.round(c.h * k)) : c.h;
+            const y = scaled ? Math.round((bar || !page && k === 0.84 ? 70 : M) + c.y * k) : 70 + c.y;
             return Object.assign({}, c, { x, y, w, h,
                 opts: c.name === 'bindingRule' ? Object.assign({}, c.opts, { hidden: true }) : c.opts });
         }) };
@@ -69,6 +73,9 @@ function compact(W, H) {
     const FILTER_W = 420;
     const SEARCH_X = 266 + FILTER_W + 28;
     const SEARCH_W = W - SEARCH_X - 24;
+    // three whole rows of cards down to the bottom bar (a drag scrolls by whole rows)
+    const STORE_TILE_H = Math.floor(Math.round((ROOT_B - 205) * ROOT_K) / 3);
+    const STORE_GRID_H = 3 * STORE_TILE_H;
     const store = screen('store', 0, [
         el('brandLogo', 'logo', 14, 8, 180, 50, { color: 'text' }),
         text('brandLabel', 14, 54, 180, 20, 'STORE', 14, 'bold', DIM),
@@ -89,23 +96,24 @@ function compact(W, H) {
         text('searchStatus', 14, 176, W - 40, 28, '', 16, 'label', BLUE),
         el('hero', 'hero', X, 205, CW, 1, { hidden: true }),
         el('chartPanel', 'rect', X - 4, 205, CW + 4, 320, { color: 'none', radius: 18, hidden: true }),
-        el('grid', 'appGrid', X - 8, 205, CW + 12, 298, { items: '', cols: 3, tileH: 125, style: 'play', titleSize: 24, subSize: 18, empty: '' }),
+        el('grid', 'appGrid', X - 8, 205, CW + 12, STORE_GRID_H / ROOT_K, { items: '', cols: 3, tileH: STORE_TILE_H, style: 'play', titleSize: 24, subSize: 18, empty: '' }),
         el('bottomNav', 'sideNav', X, 554, CW - 6, 90, { items: NAV_ITEMS, sel: 0, style: 'bottom' })
     ]);
 
+    const USB_Y = HEAD + 10;   // the stick's panel right under the title
     const usb = screen('usb', 2, [
         el('brandLogo', 'logo', 14, 8, 180, 50, { color: 'text' }),
         text('brandLabel', 14, 54, 180, 20, 'STORE', 14, 'bold', DIM),
         title('USB', 430),
         after('subtitle', X + 130, CW - 130),
-        el('usbDevicePanel', 'rect', X - 4, GRID_Y, CW + 4, 72, { glass: true, radius: 14 }),
-        el('usbDeviceIcon', 'appIcon', X + 12, GRID_Y + 12, 48, 48,
+        el('usbDevicePanel', 'rect', X - 4, USB_Y, CW + 4, 72, { glass: true, radius: 14 }),
+        el('usbDeviceIcon', 'appIcon', X + 12, USB_Y + 12, 48, 48,
             { vicon: 'usb', kind: 'service', colors: '#171A21,#111317', glyphColor: '#00A0E9' }),
-        text('usbDeviceLabel', X + 76, GRID_Y + 6, 300, 18, 'USB', 13, 'bold', DIM),
-        text('usbDeviceName', X + 76, GRID_Y + 27, 560, 30, '', 22, 'bold', TEXT),
-        text('usbDeviceMeta', R - 330, GRID_Y + 25, 300, 28, '', 17, 'label', DIM, { align: 'right' }),
-        el('usbPanel', 'rect', X - 4, GRID_Y + 82, CW + 4, ROOT_B - GRID_Y - 82, { color: 'none', radius: 14 }),
-        el('grid', 'appGrid', X - 8, GRID_Y + 82, CW + 12, ROOT_B - GRID_Y - 82, { items: '', cols: 3, tileH: 105,
+        text('usbDeviceLabel', X + 76, USB_Y + 6, 300, 18, 'USB', 13, 'bold', DIM),
+        text('usbDeviceName', X + 76, USB_Y + 27, 560, 30, '', 22, 'bold', TEXT),
+        text('usbDeviceMeta', R - 330, USB_Y + 25, 300, 28, '', 17, 'label', DIM, { align: 'right' }),
+        el('usbPanel', 'rect', X - 4, USB_Y + 82, CW + 4, ROOT_B - USB_Y - 82, { color: 'none', radius: 14 }),
+        el('grid', 'appGrid', X - 8, USB_Y + 82, CW + 12, ROOT_B - USB_Y - 82, { items: '', cols: 3, tileH: 105,
             style: 'play', rank: true, titleSize: 25, subSize: 19, empty: '' }),
         el('bottomNav', 'sideNav', X, 554, CW - 6, 90, { items: NAV_ITEMS, sel: 2, style: 'bottom' })
     ]);
