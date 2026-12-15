@@ -75,10 +75,10 @@ Object.keys(UNITS).forEach((unit) => fixture.screens().forEach(([name, over, stO
 
 // the Store tab: horizontal section header, filters and a three-column catalogue
 let f = screen('store');
-eq(f.labels.slice(0, 9), ['For you', 'New', 'Apps', 'Tools', 'Updates', 'Restart now', 'Store', 'DOOM', 'Gauges']);
-eq(f.labels.length, 11 + fixture.state().components.length - 1, 'discovery tabs, catalogue cards and persistent destinations');
+eq(f.labels.slice(0, 9), ['For you', 'New', 'Apps', 'Tools', 'Updates', 'Update all (1)', 'Restart now', 'Store', 'DOOM']);
+eq(f.labels.length, 12 + fixture.state().components.length - 1, 'discovery tabs, catalogue cards and persistent destinations');
 ok(f.labels.indexOf('Car Data') < 0, 'Car Data (iDrive 8 only, not installed) is not listed');
-eq(f.items[6].act, { do: 'open', page: { name: 'app', id: 'scoc_store', source: 'mgu-store', listed: 'scoc_store' } });
+eq(f.items[7].act, { do: 'open', page: { name: 'app', id: 'scoc_store', source: 'mgu-store', listed: 'scoc_store' } });
 const subs = f.values.grid.items.map((t) => t.sub);
 ['Downloading 42 %', 'Update a1b2c3d', 'Waiting', 'Restart pending', 'Failed', 'Installed', '2.1.0 · 402 KB']
     .forEach((s) => ok(subs.indexOf(s) >= 0, `a tile says ${s}`));
@@ -107,7 +107,7 @@ const many = fixture.state();
 for (let i = 0; i < 30; i++) {
     many.components.push(Object.assign({}, many.components[3], { id: `x${i}`, title: `Extra ${i}` }));
 }
-const T = 6;                    // the first discovery card: after categories and the action rail
+const T = 7;                    // the first discovery card: after categories and the action rail
 const scroll = {};
 f = frame(fixture.model({}, many), { textScale: 1, focus: T + 40, scroll, layout: ID7.layout });
 ok(scroll['store.grid'] > 0 && !f.items[T + 40].reveal, 'the focused tile scrolled into view');
@@ -533,7 +533,7 @@ eq(f.values.services.items.map((i) => i.right).filter((r) => /^chip:/.test(r)), 
 eq([shown(screen('installed')), shown(screen('store'))], [true, true], 'kept while an install runs');
 // greyed out then, and still in the focus order: the rows after it keep their place
 f = screen('store');
-eq([f.values.restartBtn.disabled, f.labels[5], f.items[5].act, f.items[5].keepPlace], [true, 'Restart now', null, true],
+eq([f.values.restartBtn.disabled, f.labels[6], f.items[6].act, f.items[6].keepPlace], [true, 'Restart now', null, true],
     'Store: Restart now greyed out while an install runs, in its place');
 const storeRestartNow = (st) => { const g = screen('store-restart', {}, st); return [g.values.restartBtn.disabled, g.items[6].label, g.items[6].act]; };
 eq([storeRestartNow(queuedOnly), storeRestartNow(idle)], [[true, 'Restart now', null], [false, 'Restart now', restartAct]],

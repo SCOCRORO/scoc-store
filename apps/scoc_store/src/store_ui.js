@@ -282,6 +282,7 @@ function storeView(m) {
     const subtitle = busyRow ? { text: `${busy.phase === 'download' ? tr("Downloading {0} %", percent(busy)) : tr(PHASE[busy.phase] || 'Installing')} · ${nameOf(busyRow)}`, color: BLUE }
         : { text: m.connected ? statusLine(st, true) : statusLine(null, false, m.secret), color: DIM };
     const updates = allComps.filter((c) => c.status === 'update' && !notForUnit(c) && !c.blocked && !startPending(c)).length;
+    const installable = allComps.filter((c) => c.status === 'update' && rowAction(c, busy) === 'install').length;  // what Update all installs
     const pendingReboot = allComps.some((c) => c.pendingReboot);
     return {
         // beside the SCOC wordmark: "Store" of the name SCOC Store (a name, the same in every language)
@@ -292,8 +293,8 @@ function storeView(m) {
         readinessPunch: { hidden: false, color: !m.connected ? AMBER : checking ? BLUE : online ? GREEN : AMBER },
         readinessTitle: { text: !m.connected ? tr("Offline") : checking ? tr("Checking") : !online ? tr("Offline")
             : updates ? tr("{0} updates pending", updates) : tr("Up to date") },
-        updateAll: updates && !(m.st && m.st.safeMode) ? button(tr("Update all ({0})", updates), { do: 'update-all' },
-            { vicon: 'arrowDown', style: 'primary', color: RED, disabled: !!busy }) : hidden,
+        updateAll: installable && !(m.st && m.st.safeMode) ? button(tr("Update all ({0})", installable), { do: 'update-all' },
+            { vicon: 'arrowDown', style: 'primary', color: RED }) : hidden,
         searchBtn: hasCatalog ? button(tr("Search"), { do: 'search' }, { vicon: '', style: 'outline' }) : hidden,
         searchStatus: { text: query ? String(m.searchQuery).trim() : '', color: BLUE },
         restartBtn: pendingReboot && restartShown(m) && !(m.st && m.st.safeMode) ? button(tr("Restart now"), { do: 'open', page: { name: 'confirm', kind: 'restart' } },
