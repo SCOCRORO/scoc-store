@@ -1,5 +1,5 @@
 > **SCOC Store** is a fork of [mgu-store](https://github.com/robertnisipeanu/mgu-store) by Robert Nisipeanu, under the same GPL-3.0 licence. It is not affiliated with or endorsed by mgu-store.
-> It changes who decides what reaches a car: the updater installs only from catalogs signed under SCOC keys, and runs beside mgu-store without touching it during testing. See **[SCOC_STORE.md](SCOC_STORE.md)** for the trust model, the audit and the test phases. The rest of this README is mgu-store's.
+> It changes who decides what reaches a car: the updater installs only from catalogs signed under SCOC keys, and the Store on screen is SCOC Store, which replaces mgu-store's. See **[SCOC_STORE.md](SCOC_STORE.md)** for the trust model, how a car moves from mgu-store, and the roadmap. The rest of this README is mgu-store's.
 
 # mgu-store
 
