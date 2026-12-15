@@ -1,14 +1,16 @@
 'use strict';
 /**
- * Colour scheme for kit-drawn screens. SCOC Store: a dark, flat store look (black, grouped cards, one blue
- * accent, system greens, oranges and reds); every screen names m_tricolour, which is this scheme.
+ * SCOC Store — OEM cockpit interface. Graphite working surfaces, restrained
+ * separators, SCOC red actions, blue brand detail and semantic status colours.
  */
-// glass: surfaces are white at a low alpha over a deep page lit by two soft brand glows (am_gpu.js), with hairline edges
 const SCOC = {
-    bg: '#05060a', panelTop: '#ffffff12', panelBottom: '#ffffff0c', panelEdge: '#ffffff1c',
-    track: '#ffffff1f', text: '#f4f5f7', dim: '#9399aa', accent: '#0a84ff',
-    fill: '#ffffff17', fill2: '#ffffff28', green: '#30d158', orange: '#ff9f0a', red: '#ff453a',
-    glow: ['#0066b1', '#00a0e9'],
+    bg: '#070708', spine: '#0B0C0E', sheet: '#111317',
+    panel: '#111317', panelTop: '#171A21', panelBottom: '#1B1D22', panelEdge: '#3A3D44',
+    track: '#3A3D44', text: '#F4F4F2', dim: '#92969E', accent: '#E4002B',
+    brandBlue: '#0066B1', cyan: '#00A0E9',
+    fill: '#1B1D22', fill2: '#3A3D44',
+    green: '#3BE37A', orange: '#E2A33A', red: '#E4002B',
+    sections: ['#E4002B', '#E4002B', '#E4002B', '#E4002B'],
 };
 const THEMES = { scoc: SCOC, m_tricolour: SCOC };
 

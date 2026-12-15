@@ -7,44 +7,50 @@
 const { withAlpha, mix } = require('./kit_canvas.js');
 const { vicon } = require('./kit_vicons.js');
 const W = require('./am_widgets.js');
+const SCOC_MARK = require('./scoc_brand.js');
 const { t: tr } = require('./i18n.js');
 
-// SCOC Store: the dark store look's system colours (kit_themes.js)
-const GREEN = '#30d158', BLUE = '#0a84ff', AMBER = '#ff9f0a', RED = '#ff453a';
+// SCOC Store: OEM cockpit semantic colours (kit_themes.js)
+const GREEN = '#3BE37A', BLUE = '#0066B1', BRAND_BLUE = '#0066B1', AMBER = '#E2A33A', RED = '#E4002B';
+const SECTIONS = ['#E4002B', '#E4002B', '#E4002B', '#E4002B'];
+const SECTION_INK = ['#ffffff', '#ffffff', '#ffffff', '#ffffff'];
 const C = (t, c, d) => (c ? t[c] || c : d);
-const mid = (cv, s, x, cy, size, c, opts) => cv.text(String(s), x, cy + size * 0.36, size, c, opts);
+const mid = (cv, s, x, cy, size, c, opts) => cv.text(String(s), x, cy + size * 0.34, size, c, opts);
 const lines = (s) => String(s || '').split('\n').map((l) => l.split(',').map((x) => x.trim())).filter((l) => l[0]);
-const pair = (s, d) => { const p = String(s || '').split(',').map((x) => x.trim()).filter(Boolean); return p.length >= 2 ? p : d; };
-const BADGE = { installed: [GREEN, 'check'], update: [BLUE, 'arrowDown'], queued: [AMBER, 'clock'] };
+const BADGE = { installed: [GREEN, 'check'], update: [RED, 'arrowDown'], queued: [AMBER, 'clock'] };
+
+function punchHole(cv, x, y, r, ringColor, fill) {
+    cv.circle(x, y, r, fill || '#111317');
+    cv.arc(x, y, r - 1.5, r, 0, 360, ringColor || '#92969E');
+}
 
 /**
- * App icon in the s x s square at (x, y): the picture a.icon names, else a gradient (a.colors) with the vector glyph
- * a.vicon, else the title's first letter. Apps: rounded square; system services (a.kind 'service' or a service kind):
- * round. a.badge: installed | update | queued; a.progress 0..1: a ring (downloading). bg: the colour behind the badge.
+ * Product mark in the s x s square at (x, y): use package artwork when supplied,
+ * otherwise draw its mapped product-specific vector mark on a graphite plate.
+ * No gradient or first-letter placeholder. Services are round; apps are squircle.
  */
 function appIcon(cv, t, a, x, y, s, bg) {
-    // SCOC Store: apps a squircle (corner 22.5 %), tools a disc; flat colour, lit softly from the top
-    const cx = x + s / 2, cy = y + s / 2, round = a.kind && a.kind !== 'app', c = pair(a.colors, ['#48484a', '#2c2c2e']);
+    const cx = x + s / 2, cy = y + s / 2, round = a.kind && a.kind !== 'app';
     const img = a.icon ? W.picture(a.icon) : null;
     if (img) cv.image(img, x, y, s, s, round ? s / 2 : s * 0.225);
     else {
-        cv.card(x, y, s, s, round ? s / 2 : s * 0.225, [[0, c[0]], [1, c[1]]]);
-        if (!round && a.glyphColor) {
-            cv.card(x, y, s, s, s * 0.225, [[0, withAlpha(a.glyphColor, 0.20)], [0.65, withAlpha(a.glyphColor, 0.04)], [1, withAlpha('#000000', 0)]]);
-            cv.strokeRoundRect(x + 0.5, y + 0.5, s - 1, s - 1, s * 0.225, 1, withAlpha(a.glyphColor, 0.38));
-        } else if (!round) cv.strokeRoundRect(x + 0.5, y + 0.5, s - 1, s - 1, s * 0.225, 1, withAlpha('#ffffff', 0.18));
-    }
-    if (!img) {
-        const g = s * (a.glyphColor ? 0.52 : 0.56);
-        if (!(a.vicon && vicon(cv, a.vicon, cx - g / 2, cy - g / 2, g, a.glyphColor || '#ffffff'))) {
-            const letter = String(a.letter || a.title || '?').trim()[0] || '?';
-            cv.text(letter.toUpperCase(), cx, cy + s * 0.18, Math.round(s * 0.5), a.glyphColor || '#ffffff', { align: 'center', font: 'bold' });
-        }
+        const plate = round ? '#1B1D22' : '#1B1D22', radius = round ? s / 2 : s * 0.225;
+        cv.roundRect(x, y, s, s, radius, plate);
+        cv.strokeRoundRect(x + 0.5, y + 0.5, s - 1, s - 1, radius, 1, '#3A3D44');
+        cv.strokeRoundRect(x + 4, y + 4, s - 8, s - 8, Math.max(2, radius - 3), 1, withAlpha(a.glyphColor || BRAND_BLUE, 0.20));
+        const mark = a.glyphColor || (round ? '#92969E' : BLUE), g = s * 0.57;
+        vicon(cv, a.vicon || (round ? 'wrench' : 'module'), cx - g / 2, cy - g / 2, g, mark);
     }
     if (typeof a.progress === 'number' && a.progress >= 0 && !a.pillProgress) {
-        const r0 = s / 2 + s * 0.06, r1 = s / 2 + s * 0.1;
-        cv.arc(cx, cy, r0, r1, 0, 360, withAlpha('#ffffff', 0.15));
-        if (a.progress > 0) cv.arc(cx, cy, r0, r1, 0, 360 * Math.min(1, a.progress), BLUE);
+        if (round) {
+            const r0 = s / 2 + s * 0.06, r1 = s / 2 + s * 0.1;
+            cv.arc(cx, cy, r0, r1, 0, 360, withAlpha('#ffffff', 0.15));
+            if (a.progress > 0) cv.arc(cx, cy, r0, r1, 0, 360 * Math.min(1, a.progress), RED);
+        } else {
+            const bw = s * 0.72, bh = Math.max(5, Math.round(s * 0.065)), bx = x + (s - bw) / 2, by = y + s - bh - s * 0.09;
+            cv.roundRect(bx, by, bw, bh, bh / 2, withAlpha('#000000', 0.45));
+            if (a.progress > 0) cv.roundRect(bx, by, Math.max(bh, bw * Math.min(1, a.progress)), bh, bh / 2, RED);
+        }
     }
     const bd = BADGE[a.badge];
     if (bd) {
@@ -55,14 +61,22 @@ function appIcon(cv, t, a, x, y, s, bg) {
     }
 }
 
-/** Pill with optional dot; returns its width. x = right edge when right. */
-function chip(cv, text, x, y, h, c, dot, right) {
-    const s = Math.round(h * 0.44), d = h * 0.16, w = cv.textWidth(text, s) + h * 0.9 + (dot ? d * 3 : 0), x0 = right ? x - w : x;
-    // SCOC Store: a status (with a dot) is the dot and the word on the page; a fact is a tinted pill
-    if (!dot) cv.roundRect(x0, y, w, h, h / 2, withAlpha(c, 0.18));
-    let tx = x0 + h * 0.45;
+/** Pill with optional dot; returns its width. x = right edge when right. interactive = clickable primary chip. */
+function chip(cv, text, x, y, h, c, dot, right, interactive, dim) {
+    const s = Math.round(h * 0.44), d = h * 0.16, r = Math.min(10, h / 2);
+    const w = cv.textWidth(text, s, interactive ? { font: 'bold' } : undefined) + h * (interactive ? 1.05 : 0.9) + (dot ? d * 3 : 0), x0 = right ? x - w : x;
+    if (interactive) {
+        const bg = c === dim ? '#1B1D22' : c;
+        const rim = c === dim ? '#3A3D44' : withAlpha('#ffffff', 0.22);
+        cv.roundRect(x0, y, w, h, r, bg);
+        cv.strokeRoundRect(x0, y, w, h, r, 1, rim);
+    } else if (!dot) {
+        cv.roundRect(x0, y, w, h, r, withAlpha(c, 0.14));
+        cv.strokeRoundRect(x0, y, w, h, r, 1, withAlpha(c, 0.34));
+    }
+    let tx = x0 + h * (interactive ? 0.52 : 0.45);
     if (dot) { cv.circle(tx + d, y + h / 2, d, c); tx += d * 3; }
-    cv.text(text, tx, y + h / 2 + s * 0.36, s, c, { font: 'bold' });
+    cv.text(text, tx, y + h / 2 + s * 0.34, s, interactive ? '#ffffff' : c, { font: 'bold', spacing: -s * 0.01 });
     return w;
 }
 const chipItems = (items) => (Array.isArray(items) ? items
@@ -70,19 +84,47 @@ const chipItems = (items) => (Array.isArray(items) ? items
         .map((p) => ({ text: p[0], color: p[1], dot: p[2] === 'dot' })));
 
 function chips(cv, t, b, o) {
-    const items = chipItems(o.items), gap = b.h * 0.25;
+    const items = chipItems(o.items);
+    // Keep detail metadata inside its own column. Long package facts used to
+    // paint underneath the action rail on ID8 because chips had no width cap.
+    const gapFor = (h) => h * 0.20;
+    const widthFor = (h) => items.reduce((sum, it) => sum + cv.textWidth(it.text, Math.round(h * 0.44)) + h * 0.9
+        + (it.dot ? h * 0.16 * 3 : 0), 0) + Math.max(0, items.length - 1) * gapFor(h);
+    let chipH = b.h;
+    while (chipH > 34 && widthFor(chipH) > b.w) chipH -= 2;
+    const gap = gapFor(chipH), y = b.y + (b.h - chipH) / 2;
+    cv.clip(b.x, b.y, b.w, b.h);
     if (o.align === 'right') {
         let x = b.x + b.w;
-        for (let i = items.length - 1; i >= 0; i--) x -= chip(cv, items[i].text, x, b.y, b.h, C(t, items[i].color, t.text), items[i].dot, true) + gap;
+        for (let i = items.length - 1; i >= 0; i--) x -= chip(cv, items[i].text, x, y, chipH, C(t, items[i].color, t.text), items[i].dot, true, false, t.dim) + gap;
     } else {
         let x = b.x;
-        for (const it of items) x += chip(cv, it.text, x, b.y, b.h, C(t, it.color, t.text), it.dot) + gap;
+        for (const it of items) x += chip(cv, it.text, x, y, chipH, C(t, it.color, t.text), it.dot, false, false, t.dim) + gap;
     }
+    cv.noclip();
 }
 
 function appIconEl(cv, t, b, o) {
     const s = Math.min(b.w, b.h);
     appIcon(cv, t, o, b.x + (b.w - s) / 2, b.y + (b.h - s) / 2, s);
+}
+
+function emptyGridState(cv, t, b, label) {
+    if (!label) return;
+    const offline = label === tr('Offline'), noUsb = label === tr('No USB stick');
+    const icon = offline ? 'wifi' : noUsb ? 'usb' : 'search';
+    const color = offline ? AMBER : noUsb ? '#00A0E9' : BLUE;
+    const w = Math.min(720, Math.max(300, b.w - 40));
+    const h = Math.min(164, Math.max(112, b.h - 32));
+    const x = b.x + (b.w - w) / 2, y = b.y + (b.h - h) / 2;
+    const s = Math.min(76, h - 40), ix = x + 28, iy = y + (h - s) / 2;
+    cv.roundRect(x, y, w, h, 18, t.panel || '#111317');
+    cv.strokeRoundRect(x, y, w, h, 18, 1, t.panelEdge || '#3A3D44');
+    appIcon(cv, t, { kind: 'service', vicon: icon, glyphColor: color }, ix, iy, s, '#111317');
+    const size = Math.min(34, Math.max(24, Math.round(h * 0.22)));
+    const tx = ix + s + 24, room = x + w - 28 - tx;
+    cv.text(W.fit(cv, label, room, size, 'bold'), tx, y + h / 2 + size * 0.34, size,
+        offline ? AMBER : t.text, { font: 'bold' });
 }
 
 // ---- app grid: tiles in rows, scrolled by the pixel (o.top: rows scrolled, fractional) -------------------------
@@ -92,6 +134,14 @@ function gridView(b, o) {
     const cols = Math.max(1, o.cols | 0 || 5), th = o.tileH || 274, all = gridItems(o), rows = Math.ceil(all.length / cols);
     const shown = b.h / th, max = Math.max(0, rows - shown), top = Math.max(0, Math.min(max, +o.top || 0));
     return { cols, th, tw: b.w / cols, all, rows, shown, max, top, first: Math.floor(top), end: Math.min(rows, Math.ceil(top + shown)) };
+}
+// Card surfaces use the same fixed three-column rhythm on every page and HMI.
+// rowH remains the authored vertical rhythm for compatibility with existing layouts.
+function cardGridView(b, o) {
+    const cols = 3, th = o.tileH || o.rowH || 180, gap = Math.max(12, Math.round(th * 0.075));
+    const all = rowItems(o), rows = Math.ceil(all.length / cols), shown = b.h / th;
+    const max = Math.max(0, rows - shown), top = Math.max(0, Math.min(max, +o.top || 0));
+    return { cols, th, gap, tw: b.w / cols, all, rows, shown, max, top, first: Math.floor(top), end: Math.min(rows, Math.ceil(top + shown)) };
 }
 // a source line too long for its tile keeps its repo name whole and shortens the owner
 function fitSource(cv, s, w, size) {
@@ -104,6 +154,7 @@ function fitSource(cv, s, w, size) {
 // Tiles with a source line (item.src, dim, under the title) set the three lines closer and take the icon that
 // leaves them, descenders included, above the tile's bottom 8 px, where the focus rings are drawn: store_frame.js.)
 function appGrid(cv, t, b, o) {
+    if (o.style === 'play') return appPlay(cv, t, b, o);
     if (o.style === 'rows') return appRows(cv, t, b, o);
     const g = gridView(b, o), k = g.th / 274;
     const ts = o.titleSize || 40, ss = o.subSize || 30, rs = Math.round(ss * 0.9), top = 12 * k;
@@ -123,10 +174,49 @@ function appGrid(cv, t, b, o) {
         if (a.sub) statePill(cv, t, a, x + g.tw / 2, sy + gap[2] - ss * 1.45, ss * 1.35, g.tw - 16, ss);
     });
     cv.noclip();
-    if (!g.all.length && o.empty) mid(cv, o.empty, b.x + b.w / 2, b.y + b.h / 2, 36, t.dim, { align: 'center' });
+    if (!g.all.length && o.empty) emptyGridState(cv, t, b, o.empty);
     if (g.max > 0 && o.bar !== false) { // scroll bar (o.bar false: none, store_frame.js's drag rows)
         const h = b.h * g.shown / g.rows, y = b.y + (b.h - h) * g.top / g.max;
         cv.roundRect(b.x + b.w - 6, y, 6, h, 3, withAlpha(t.text, 0.25));
+    }
+}
+
+/* Play-inspired product cards: the repository's real package artwork leads,
+ * with publisher, package facts, a short description and a clear install state.
+ * No fabricated cover art or pretend app screenshots. */
+function appPlay(cv, t, b, o) {
+    const g = gridView(b, Object.assign({}, o, { cols: 3 }));
+    cv.clip(b.x, b.y, b.w, b.h);
+    g.all.slice(g.first * g.cols, g.end * g.cols).forEach((a, i) => {
+        const k = g.first * g.cols + i, col = k % g.cols, row = Math.floor(k / g.cols);
+        const x = b.x + col * g.tw, y = b.y + (row - g.top) * g.th;
+        const w = g.tw - 22, h = g.th - 12, r = 16, compact = h < 180;
+        const accent = a.badge === 'update' ? RED : a.kind === 'service' ? '#00A0E9' : BRAND_BLUE;
+        cv.roundRect(x, y, w, h, r, '#111317');
+        cv.strokeRoundRect(x, y, w, h, r, 1, '#3A3D44');
+        cv.roundRect(x + 1, y + 1, w - 2, 3, 1.5, withAlpha(accent, 0.9));
+        const iconS = Math.min(compact ? 48 : 72, h * 0.36, g.tw * 0.17), ix = x + (compact ? 16 : 22), iy = y + (compact ? 16 : 20);
+        appIcon(cv, t, Object.assign({}, a, { badge: '', pillProgress: true }), ix, iy, iconS, '#111317');
+        const tx = ix + iconS + (compact ? 12 : 18), right = x + w - (compact ? 16 : 22);
+        const titleSize = Math.min(compact ? 21 : 28, Math.max(compact ? 18 : 22, Math.round(h * (compact ? 0.15 : 0.13))));
+        const titleRoom = Math.max(80, right - tx);
+        cv.text(W.fit(cv, String(a.title || ''), titleRoom, titleSize, 'bold'), tx, iy + titleSize * 0.92, titleSize, t.text,
+            { font: 'bold', spacing: -titleSize * 0.018 });
+        const source = a.src ? `by ${a.src}` : (a.kind === 'service' ? 'SCOC system tool' : 'BMW iDrive');
+        cv.text(W.fit(cv, source, titleRoom, compact ? 15 : 18), tx, iy + titleSize + (compact ? 17 : 22), compact ? 15 : 18, t.dim);
+        const meta = String(a.meta || '').split(' · ').filter((part) => part !== String(a.src || '')).slice(0, 2).join(' · ');
+        const metaY = compact ? iy + titleSize + 36 : y + 116;
+        if (meta && !compact) cv.text(W.fit(cv, meta, w * 0.54, 18), x + 22, metaY, 18, '#92969E');
+        const desc = String(a.description || '').replace(/\s+/g, ' ').trim();
+        if (!compact && desc) cv.text(W.fit(cv, desc, w - 44, 19), x + 22, y + 158, 19, '#C4C8CE');
+        if (a.sub) statePill(cv, t, a, right, compact ? y + h - 34 : y + 110, compact ? 27 : 32,
+            Math.min(compact ? 150 : 210, w * 0.38), compact ? 14 : 16, 'right');
+    });
+    cv.noclip();
+    if (!g.all.length && o.empty) emptyGridState(cv, t, b, o.empty);
+    if (g.max > 0 && o.bar !== false) {
+        const sh = b.h * g.shown / g.rows, sy = b.y + (b.h - sh) * g.top / g.max;
+        cv.roundRect(b.x + b.w - 4, sy, 4, sh, 2, withAlpha(t.text, 0.22));
     }
 }
 
@@ -139,101 +229,108 @@ function appGrid(cv, t, b, o) {
 // (align 'right': cx is the pill's right edge; onColor: on a coloured card, a white pill)
 function statePill(cv, t, a, cx, y, h, maxW, size, align, onColor) {
     const color = C(t, a.subColor, t.dim), avail = !a.badge && color === t.dim && !(a.progress >= 0);
-    const text = avail ? tr("Install") : String(a.sub), font = 'bold';
-    const ts = W.shrink(cv, text, maxW - h * 0.8, Math.round(size * 0.92), font, 0.7);
-    const w = Math.min(maxW, Math.max(h * 3.2, cv.textWidth(W.fit(cv, text, maxW - h * 0.8, ts, font), ts, { font }) + h * 1.1));
+    const text = avail ? tr("Install") : String(a.sub), font = 'bold', r = Math.min(10, Math.round(h * 0.34));
+    const ts = W.shrink(cv, text, maxW - h * 0.85, Math.round(size * 0.92), font, 0.7);
+    const w = Math.min(maxW, Math.max(h * 2.9, cv.textWidth(W.fit(cv, text, maxW - h * 0.85, ts, font), ts, { font }) + h * 1.1));
     const x = align === 'right' ? cx - w : align === 'left' ? cx : cx - w / 2;
     cx = x + w / 2;
-    let bg = onColor ? withAlpha('#ffffff', 0.22) : t.fill || '#2c2c2e', fg = onColor ? '#ffffff' : color;
-    if (avail) { fg = BLUE; if (onColor) bg = '#ffffff'; }
-    else if (a.badge === 'update') { bg = BLUE; fg = '#ffffff'; }
-    else if (a.badge === 'installed' && color === GREEN) fg = t.dim;
-    else if (color !== t.dim && color !== BLUE) bg = withAlpha(color, 0.2);
-    // SCOC Store: an installed app's pill is a quiet outline, the actions (Install, Update) the filled ones
+    let bg = onColor ? '#1B1D22' : t.panelBottom, fg = onColor ? '#ffffff' : color;
+    if (avail) { bg = '#1B1D22'; fg = RED; }
+    else if (a.badge === 'update') { bg = RED; fg = '#ffffff'; }
+    else if (a.badge === 'installed' && (color === GREEN || color === '#3BE37A')) { bg = '#14251B'; fg = GREEN; }
+    else if (color === AMBER) { bg = '#2B2112'; fg = AMBER; }
+    else if (color !== t.dim && color !== BLUE && color !== '#0066B1') { bg = withAlpha(color, 0.16); }
     const quiet = !onColor && a.badge === 'installed' && !(a.progress >= 0);
-    if (quiet) cv.strokeRoundRect(x, y, w, h, h / 2, 1.5, withAlpha('#ffffff', 0.22));
-    else cv.roundRect(x, y, w, h, h / 2, bg);
     if (a.progress >= 0) {
-        cv.roundRect(x, y, w, h, h / 2, withAlpha(BLUE, 0.25));
-        if (a.progress > 0) cv.roundRect(x, y, Math.max(h, w * Math.min(1, a.progress)), h, h / 2, BLUE);
-        fg = '#ffffff';
+        const p = Math.min(1, a.progress), ins = 2.5;
+        cv.roundRect(x, y, w, h, r, '#1B1D22');
+        cv.strokeRoundRect(x, y, w, h, r, 1, '#3A3D44');
+        const label = W.fit(cv, text, w - h * 0.85, ts, font), baseline = y + h / 2 + ts * 0.34;
+        // Keep the label on one calm surface; progress is a thin underline, never behind the glyphs.
+        const trackW = w - ins * 2;
+        if (p > 0) cv.roundRect(x + ins, y + h - 5, Math.max(2, trackW * p), 2.5, 1.25, RED);
+        cv.text(label, cx, baseline, ts, '#F4F4F2', { align: 'center', font, spacing: -ts * 0.01 });
+        return w;
+    } else if (quiet) {
+        cv.roundRect(x, y, w, h, r, '#14251B');
+        cv.strokeRoundRect(x, y, w, h, r, 1, '#28613F');
+    } else if (onColor && avail) {
+        cv.roundRect(x, y, w, h, r, '#F4F4F2');
+        fg = '#070708';
+    } else if (avail) {
+        cv.roundRect(x, y, w, h, r, '#1B1D22');
+        cv.strokeRoundRect(x, y, w, h, r, 1, withAlpha(RED, 0.62));
+    } else if (a.badge === 'update') {
+        cv.roundRect(x, y, w, h, r, RED);
+        cv.strokeRoundRect(x, y, w, h, r, 1, withAlpha('#ffffff', 0.22));
+    } else {
+        cv.roundRect(x, y, w, h, r, bg);
+        if (color !== t.dim && color !== BLUE) cv.strokeRoundRect(x, y, w, h, r, 1, withAlpha(color, 0.36));
     }
-    cv.text(W.fit(cv, text, w - h * 0.8, ts, font), cx, y + h / 2 + ts * 0.36, ts, fg, { align: 'center', font });
+    cv.text(W.fit(cv, text, w - h * 0.85, ts, font), cx, y + h / 2 + ts * 0.34, ts, fg, { align: 'center', font, spacing: -ts * 0.01 });
+    return w;
 }
 
 /**
- * SCOC Store: the grid's cells as a store chart: in each cell its rank (o.rank), the icon, the name, the author, the
- * state pill on the right, a hairline under it. The cells are the grid's (gridView): focus, touch and scrolling are
- * the tiles' own.
+ * SCOC Store catalog row: a quiet porcelain product plate, a single state rail,
+ * authored package mark, aligned metadata and a clear action at the far edge.
  */
 function appRows(cv, t, b, o) {
-    const g = gridView(b, o), th = g.th, gapX = 28;
-    const s = Math.round(th * 0.64), ts = o.titleSize || 27, ss = o.subSize || 21, pillH = Math.round(th * 0.34);
-    const rankW = o.rank ? Math.round(ts * 1.5) : 0;
+    const g = gridView(b, o), th = g.th;
+    const ch = th - 10, s = Math.round(ch * 0.62), ts = o.titleSize || 25, ss = o.subSize || 19, pillH = Math.round(ch * 0.40);
+    const r = Math.min(10, Math.round(ch * 0.13));
     cv.clip(b.x, b.y, b.w, b.h);
     g.all.slice(g.first * g.cols, g.end * g.cols).forEach((a, i) => {
         const k = g.first * g.cols + i, col = k % g.cols, row = Math.floor(k / g.cols);
-        const x = b.x + col * g.tw + (col ? gapX / 2 : 8), w = g.tw - gapX / 2 - 8, y = b.y + (row - g.top) * th, cy = y + th / 2;
-        let tx = x;
-        if (rankW) {
-            cv.text(String(k + 1), x + rankW / 2, cy + ts * 0.36, ts, t.dim, { align: 'center', font: 'bold' });
-            tx += rankW + 6;
-        }
-        appIcon(cv, t, Object.assign({}, a, { badge: '', pillProgress: true }), tx, cy - s / 2, s);
-        tx += s + 22;
-        const pillW = Math.min(Math.round(w * 0.36), Math.max(ss * 6.2, cv.textWidth(String(a.sub || ''), Math.round(ss * 0.95), { font: 'bold' }) + pillH * 1.2));
-        const room = x + w - pillW - 18 - tx;
-        cv.text(W.fit(cv, String(a.title || ''), room, ts, 'bold'), tx, cy - ts * 0.12, ts, t.text, { font: 'bold' });
-        if (a.src) cv.text(fitSource(cv, String(a.src), room, ss), tx, cy + ss * 1.05, ss, t.dim);
-        if (a.sub) statePill(cv, t, a, x + w, cy - pillH / 2, pillH, pillW, ss, 'right');
-        // the hairline under every row but the last
-        if (row < g.rows - 1) cv.fillRect(tx, y + th - 1, x + w - tx, 1.5, withAlpha('#ffffff', 0.1));
+        const cx = b.x + col * g.tw + 8, cw = g.tw - 16, cy = b.y + (row - g.top) * th + 2, midY = cy + ch / 2;
+        const railC = a.progress >= 0 ? RED : a.badge === 'update' ? RED : a.badge === 'installed' ? GREEN : '#92969E';
+        cv.roundRect(cx, cy, cw, ch, 9, t.panel || '#111317');
+        cv.strokeRoundRect(cx, cy, cw, ch, 9, 1, t.panelEdge || '#3A3D44');
+        cv.fillRect(cx, cy + 10, 3, ch - 20, railC);
+        const ix = cx + 18, iy = midY - s / 2;
+        appIcon(cv, t, Object.assign({}, a, { badge: '', pillProgress: true }), ix, iy, s);
+        const tx = ix + s + 14;
+        const pillW = Math.min(Math.round(cw * 0.35), Math.max(ss * 5.8, cv.textWidth(String(a.sub || ''), Math.round(ss * 0.95), { font: 'bold' }) + pillH * 1.1));
+        const room = cx + cw - 16 - pillW - 14 - tx;
+        cv.text(W.fit(cv, String(a.title || ''), room, ts, 'bold'), tx, midY - ts * 0.14, ts, t.text, { font: 'bold', spacing: -ts * 0.018 });
+        const subText = a.meta || a.src;
+        if (subText) cv.text(fitSource(cv, String(subText), room, ss), tx, midY + ss * 1.08, ss, t.dim);
+        if (a.sub) statePill(cv, t, a, cx + cw - 16, midY - pillH / 2, pillH, pillW, ss, 'right');
+        if (a.progress >= 0) cv.roundRect(cx + r, cy + ch - 3, Math.max(8, (cw - 2 * r) * Math.min(1, a.progress)), 3, 1.5, RED);
     });
     cv.noclip();
     if (!g.all.length && o.empty) mid(cv, o.empty, b.x + b.w / 2, b.y + b.h / 2, 32, t.dim, { align: 'center' });
     if (g.max > 0 && o.bar !== false) {
         const h = b.h * g.shown / g.rows, y = b.y + (b.h - h) * g.top / g.max;
-        cv.roundRect(b.x + b.w - 6, y, 6, h, 3, withAlpha(t.text, 0.25));
+        cv.roundRect(b.x + b.w - 4, y, 4, h, 2, withAlpha(t.text, 0.22));
     }
 }
 
 /**
- * SCOC Store: the featured app. A wide card in the app's colour fading into the page, its name large, its author as
- * the eyebrow, a line about it, its state pill; its icon large on the right, on a soft glow of its colour.
+ * Retained for older fixtures only. The OEM Store no longer uses a promotional
+ * feature stage; the catalogue is the first-class surface.
  */
 function hero(cv, t, b, o) {
-    // the card is SCOC's own (indigo into blue, whatever the app), so every featured app sits in the same frame
-    // (scoc.ro's look: a near-black card, the M colours as three wide stripes leaning like the wordmark, behind the icon)
-    const r = Math.min(34, b.h * 0.2), pad = Math.round(b.h * 0.15);
-    cv.rampRect(b.x, b.y, b.w, b.h, r, ['#16171d', '#0c0d11'], b.x, b.w);
-    const s = Math.round(b.h * 0.66), ix = b.x + b.w - pad * 3.8 - s, iy = b.y + (b.h - s) / 2;   // the stripes clear of the round corner
-    const sw = Math.round(b.h * 0.2), lean = b.h * Math.tan(14 * Math.PI / 180), sx = ix + s / 2 - sw * 1.5 + lean / 2;
-    cv.clip(b.x, b.y, b.w, b.h);
-    ['#0066b1', '#00a0e9', '#e4002b'].forEach((c, i) => {
-        const x0 = sx + i * sw;
-        cv.quad([[x0 + lean, b.y], [x0 + lean + sw, b.y], [x0 + sw, b.y + b.h], [x0, b.y + b.h]], c);
-    });
-    cv.noclip();
-    cv.card(b.x, b.y, b.w, b.h, r, [[0, withAlpha('#000000', 0)], [0.55, withAlpha('#000000', 0)], [1, withAlpha('#000000', 0.25)]]);
-    cv.strokeRoundRect(b.x, b.y, b.w, b.h, r, 1.5, withAlpha('#ffffff', 0.1));
-    // the icon over the stripes, on a shadow
-    cv.roundRect(ix + 4, iy + 10, s, s, s * 0.225, withAlpha('#000000', 0.35));
-    appIcon(cv, t, { icon: o.icon, letter: o.letter, title: o.title, colors: o.colors, kind: 'app' }, ix, iy, s);
-    // the words, left, each on its own baseline: eyebrow, title, tagline, then the pill
-    const left = b.x + pad * 1.3, room = ix - pad * 1.2 - left;
-    const es = Math.round(b.h * 0.085), ts = Math.round(b.h * 0.2), gs = Math.round(b.h * 0.1), ph = Math.round(b.h * 0.18);
-    let y = b.y + pad * 0.9 + es;
-    const mw = es * 1.3;                              // the site's marker: three short bars, blue, light blue, red
-    ['#0066b1', '#00a0e9', '#e4002b'].forEach((c, i) => cv.quad([[left + i * (mw + 4) + 3, y - es * 0.62], [left + i * (mw + 4) + mw + 3, y - es * 0.62],
-        [left + i * (mw + 4) + mw, y - es * 0.3], [left + i * (mw + 4), y - es * 0.3]], c));
-    const ex = left + 3 * (mw + 4) + es * 0.6;
-    cv.text(W.fit(cv, String(o.eyebrow || '').toUpperCase(), room - (ex - left), es, 'bold'), ex, y, es, withAlpha('#ffffff', 0.62), { font: 'bold' });
-    y += ts * 1.08;
-    const title = String(o.title || ''), tsz = W.shrink(cv, title, room, ts, 'bold', 0.7);
-    cv.text(W.fit(cv, title, room, tsz, 'bold'), left, y, tsz, '#ffffff', { font: 'bold' });
-    y += gs * 1.5;
-    if (o.tagline) cv.text(W.fit(cv, String(o.tagline), room, gs), left, y, gs, withAlpha('#ffffff', 0.78));
-    if (o.sub) statePill(cv, t, o, left, y + gs * 0.75, ph, Math.min(room, ph * 5.6), Math.round(ph * 0.62), 'left', true);
+    const r = Math.min(10, b.h * 0.08), pad = Math.round(b.h * 0.13);
+    cv.roundRect(b.x, b.y, b.w, b.h, r, '#111317');
+    cv.line(b.x + b.w * 0.52, b.y + 14, b.x + b.w * 0.52, b.y + b.h - 14, 1, withAlpha('#ffffff', 0.10));
+    cv.line(b.x + b.w * 0.55, b.y + b.h - 22, b.x + b.w - 24, b.y + b.h - 22, 1, withAlpha('#ffffff', 0.10));
+    const boxS = Math.round(Math.min(b.h * 0.82, b.w * 0.22)), bx = b.x + b.w - pad - boxS, by = b.y + (b.h - boxS) / 2;
+    cv.roundRect(bx, by, boxS, boxS, 8, '#1B1D22');
+    cv.strokeRoundRect(bx, by, boxS, boxS, 8, 1, '#3A3D44');
+    const mark = String(o.vicon || 'module'), g = boxS * 0.60;
+    vicon(cv, mark, bx + (boxS - g) / 2, by + (boxS - g) / 2, g, '#E4002B');
+    const left = b.x + pad * 1.25, room = bx - pad * 2.0 - left;
+    const ts = Math.round(b.h * 0.23), gs = Math.round(b.h * 0.115), ph = Math.round(b.h * 0.22);
+    const titleY = b.y + pad * 0.9 + ts * 0.9;
+    const title = String(o.title || ''), tsz = W.shrink(cv, title, room, ts, 'bold', 0.72);
+    cv.text(W.fit(cv, title, room, tsz, 'bold'), left, titleY, tsz, '#F4F4F2', { font: 'bold', spacing: -tsz * 0.02 });
+    if (o.tagline) cv.text(W.fit(cv, String(o.tagline), room, gs), left, titleY + gs * 1.55, gs, '#92969E');
+    const pillY = b.y + b.h - pad * 0.8 - ph;
+    let px = left;
+    if (o.sub) px += statePill(cv, t, o, left, pillY, ph, Math.min(room, ph * 5.6), Math.round(ph * 0.56), 'left', true) + 14;
+    const inlineMeta = o.meta || o.eyebrow || '';
+    if (inlineMeta && px + 100 < left + room) cv.text(W.fit(cv, inlineMeta, left + room - px, Math.round(ph * 0.52)), px, pillY + ph / 2 + ph * 0.18, Math.round(ph * 0.52), '#92969E');
 }
 
 // ---- list rows with a picture / vector icon and a control on the right ---------------------------------------
@@ -262,29 +359,38 @@ function rightBoxes(b, it, cv, c) {
 }
 // (the Store: o.titleSize, o.subSize and o.ctlK size a smaller row's texts and controls; the defaults are the design's)
 function appList(cv, t, b, o) {
+    if (o.style === 'cards') return appCards(cv, t, b, o);
     const v = listView(b, o), gap = v.gap, q = o.ctlK || 1, ts = o.titleSize || 40, ss = o.subSize || 30, grouped = o.style === 'grouped';
     cv.clip(b.x, b.y, b.w, b.h);
     v.all.slice(v.first, v.end).forEach((it, k) => {
         const y = b.y + (v.first + k - v.top) * v.rh, h = v.rh - gap;
-        const s = grouped ? Math.round(h * (o.valueRight ? 0.68 : 0.64)) : Math.round(h * 0.73);
-        if (!grouped) cv.roundRect(b.x, y, b.w, h, 24 * q, t.panelTop);
-        let tx = b.x + (grouped ? 16 : 28) * q;
+        const s = grouped ? Math.round(h * (o.valueRight ? 0.64 : 0.62)) : Math.round(h * 0.64);
+        const stateC = C(t, it.glyphColor || (it.subColor && it.subColor !== t.dim && it.subColor !== 'dim' ? it.subColor : ''), '#92969E');
+        const holeR = Math.max(3.5, Math.round(h * 0.068));
+        const rowX = b.x + (grouped ? 3 : 0), rowW = b.w - (grouped ? 6 : 0);
+        const r = Math.min(15, Math.round(h * 0.18));
+        cv.roundRect(rowX, y, rowW, h, r, '#111317');
+        cv.strokeRoundRect(rowX, y, rowW, h, r, 1, '#343943');
+        cv.fillRect(rowX + 1, y + 12, 2, Math.max(1, h - 24), withAlpha(stateC, 0.72));
+        let tx = b.x + (grouped ? 22 : 20) * q;
         if (it.icon || it.vicon || it.colors || it.letter) {
-            const ix = b.x + (grouped ? 16 : 22) * q;
-            if (it.plain && it.vicon) vicon(cv, it.vicon, b.x + (grouped ? 18 : 28) * q, y + (h - s) / 2, s, C(t, it.iconColor, t.text));
-            else appIcon(cv, t, it, ix, y + (h - s) / 2, s, grouped ? '#14151c' : t.panelTop);
-            tx = ix + s + (grouped ? 22 : 32) * q;
+            const ix = b.x + (grouped ? 18 : 16) * q;
+            if (it.plain && it.vicon) vicon(cv, it.vicon, ix, y + (h - s) / 2, s, C(t, it.iconColor, t.text));
+            else appIcon(cv, t, it, ix, y + (h - s) / 2, s, '#111317');
+            tx = ix + s + (grouped ? 18 : 20) * q;
+        } else {
+            tx += 4 * q;
         }
         const boxes = rightBoxes(b, it, cv, q), room = (boxes.length ? boxes[boxes.length - 1].x : b.x + b.w) - tx - 8;
         if (o.valueRight) {
             const title = W.fit(cv, String(it.title || ''), room, ts, 'bold');
-            const sx = tx + cv.text(title, tx, y + h / 2 + ts * 0.36, ts, t.text, { font: 'bold' }) + 20 * q;
+            const sx = tx + cv.text(title, tx, y + h / 2 + ts * 0.34, ts, t.text, { font: 'bold', spacing: -ts * 0.012 }) + 20 * q;
             const sw = tx + room - sx, dotReserve = it.subDot ? 22 * q : 0;
-            const sz = it.sub ? W.shrink(cv, it.sub, sw - dotReserve, ss, undefined, 0.85) : ss;
+            const sz = it.sub ? W.shrink(cv, it.sub, sw - dotReserve, ss, undefined, 0.62) : ss;
             if (it.sub && sw > 0) {
                 const subC = C(t, it.subColor, t.dim);
                 const subStr = W.fit(cv, String(it.sub), sw - dotReserve, sz);
-                const subW = cv.text(subStr, tx + room, y + h / 2 + sz * 0.36, sz, subC, { align: 'right' });
+                const subW = cv.text(subStr, tx + room, y + h / 2 + sz * 0.34, sz, subC, { align: 'right' });
                 if (it.subDot) {
                     const dotR = Math.max(3.5, sz * 0.19);
                     cv.circle(tx + room - subW - 8 * q - dotR, y + h / 2, dotR, subC);
@@ -292,129 +398,287 @@ function appList(cv, t, b, o) {
             }
         } else if (v.line) {
             const title = W.fit(cv, String(it.title || ''), room, ts, 'bold');
-            const sx = tx + cv.text(title, tx, y + h / 2 + ts * 0.36, ts, t.text, { font: 'bold' }) + 24 * q;
-            const sw = tx + room - sx, sz = it.sub ? W.shrink(cv, it.sub, sw, ss, undefined, 0.85) : ss;
-            if (it.sub && sw > 0) cv.text(W.fit(cv, String(it.sub), sw, sz), sx, y + h / 2 + ts * 0.36, sz, C(t, it.subColor, t.dim));
+            const sx = tx + cv.text(title, tx, y + h / 2 + ts * 0.34, ts, t.text, { font: 'bold', spacing: -ts * 0.012 }) + 24 * q;
+            const sw = tx + room - sx, sz = it.sub ? W.shrink(cv, it.sub, sw, ss, undefined, 0.62) : ss;
+            if (it.sub && sw > 0) cv.text(W.fit(cv, String(it.sub), sw, sz), sx, y + h / 2 + ts * 0.34, sz, C(t, it.subColor, t.dim));
         } else {
-            cv.text(W.fit(cv, String(it.title || ''), room, ts, 'bold'), tx, it.sub ? y + h * (grouped ? 0.45 : 0.47) : y + h / 2 + ts * 0.36, ts, t.text, { font: 'bold' });
-            if (it.sub) cv.text(W.fit(cv, String(it.sub), room, ss), tx, y + h * (grouped ? 0.81 : 0.83), ss, C(t, it.subColor, t.dim));
+            cv.text(W.fit(cv, String(it.title || ''), room, ts, 'bold'), tx, it.sub ? y + h * (grouped ? 0.44 : 0.44) : y + h / 2 + ts * 0.34, ts, t.text,
+                { font: 'bold', spacing: -ts * 0.015 });
+            if (it.sub) {
+                const sz = W.shrink(cv, it.sub, room, ss, undefined, 0.62);
+                cv.text(W.fit(cv, String(it.sub), room, sz), tx, y + h * (grouped ? 0.80 : 0.78), sz, C(t, it.subColor, t.dim));
+            }
         }
         const cy = y + h / 2;
         for (const rb of boxes) {
-            const re = rb.x + rb.w - 24 * q;                // the control's right edge
-            if (rb.kind === 'chevron') W.chevron(cv, re - (grouped ? 18 : 28) * q, cy, (grouped ? 19 : 22) * q, 'right', (grouped ? 3.2 : 4) * q, grouped ? withAlpha('#ffffff', 0.38) : t.dim);
+            const re = rb.x + rb.w - 24 * q;
+            if (rb.kind === 'chevron') W.chevron(cv, re - (grouped ? 18 : 22) * q, cy, (grouped ? 19 : 20) * q, 'right', (grouped ? 3.2 : 3.4) * q, '#92969E');
             else if (rb.kind === 'trash') vicon(cv, 'trash', re - 66 * q, cy - 30 * q, 60 * q, t.dim);
             else if (rb.kind === 'toggle') {
                 const on = rb.arg === 'on', tw = 150 * q, th = 76 * q, tx0 = re - tw;
-                cv.roundRect(tx0, cy - th / 2, tw, th, th / 2, on ? GREEN : t.fill2 || '#3a3a3c');
+                cv.roundRect(tx0, cy - th / 2, tw, th, th / 2, on ? GREEN : (t.fill2 || '#3A3D44'));
                 cv.circle(on ? tx0 + tw - th / 2 : tx0 + th / 2, cy, th / 2 - 8 * q, '#ffffff');
             } else if (rb.kind === 'chip') {
-                const ch = (grouped ? 44 : 60) * q;
-                chip(cv, rb.arg, re, cy - ch / 2, ch, C(t, it.chipColor, BLUE), it.chipDot, true);
+                const ch = (grouped ? 44 : 50) * q;
+                chip(cv, rb.arg, re, cy - ch / 2, ch, C(t, it.chipColor, BLUE), it.chipDot, true, !!it.chipAct, t.dim);
             }
-        }
-        if (grouped && v.first + k < v.all.length - 1) {
-            cv.fillRect(tx, y + h + gap / 2, b.x + b.w - 14 * q - tx, 1, withAlpha('#ffffff', 0.11));
         }
     });
     cv.noclip();
     if (!v.all.length && o.empty) mid(cv, o.empty, b.x + b.w / 2, b.y + b.h / 2, 36, t.dim, { align: 'center' });
 }
 
+// Three-column product cards for Installed, Sources and other card collections.
+function appCards(cv, t, b, o) {
+    const g = cardGridView(b, o), ts = o.titleSize || 30, ss = o.subSize || 21;
+    cv.clip(b.x, b.y, b.w, b.h);
+    g.all.slice(g.first * g.cols, g.end * g.cols).forEach((it, i) => {
+        const k = g.first * g.cols + i, col = k % g.cols, row = Math.floor(k / g.cols);
+        const x = b.x + col * g.tw + g.gap / 2;
+        const y = b.y + (row - g.top) * g.th + g.gap / 2;
+        const w = g.tw - g.gap, h = g.th - g.gap, r = Math.min(14, h * 0.16);
+        const compactCard = h < 100;
+        const boxes = rightBoxes({ x, y, w, h }, it, cv, Math.min(0.82, o.ctlK || 0.82));
+        const statusBox = boxes.find((rb) => rb.kind === 'chip');
+        const hasChevron = boxes.some((rb) => rb.kind === 'chevron');
+        const progress = typeof it.progress === 'number' && it.progress >= 0;
+        const stateC = progress || (statusBox && it.chipColor === RED) ? RED : hasChevron ? GREEN
+            : C(t, it.glyphColor || (it.subColor && it.subColor !== t.dim && it.subColor !== 'dim' ? it.subColor : ''), '#92969E');
+
+        // A proper product tile: quiet graphite body, a narrow state rail, and a
+        // dedicated identity row. Keep the metadata/action row separate so short
+        // ID7 cards never let the title collide with the accent or status.
+        cv.roundRect(x, y, w, h, r, '#111317');
+        cv.strokeRoundRect(x, y, w, h, r, 1, '#343943');
+        cv.roundRect(x + 1, y + 12, 3, h - 24, 1.5, withAlpha(stateC, 0.9));
+        const iconS = Math.min(compactCard ? 48 : 76, h * (compactCard ? 0.62 : 0.42), w * 0.22);
+        const ix = x + 16, iy = y + (h - iconS) / 2 - (compactCard ? 0 : 7);
+        if (it.icon || it.vicon || it.colors || it.letter) appIcon(cv, t, it, ix, iy, iconS, '#111317');
+        else {
+            cv.roundRect(ix, iy, iconS, iconS, 11, '#1B1D22');
+            vicon(cv, 'module', ix + iconS * 0.22, iy + iconS * 0.22, iconS * 0.56, stateC);
+        }
+        const tx = ix + iconS + 13, title = String(it.title || ''), slash = title.lastIndexOf('/');
+        const rightReserve = hasChevron ? 30 : statusBox ? Math.min(w * 0.34, cv.textWidth(statusBox.arg, 18, { font: 'bold' }) + 42) : 12;
+        const titleW = Math.max(36, x + w - tx - rightReserve - 14);
+        const titleSize = W.shrink(cv, slash > 0 ? title.slice(slash + 1) : title, titleW,
+            Math.round(ts * (compactCard ? 0.86 : 1)), 'bold', 0.48);
+        const titleY = y + (compactCard ? h * 0.43 : h * 0.38);
+        cv.text(W.fit(cv, slash > 0 ? title.slice(slash + 1) : title, titleW, titleSize, 'bold'), tx, titleY,
+            titleSize, t.text, { font: 'bold', spacing: -titleSize * 0.018 });
+
+        // Installed version/source is always a secondary line, never a competing title.
+        if (it.sub) {
+            const meta = String(it.sub).split(' · ').filter(Boolean);
+            const metaText = slash > 0 && meta.length > 1 ? `${meta[0]} · ${meta.slice(1).join(' · ')}` : meta.join(' · ');
+            const metaRoom = Math.max(32, x + w - tx - rightReserve - 14);
+            const metaSize = W.shrink(cv, metaText, metaRoom, Math.round(ss * (compactCard ? 0.64 : 0.78)), undefined, 0.34);
+            cv.text(W.fit(cv, metaText, metaRoom, metaSize), tx, y + (compactCard ? h * 0.72 : h * 0.62),
+                metaSize, t.dim);
+        }
+
+        // Status lives in a restrained lower-right rail. Installed items get a
+        // green confirmation mark; updates and exceptional states keep their action chip.
+        if (statusBox) {
+            const edge = x + w - 14, ch = Math.min(compactCard ? 25 : 34, h * 0.34);
+            if (progress) {
+                statePill(cv, t, { sub: statusBox.arg, progress: it.progress, subColor: 'dim' }, edge,
+                    y + h - ch - 8, ch, Math.min(w * 0.36, Math.max(100, cv.textWidth(statusBox.arg, 16) + 32)), 16, 'right');
+            } else {
+                chip(cv, statusBox.arg, edge, y + h - ch - 8, ch, C(t, it.chipColor, BLUE), false, true, !!it.chipAct, t.dim);
+            }
+        } else if (hasChevron) {
+            const label = String(it.cardState || tr('Installed'));
+            const labelSize = Math.round(compactCard ? 12 : 15);
+            const cy = y + h - (compactCard ? 13 : 17);
+            const labelRoom = Math.min(150, w * 0.36);
+            const labelText = W.fit(cv, label, labelRoom, labelSize, 'bold');
+            const labelX = x + w - 34 - cv.textWidth(labelText, labelSize, { font: 'bold' });
+            cv.circle(labelX - 10, cy - labelSize * 0.28, 3, C(t, it.cardStateColor, GREEN));
+            cv.text(labelText, labelX, cy, labelSize,
+                C(t, it.cardStateColor, '#AEB6C0'), { font: 'bold' });
+            W.chevron(cv, x + w - 22, y + h - 24, 14, 'right', 2.5, '#92969E');
+        } else {
+            for (const rb of boxes) {
+                const edge = rb.x + rb.w - 14;
+                if (rb.kind === 'trash') vicon(cv, 'trash', edge - 22, y + h - 30, 20, t.dim);
+                else if (rb.kind === 'toggle') {
+                    const tw = 48, th = 25, tx0 = edge - tw;
+                    cv.roundRect(tx0, y + h - th - 8, tw, th, th / 2, rb.arg === 'on' ? GREEN : '#3A3D44');
+                    cv.circle(rb.arg === 'on' ? tx0 + tw - th / 2 : tx0 + th / 2, y + h - th / 2 - 8, th / 2 - 4, '#ffffff');
+                }
+            }
+        }
+        if (progress) {
+            const px = x + 12, py = y + h - 3, pw = w - 24;
+            cv.roundRect(px, py, pw, 2, 1, '#30343D');
+            cv.roundRect(px, py, Math.max(2, pw * Math.min(1, it.progress)), 2, 1, RED);
+        }
+    });
+    cv.noclip();
+    if (!g.all.length && o.empty) mid(cv, o.empty, b.x + b.w / 2, b.y + b.h / 2, 32, t.dim, { align: 'center' });
+    if (g.max > 0 && o.bar !== false) {
+        const h = b.h * g.shown / g.rows, y = b.y + (b.h - h) * g.top / g.max;
+        cv.roundRect(b.x + b.w - 4, y, 4, h, 2, withAlpha(t.text, 0.22));
+    }
+}
+
 // ---- side menu with vector icons and count badges ------------------------------------------------------------
 const navItems = (o) => (Array.isArray(o.items) ? o.items
     : lines(o.items).map((l) => ({ id: l[0].toLowerCase(), label: l[0], vicon: l[1] || '', badge: l[2] || '' })));
 // (the Store: o.labelSize for a narrower menu; the default is the design's)
-// SCOC Store: wider than high, the menu is a floating tab bar (a glass capsule; each item an icon over its word, the chosen
-// one blue on a soft pill), the store apps' bar
+// SCOC Store: horizontal section navigation for hosts that expose a wide navigation box.
 function tabBar(cv, t, b, o) {
-    const items = navItems(o), iw = b.w / Math.max(1, items.length), is = Math.round(b.h * 0.4), ls = o.labelSize || 22;
-    cv.roundRect(b.x, b.y, b.w, b.h, b.h / 2, '#1c1c24f2');
-    cv.strokeRoundRect(b.x, b.y, b.w, b.h, b.h / 2, 1.5, t.panelEdge);
+    const items = navItems(o), brandW = o.brand ? Math.min(250, b.w * 0.13) : 0;
+    const navX = b.x + brandW, navW = b.w - brandW, iw = navW / Math.max(1, items.length);
+    const is = Math.round(b.h * 0.34), ls = o.labelSize || 20;
+    const secs = t.sections || SECTIONS, step = 8, r = 12;
+    if (o.style === 'bottom') {
+        cv.roundRect(b.x, b.y, b.w, b.h, b.h / 2, '#0D0F12');
+        cv.strokeRoundRect(b.x, b.y, b.w, b.h, b.h / 2, 1, '#343943');
+        items.forEach((it, i) => {
+            const x = b.x + i * iw, on = i === (o.sel | 0), cx = x + iw / 2;
+            const iconS = Math.min(38, b.h * 0.36), iconY = b.y + 13;
+        if (on) {
+                cv.roundRect(cx - Math.min(100, iw * 0.34), b.y + 7, Math.min(200, iw * 0.68), b.h - 14, b.h / 2, '#20242C');
+                cv.roundRect(cx - 22, b.y + b.h - 5, 44, 3, 2, RED);
+            }
+            vicon(cv, it.vicon, cx - iconS / 2, iconY, iconS, on ? BRAND_BLUE : '#92969E');
+            const labelSize = Math.min(21, Math.round(b.h * 0.22));
+            cv.text(W.fit(cv, String(it.label), iw - 24, labelSize, on ? 'bold' : 'label'), cx,
+                b.y + b.h - 17, labelSize, on ? '#F4F4F2' : '#92969E', { align: 'center', font: on ? 'bold' : 'label' });
+            const badge = it.badge && String(it.badge) !== '0' ? String(it.badge) : '';
+            if (badge) {
+                const br = 13, bx = cx + iconS * 0.46, by = iconY + 2;
+                cv.circle(bx, by, br, RED);
+                cv.text(badge, bx, by + 5, 15, '#ffffff', { align: 'center', font: 'bold' });
+            }
+        });
+        return;
+    }
+    cv.roundRect(b.x, b.y + step, b.w, b.h - step, (b.h - step) / 2, '#0D0F12');
+    cv.strokeRoundRect(b.x, b.y + step, b.w, b.h - step, (b.h - step) / 2, 1, '#343943');
+    if (o.brand) {
+        const lh = Math.min(38, b.h - 18), lw = lh * 230 / 64;
+        logo(cv, t, { x: b.x + 22, y: b.y + (b.h - lh) / 2, w: lw, h: lh }, {});
+        cv.text('STORE', b.x + 22 + lw + 12, b.y + b.h / 2 + 5, 14, '#92969E', { font: 'bold', spacing: 2 });
+        cv.fillRect(navX - 1, b.y + 20, 1, b.h - 34, '#3A3D44');
+    }
     items.forEach((it, i) => {
-        const x = b.x + i * iw, on = i === (o.sel | 0), c = on ? BLUE : t.dim, pad = Math.max(6, b.h * 0.1);
-        if (on) cv.roundRect(x + pad, b.y + pad, iw - 2 * pad, b.h - 2 * pad, (b.h - 2 * pad) / 2, withAlpha('#ffffff', 0.1));
-        vicon(cv, it.vicon, x + (iw - is) / 2, b.y + b.h * 0.13, is, c);
-        const ts = W.shrink(cv, String(it.label), iw - 24, ls, 'label', 0.6);
-        cv.text(W.fit(cv, String(it.label), iw - 24, ts), x + iw / 2, b.y + b.h * 0.86, ts, on ? BLUE : t.dim, { align: 'center', font: on ? 'bold' : 'label' });
-        if (it.badge && String(it.badge) !== '0') {
-            const bx = x + iw / 2 + is * 0.62, by = b.y + b.h * 0.17, br = Math.round(b.h * 0.16);
-            cv.circle(bx, by, br, RED);
-            cv.text(String(it.badge), bx, by + br * 0.42, Math.round(br * 1.2), '#ffffff', { align: 'center', font: 'bold' });
+        const x = navX + i * iw, on = i === (o.sel | 0), hue = secs[i % secs.length], fg = on ? '#F4F4F2' : '#92969E';
+        const ty = b.y + step + 5, th = b.h - step - 14, pad = 5;
+        if (on) {
+            cv.roundRect(x + pad, ty, iw - 2 * pad, th, th / 2, '#20242C');
+            cv.roundRect(x + pad + 18, ty + th - 3, iw - 2 * pad - 36, 2, 1, RED);
+        }
+        const badge = it.badge && String(it.badge) !== '0' ? String(it.badge) : '';
+        const br = Math.round(b.h * 0.17), bw = badge ? br * 2 + 6 : 0;
+        const gap = 7, room = iw - 2 * pad - 14 - is - gap - bw;
+        const ts = W.shrink(cv, String(it.label), room, ls, on ? 'bold' : 'label', 0.55);
+        const label = W.fit(cv, String(it.label), room, ts, on ? 'bold' : 'label');
+        const tw = cv.textWidth(label, ts, { font: on ? 'bold' : 'label' });
+        const total = is + gap + tw + bw, x0 = x + (iw - total) / 2, cy = ty + th / 2;
+        vicon(cv, it.vicon, x0, cy - is / 2, is, on ? fg : hue);
+        cv.text(label, x0 + is + gap, cy + ts * 0.34, ts, fg, { font: on ? 'bold' : 'label' });
+        if (badge) {
+            const bx = x0 + is + gap + tw + 6 + br;
+            cv.circle(bx, cy, br, RED);
+            cv.text(badge, bx, cy + br * 0.42, Math.round(br * 1.25), '#ffffff', { align: 'center', font: 'bold' });
         }
     });
 }
 
-// SCOC Store: the SCOC wordmark (scoc.ro): S, C and C as square strokes leaning right, the O a gauge in the M colours with
-// its needle; o.color the letters' colour. Drawn from the site's SVG (viewBox -8 0 230 64, skewX(-10) translate(6 0)).
+// Official SCOC gauge mark from https://scoc.ro/logo-512.png. The site's public
+// asset is the square mark; render it unchanged and set the name in native text.
 function logo(cv, t, b, o) {
-    const s = b.h / 64, k = Math.tan(10 * Math.PI / 180), ink = C(t, o.color, '#f4f5f7');
-    const P = (x, y) => [b.x + (x + 6 - k * y + 8) * s, b.y + y * s];
-    const bar = (x0, y0, x1, y1) => {                 // a 9-wide stroke, square ends reaching half the width past both points
-        const h = 4.5, l = Math.min(x0, x1) - (x0 === x1 ? h : 0), r = Math.max(x0, x1) + (x0 === x1 ? h : 0);
-        const tp = Math.min(y0, y1) - (y0 === y1 ? h : 0), bt = Math.max(y0, y1) + (y0 === y1 ? h : 0);
-        cv.quad([P(l, tp), P(r, tp), P(r, bt), P(l, bt)], ink);
-    };
-    const path = (pts) => pts.slice(1).forEach((p, i) => bar(pts[i][0], pts[i][1], p[0], p[1]));
-    path([[40, 4.5], [4.5, 4.5], [4.5, 32], [35.5, 32], [35.5, 59.5], [0, 59.5]]);
-    path([[89, 4.5], [54.5, 4.5], [54.5, 59.5], [89, 59.5]]);
-    path([[214, 4.5], [176.5, 4.5], [176.5, 59.5], [214, 59.5]]);
-    const c = P(130, 32), n = P(145, 17);
-    cv.arc(c[0], c[1], 23 * s, 32 * s, -135, 135, '#00a0e9', { ramp: ['#0066b1', '#00a0e9', '#e4002b'] });
-    cv.line(c[0], c[1], n[0], n[1], 5 * s, '#f4f4f2');
-    cv.circle(c[0], c[1], 5 * s, '#f4f4f2');
+    const size = Math.min(b.h, Math.max(1, b.w * 0.30)), img = W.picture(SCOC_MARK);
+    if (img) cv.image(img, b.x, b.y + (b.h - size) / 2, size, size, Math.max(4, size * 0.12));
+    const ink = C(t, o.color, '#F4F4F2'), fs = Math.min(b.h * 0.66, Math.max(14, (b.w - size - 10) * 0.34));
+    const tx = b.x + size + Math.max(8, b.h * 0.16);
+    cv.text('SCOC', tx, b.y + b.h / 2 + fs * 0.34, fs, ink, { font: 'bold', spacing: -fs * 0.025 });
+}
+
+function navGeometry(b, o, items) {
+    const brandH = o.brand ? Math.min(76, Math.max(50, Math.round(b.h * 0.075))) : 0;
+    const footerH = o.footer ? Math.min(48, Math.max(32, Math.round(b.h * 0.05))) : 0;
+    const navY = b.y + brandH, navH = Math.max(1, b.h - brandH - footerH);
+    return { capW: b.w - 16, brandH, footerH, navY, navH, ih: navH / Math.max(1, items.length) };
 }
 
 function sideNav(cv, t, b, o) {
     if (b.w > b.h) return tabBar(cv, t, b, o);
-    const items = navItems(o), ih = b.h / Math.max(1, items.length), is = Math.min(68, ih * 0.38), ls = o.labelSize || 34;
-    // SCOC Store: a floating glass capsule; the chosen item's icon in a white disc, dark; the others light, dim
-    const capW = b.w - 16, capR = capW / 2;
-    cv.roundRect(b.x, b.y, capW, b.h, capR, t.panelTop);
-    cv.strokeRoundRect(b.x, b.y, capW, b.h, capR, 1.5, t.panelEdge);
+    const items = navItems(o), g = navGeometry(b, o, items), capW = g.capW, capR = 18, secs = t.sections || SECTIONS;
+    const brandH = g.brandH, footerH = g.footerH, navY = g.navY, ih = g.ih;
+    const is = Math.min(50, ih * 0.30), ls = o.labelSize || 32;
+    cv.roundRect(b.x, b.y, capW, b.h, capR, t.spine || '#0a0b0f');
+    cv.strokeRoundRect(b.x, b.y, capW, b.h, capR, 1, t.panelEdge || '#3A3D44');
+    if (o.brand) {
+        const logoH = Math.min(48, capW * 0.24, brandH - 12), logoW = logoH * 230 / 64;
+        logo(cv, t, { x: b.x + (capW - logoW) / 2, y: b.y + (brandH - logoH) / 2, w: logoW, h: logoH }, {});
+        cv.line(b.x + 18, navY, b.x + capW - 18, navY, 1, withAlpha(t.panelEdge || '#3A3D44', 0.72));
+    }
+    if (o.footer) {
+        const fs = Math.min(18, capW * 0.09), label = W.fit(cv, String(o.footer), capW - 20, fs, 'label');
+        const fy = b.y + b.h - footerH;
+        cv.line(b.x + 18, fy, b.x + capW - 18, fy, 1, withAlpha(t.panelEdge || '#3A3D44', 0.72));
+        cv.text(label, b.x + capW / 2, fy + footerH / 2 + fs * 0.36, fs, '#92969E', { align: 'center', font: 'label' });
+    }
     items.forEach((it, i) => {
-        const y = b.y + i * ih, on = i === (o.sel | 0), c = on ? '#0b0b12' : t.dim, iy = y + ih * 0.18;
-        if (on) cv.circle(b.x + capW / 2, iy + is / 2, Math.min(is * 0.62, capW / 2 - 8), '#ffffff');
-        vicon(cv, it.vicon, b.x + capW / 2 - is * 0.36, iy + is * 0.14, is * 0.72, c);
-        const ts = W.shrink(cv, String(it.label), capW - 16, Math.round(ls * 0.82), 'label', 0.6);
-        cv.text(W.fit(cv, String(it.label), capW - 16, ts), b.x + capW / 2, iy + is + ls * 1.75, ts, on ? '#ffffff' : t.dim, { align: 'center', font: on ? 'bold' : 'label' });
+        const y = navY + i * ih, on = i === (o.sel | 0), hue = secs[i % secs.length], fg = on ? SECTION_INK[i % SECTION_INK.length] : '#92969E';
+        const tx = on ? b.x + 8 : b.x + 22, tw = capW - (on ? 8 : 32), iy = y + ih * 0.22;
+        if (on) {
+            cv.roundRect(tx, y + 10, tw, ih - 20, 14, hue);
+            punchHole(cv, tx + 20, y + ih / 2, 7, '#ffffff', t.spine);
+        } else {
+            cv.roundRect(tx, y + 12, tw, ih - 24, 12, withAlpha(hue, 0.12));
+            cv.fillRect(tx, y + 26, 4, ih - 52, withAlpha(hue, 0.72));
+        }
+        vicon(cv, it.vicon, b.x + capW / 2 - is * 0.42, iy, is * 0.88, on ? fg : hue);
+        const ts = W.shrink(cv, String(it.label), tw - 24, Math.round(ls * 0.80), 'label', 0.6);
+        cv.text(W.fit(cv, String(it.label), tw - 24, ts), b.x + capW / 2 + (on ? 4 : 6), iy + is + ls * 1.38, ts, fg, { align: 'center', font: on ? 'bold' : 'label' });
         if (it.badge && String(it.badge) !== '0') {
-            const bx = b.x + capW / 2 + is * 0.82, by = iy + 2;
-            cv.circle(bx, by, 30, t.bg); cv.circle(bx, by, 26, RED);
-            cv.text(String(it.badge), bx, by + 12, 32, '#ffffff', { align: 'center', font: 'bold' });
+            const bx = b.x + capW / 2 + is * 0.72, by = iy + 6;
+            cv.circle(bx, by, 21, '#070708'); cv.circle(bx, by, 18, RED);
+            cv.text(String(it.badge), bx, by + 8, 22, '#ffffff', { align: 'center', font: 'bold' });
         }
     });
 }
 
 // ---- button with a vector icon -------------------------------------------------------------------------------
 function vbutton(cv, t, b, o) {
-    // SCOC Store: a pill (corner b.h / 2); the text keeps the room the old corners (pad) left it
-    const c = C(t, o.color, BLUE), s = o.size || Math.round(b.h * 0.34), is = Math.round(b.h * 0.4), r = b.h / 2, pad = Math.min(18, b.h / 2);
+    // SCOC Store: precise matte controls with a quiet keyline and no decorative shadow.
+    const c = C(t, o.color, o.style === 'primary' ? RED : BLUE), s = o.size || Math.round(b.h * 0.34), r = Math.min(Math.round(b.h * 0.50), 28), pad = Math.min(22, b.h / 2);
     const off = o.disabled;
-    if (o.style === 'round') {                       // an icon on a soft disc (back, close)
-        const d = Math.min(b.w, b.h), g = d * 0.55;
-        cv.circle(b.x + b.w / 2, b.y + b.h / 2, d / 2, t.fill || withAlpha(off ? t.dim : c, 0.14));
+    if (o.style === 'round') {
+        const d = Math.min(b.w, b.h), g = d * 0.44, dx = b.x + (b.w - d) / 2, dy = b.y + (b.h - d) / 2;
+        cv.roundRect(dx, dy, d, d, d / 2, off ? t.panelBottom : t.panelTop);
+        cv.strokeRoundRect(dx, dy, d, d, d / 2, 1, off ? t.panelEdge : t.accent);
         vicon(cv, o.vicon, b.x + (b.w - g) / 2, b.y + (b.h - g) / 2, g, off ? t.dim : c);
         return;
     }
     if (o.style === 'primary') {
-        if (off) cv.roundRect(b.x, b.y, b.w, b.h, r, t.fill || '#2c2c2e');
-        else cv.card(b.x, b.y, b.w, b.h, r, [[0, c], [1, mix(c, '#000000', 0.14)]]);
+        if (off) {
+            cv.roundRect(b.x, b.y, b.w, b.h, r, t.panelBottom);
+            cv.strokeRoundRect(b.x, b.y, b.w, b.h, r, 1, t.panelEdge);
+        } else {
+            cv.roundRect(b.x, b.y, b.w, b.h, r, c);
+            cv.strokeRoundRect(b.x, b.y, b.w, b.h, r, 1, withAlpha('#ffffff', 0.20));
+        }
     } else if (o.style === 'tinted') {
-        if (off) cv.roundRect(b.x, b.y, b.w, b.h, r, withAlpha(c, 0.08));
-        else cv.card(b.x, b.y, b.w, b.h, r, [[0, withAlpha(c, 0.22)], [1, withAlpha(c, 0.11)]]);
-        cv.strokeRoundRect(b.x, b.y, b.w, b.h, r, 1.5, withAlpha(c, off ? 0.12 : 0.42));
+        cv.roundRect(b.x, b.y, b.w, b.h, r, off ? withAlpha(c, 0.06) : withAlpha(c, 0.14));
+        cv.strokeRoundRect(b.x, b.y, b.w, b.h, r, 1, withAlpha(c, off ? 0.18 : 0.55));
     } else {
-        if (off) cv.roundRect(b.x, b.y, b.w, b.h, r, withAlpha('#ffffff', 0.045));
-        else cv.card(b.x, b.y, b.w, b.h, r, [[0, withAlpha('#ffffff', 0.105)], [1, withAlpha('#ffffff', 0.05)]]);
-        cv.strokeRoundRect(b.x, b.y, b.w, b.h, r, 1.5, withAlpha('#ffffff', off ? 0.08 : 0.18));
+        cv.roundRect(b.x, b.y, b.w, b.h, r, off ? t.panelBottom : '#1B1D22');
+        cv.strokeRoundRect(b.x, b.y, b.w, b.h, r, 1, off ? t.panelEdge : '#3A3D44');
     }
-    const fg = off ? t.dim : o.style === 'primary' ? '#ffffff' : o.style === 'outline' ? t.text : mix(c, '#ffffff', 0.25);
-    const hasIcon = !!o.vicon, room = b.w - 2 * pad - (hasIcon ? is + 18 : 0);
+    const fg = off ? t.dim : o.style === 'primary' ? '#ffffff' : o.style === 'outline' ? t.text : c;
+    const hasIcon = !!o.vicon, is0 = Math.round(s * 0.88), gap0 = Math.round(s * 0.42);
+    const room = b.w - 2 * pad - (hasIcon ? is0 + gap0 : 0);
     const ts = W.shrink(cv, String(o.text || ''), room, s, 'bold'), text = W.fit(cv, String(o.text || ''), room, ts, 'bold');
-    const tw = cv.textWidth(text, ts, { font: 'bold' }) + (hasIcon ? is + 18 : 0), x1 = b.x + (b.w - tw) / 2;
+    const sp = -ts * 0.015, is = Math.round(ts * 0.88), gap = Math.round(ts * 0.42);
+    const tw = cv.textWidth(text, ts, { font: 'bold', spacing: sp }) + (hasIcon ? is + gap : 0), x1 = b.x + (b.w - tw) / 2;
     if (hasIcon) vicon(cv, o.vicon, x1, b.y + (b.h - is) / 2, is, fg);
-    cv.text(text, x1 + (hasIcon ? is + 18 : 0), b.y + b.h / 2 + ts * 0.36, ts, fg, { font: 'bold' });
+    cv.text(text, x1 + (hasIcon ? is + gap : 0), b.y + b.h / 2 + ts * 0.34, ts, fg, { font: 'bold', spacing: sp });
 }
 
 // ---- on-screen keyboard: URLs and tokens (layout 'url'), or words (layout 'text': a space bar) ----------------
@@ -455,23 +719,33 @@ const shown = (k, o) => (k.kind === 'go' ? o.go || k.text : o.shift && !k.kind &
 const keyLabel = (s) => ({ Space: tr("Space"), Delete: tr("Delete"), Shift: tr("Shift") })[s] || s;
 function keyboard(cv, t, b, o) {
     keyBoxes(b, o).forEach((k, i) => {
-        const press = i === o.pressed;
-        const fill = k.kind === 'go' ? BLUE : press ? '#636366' : k.kind === 'mod' ? (k.text === 'Shift' && o.shift ? '#636366' : '#2c2c2e') : '#48484a';
-        cv.roundRect(k.x, k.y, k.w, k.h, 16, fill);
+        const press = i === o.pressed, r = Math.min(18, k.h * 0.28);
+        if (k.kind === 'go') {
+            cv.roundRect(k.x, k.y, k.w, k.h, r, RED);
+            cv.strokeRoundRect(k.x, k.y, k.w, k.h, r, 1, withAlpha('#ffffff', 0.22));
+        } else {
+            const active = press || (k.text === 'Shift' && o.shift);
+            const fill = active ? withAlpha(t.accent, 0.18) : k.kind === 'mod' ? '#242832' : '#171A21';
+            cv.roundRect(k.x, k.y, k.w, k.h, r, fill);
+            cv.strokeRoundRect(k.x, k.y, k.w, k.h, r, 1, active ? t.accent : '#343943');
+        }
         const label = keyLabel(shown(k, o));
-        const font = k.kind ? 'bold' : 'label', size = W.shrink(cv, label, k.w - 16, label.length > 2 ? 38 : 48, font);
-        cv.text(W.fit(cv, label, k.w - 16, size, font), k.x + k.w / 2, k.y + k.h / 2 + 17, size, '#ffffff', { align: 'center', font });
+        const font = k.kind ? 'bold' : 'label', size = W.shrink(cv, label, k.w - 16, label.length > 2 ? 36 : 46, font);
+        cv.text(W.fit(cv, label, k.w - 16, size, font), k.x + k.w / 2, k.y + k.h / 2 + size * 0.35, size, k.kind === 'go' ? '#ffffff' : t.text, { align: 'center', font });
     });
 }
 
-// ---- sheet: dims the app area, a card on top (other elements sit on it) --------------------------------------
+// ---- sheet: dims the app area, a crisp flat manual overlay leaf on top ---------------------------------------
 function sheet(cv, t, b, o) {
-    const a = o.area || { x: 0, y: 0, w: 2880, h: 960 };
-    cv.fillRect(a.x, a.y, a.w, a.h, withAlpha('#000000', o.dim == null ? 0.6 : o.dim));
-    cv.roundRect(b.x, b.y, b.w, b.h, o.radius == null ? 40 : o.radius, '#1c1c1e');
+    const a = o.area || { x: 0, y: 0, w: 2880, h: 960 }, r = Math.min(26, o.radius == null ? 18 : o.radius);
+    cv.fillRect(a.x, a.y, a.w, a.h, withAlpha(t.spine || '#111317', o.dim == null ? 0.62 : o.dim));
+    cv.roundRect(b.x, b.y, b.w, b.h, Math.min(26, r + 8), '#171A21');
+    const divY = b.y + Math.round(b.h * (b.h < 360 ? 0.68 : 0.585));
+    cv.line(b.x + 28, divY, b.x + b.w - 28, divY, 1, '#3A3D44');
+    cv.strokeRoundRect(b.x, b.y, b.w, b.h, Math.min(26, r + 8), '#454B56');
 }
 
 const DRAW = { appIcon: appIconEl, chips, appGrid, appList, sideNav, vbutton, keyboard, sheet, hero, logo };
 
 // (the Store: shown is what a key types, store_frame.js's items)
-module.exports = { DRAW, keyBoxes, shown, gridView, listView, rightBoxes, navItems };
+module.exports = { DRAW, keyBoxes, shown, gridView, cardGridView, listView, rightBoxes, navItems, navGeometry };

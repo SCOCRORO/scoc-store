@@ -32,6 +32,8 @@ function drawn() {
     };
     try {
         Object.keys(UNITS).forEach((u) => fixture.screens().forEach(([name, over, stOver]) => {
+            // ID7 uses the HMI-owned speller; the drawn Search keyboard exists only on ID8.
+            if (u === 'iDrive 7' && name === 'search-keyboard') return;
             seen = [];
             const st = stOver ? Object.assign(fixture.state(), stOver) : undefined;
             const m = fixture.model(over, st);

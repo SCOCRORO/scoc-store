@@ -266,6 +266,7 @@ class Store extends OnlineApp {
         this._pick = null;
         this._spelling = false;         // the HMI's speller is up
         this._typing = null;            // the drawn keyboard's page up: { page, resolve, under (the page it took the place of) }
+        this._searchQuery = '';          // the Store's local catalog search, never sent to the updater
         this._uplinkNote = null;        // the refusal of the last Wi-Fi or preferred-connection request
         this._proxyNote = null;         // why the last proxy change was refused
         this._removeNote = null;        // the updater's refusal of the last Remove: { id, error, by }
@@ -773,7 +774,7 @@ class Store extends OnlineApp {
         const top = this._drawn.top();
         const onPhone = !!(top && top.name === 'phone');
         return { st: this._connected ? this._st : null, connected: this._connected && !!this._st, secret: !!readSecret(),
-            version: this._version(), note: this._sourcesNote, login: this._login,
+            version: this._version(), hmi: this._hmi, searchQuery: this._searchQuery, note: this._sourcesNote, login: this._login,
             webText: web && web.enabled && onPhone ? readFile(WEB_URL_FILE) : '', accountsNote: this._accountsNote,
             pick: this._pick && { repo: this._pick.repo, probe: this._pick.probe, tokenNote: !!this._pick.tokenNote },
             uplinkNote: this._uplinkNote, proxyNote: this._proxyNote, removeNote: this._removeNote, language: i18n.language() };
@@ -790,6 +791,14 @@ class Store extends OnlineApp {
         case 'filter': this._drawn.setFilter(act.filter); break;
         case 'back': this._back(); break;
         case 'check': this._send({ op: 'check' }); break;
+        case 'search':
+            this._spell(tr("Search"), null, { layout: 'text', go: tr("Search"), max: 100, text: this._searchQuery || '' }).then((text) => {
+                if (text !== null && text !== undefined) {
+                    this._searchQuery = String(text).trim();
+                    this._drawn.refresh();
+                }
+            });
+            break;
         case 'open':
             if (act.page.name === 'source') {
                 this._sourceId = act.page.id;
@@ -1204,8 +1213,8 @@ class Store extends OnlineApp {
 
     /* The speller's text; null when the driver left it without OK or it
      * could not be opened (the status line says so); undefined when a newer
-     * speller replaced it. On iDrive 8's drawn screens the text is typed on
-     * the drawn keyboard instead (_type, with opts). */
+     * speller replaced it. ID7 seeds the HMI speller with opts.text; ID8's
+     * drawn keyboard receives the same initial text through _type. */
     _spell(title, note, opts) {
         const seq = ++this._spellSeq;
         if (this._hmi === 'ID8' && this._drawnUi()) {
@@ -1216,7 +1225,7 @@ class Store extends OnlineApp {
         // the speller is the HMI's: the renderer's layer is not drawn over it
         this._drawn.suspend(true);
         this._spelling = true;
-        return spell(this, title).then((text) => {
+        return spell(this, title, opts && opts.text).then((text) => {
             this._spelling = false;
             this._drawn.suspend(false);
             return text;

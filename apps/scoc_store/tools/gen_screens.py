@@ -33,18 +33,18 @@ screens = []
 def restart_now(st, before, x, y, h, shift):
     i = next(k for k, c in enumerate(st['components']) if c['name'] == before)
     st['components'].insert(i, comp('restartNow', 'vbutton', x, y, 540, h, {'text': 'Restart now', 'vicon': 'refresh', 'style': 'primary',
-        'size': 34, 'color': '#0a84ff', 'hidden': True, 'shift': shift}, 'event:restartNow'))
+        'size': 34, 'color': '#E4002B', 'hidden': True, 'shift': shift}, 'event:restartNow'))
 # store: his, filter Apps / Tools
 st = copy.deepcopy(S['store']); get(st, 'filter')['opts']['items'] = 'All,Apps,Tools'
 restart_now(st, 'filter', 936, 134, 84, {})
 # Leave safe mode in Restart now's place (store_ui.js safeModeOff)
 i = next(k for k, c in enumerate(st['components']) if c['name'] == 'filter')
 st['components'].insert(i, comp('safeModeOff', 'vbutton', 936, 134, 540, 84, {'text': 'Leave safe mode', 'vicon': 'unlock', 'style': 'primary',
-    'size': 34, 'color': '#0a84ff', 'hidden': True}, 'event:safeModeOff'))
+    'size': 34, 'color': '#E4002B', 'hidden': True}, 'event:safeModeOff'))
 screens.append(st)
 # app: his, and under the description what an installed tool says is wrong
 st = copy.deepcopy(S['app']); get(st, 'desc')['h'] = 250
-st['components'].append(text('problem', 480, 730, 1560, 90, '', 36, 'label', '#ff9f0a', wrap=True)); screens.append(st)
+st['components'].append(text('problem', 480, 730, 1560, 90, '', 36, 'label', '#E2A33A', wrap=True)); screens.append(st)
 # confirm: his restart sheet, for every confirm step, its line wrapped over two; under it Remove all, shown while an app's removal may take tools along
 st = copy.deepcopy(S['restart']); st['name'] = 'confirm'
 get(st, 'title')['y'] = 290
@@ -70,18 +70,18 @@ st['components'] += [
     text('versions', 1880, 341, 920, 28, '', 22, 'label', 'dim', align='right'),
     comp('checkNow', 'vbutton', 1880, 764, 440, 56, {'text': 'Check now', 'vicon': 'refresh', 'style': 'outline', 'size': 26}, 'event:checkNow'),
     comp('restart', 'vbutton', 2340, 764, 460, 56, {'text': 'Restart head unit', 'vicon': 'refresh', 'style': 'outline', 'size': 26}, 'event:restart'),
-    text('note', 480, 227, 1300, 43, '', 34, 'label', '#ff9f0a'),
+    text('note', 480, 227, 1300, 43, '', 34, 'label', '#E2A33A'),
 ]
 get(st, 'connPanel').update({'y': 336, 'h': 494})
 screens.append(st)
 # a source's page: the app page's frame
 st = base('source')
 st['components'] += [copy.deepcopy(BACK),
-    comp('icon', 'appIcon', 630, 150, 220, 220, {'vicon': 'lock', 'kind': 'service', 'colors': '#3a4352,#232a35'}),
+    comp('icon', 'appIcon', 630, 150, 220, 220, {'vicon': 'lock', 'kind': 'service', 'colors': '#171A21,#111317'}),
     text('name', 900, 161, 1200, 110, '', 80, 'bold'),
     text('state', 904, 262, 1100, 50, '', 40, 'label', 'dim'),
     comp('facts', 'chips', 900, 340, 1180, 68, {'items': []}),
-    text('desc', 480, 470, 1560, 300, '', 40, 'label', '#ff9f0a', wrap=True),
+    text('desc', 480, 470, 1560, 300, '', 40, 'label', '#E2A33A', wrap=True),
     comp('panel', 'rect', 2100, 136, 740, 700, {'color': 'panelTop', 'radius': 28}),
     text('appLabel', 2140, 180, 660, 48, 'Install on GitHub', 38, 'bold'),
     comp('appQr', 'qr', 2240, 250, 460, 460, {'text': ''}),
@@ -95,7 +95,7 @@ st['components'] += [copy.deepcopy(BACK),
     text('title', 610, 138, 1200, 90, 'Accounts', 72, 'bold'),
     text('status', 610, 227, 1600, 43, '', 34, 'label', 'dim'),
     comp('list', 'appList', 610, 292, 1500, 400, {'items': [], 'rowH': 120, 'empty': 'None'}),
-    comp('signIn', 'vbutton', 610, 724, 760, 106, {'text': 'Sign in with GitHub', 'vicon': 'plus', 'style': 'primary', 'color': '#0a84ff'}, 'event:signIn'),
+    comp('signIn', 'vbutton', 610, 724, 760, 106, {'text': 'Sign in with GitHub', 'vicon': 'plus', 'style': 'primary', 'color': '#E4002B'}, 'event:signIn'),
     comp('addToken', 'vbutton', 1400, 724, 560, 106, {'text': 'Add token', 'vicon': 'plus', 'style': 'outline'}, 'event:addToken'),
 ]
 screens.append(st)
@@ -105,7 +105,7 @@ st['components'] += [copy.deepcopy(BACK),
     text('title', 610, 138, 1600, 90, '', 72, 'bold'),
     text('status', 610, 227, 1600, 43, '', 34, 'label', 'dim'),
     comp('list', 'appList', 610, 292, 1500, 400, {'items': [], 'rowH': 120, 'empty': ''}),
-    comp('signIn', 'vbutton', 610, 724, 760, 106, {'text': 'Sign in with GitHub', 'vicon': 'plus', 'style': 'primary', 'color': '#0a84ff'}, 'event:signIn'),
+    comp('signIn', 'vbutton', 610, 724, 760, 106, {'text': 'Sign in with GitHub', 'vicon': 'plus', 'style': 'primary', 'color': '#E4002B'}, 'event:signIn'),
     comp('addToken', 'vbutton', 1400, 724, 560, 106, {'text': 'Add token', 'vicon': 'plus', 'style': 'outline'}, 'event:addToken'),
     comp('retry', 'vbutton', 610, 724, 560, 106, {'text': 'Try again', 'vicon': 'refresh', 'style': 'outline'}, 'event:retry'),
 ]
@@ -127,7 +127,7 @@ st['components'] += [copy.deepcopy(BACK),
     text('title', 610, 138, 1200, 90, 'Phone access', 72, 'bold'),
     comp('toggleRow', 'appList', 610, 292, 1100, 120, {'items': [], 'rowH': 120}),
     text('url', 610, 450, 1100, 200, '', 34, 'label', 'dim', wrap=True),
-    text('error', 610, 680, 1100, 120, '', 34, 'label', '#ff9f0a', wrap=True),
+    text('error', 610, 680, 1100, 120, '', 34, 'label', '#E2A33A', wrap=True),
     comp('qr', 'qr', 1900, 220, 600, 600, {'text': ''}),
 ]
 screens.append(st)
@@ -148,7 +148,7 @@ st['components'] += [copy.deepcopy(BACK),
     comp('icon', 'appIcon', 2140, 176, 120, 120, {'vicon': 'wifi', 'kind': 'service', 'colors': '#7a808a,#3a3f47'}),
     text('state', 2290, 192, 510, 48, '', 38, 'bold'),
     text('info', 2290, 248, 510, 40, '', 30, 'label', 'dim'),
-    text('note', 2140, 336, 660, 130, '', 32, 'label', '#ff9f0a', wrap=True),
+    text('note', 2140, 336, 660, 130, '', 32, 'label', '#E2A33A', wrap=True),
     comp('power', 'vbutton', 2140, 496, 660, 96, {'text': '', 'vicon': 'wifi', 'style': 'outline'}, 'event:power'),
     comp('scan', 'vbutton', 2140, 608, 660, 96, {'text': 'Scan', 'vicon': 'refresh', 'style': 'outline'}, 'event:scan'),
 ]
@@ -167,7 +167,7 @@ st = base('proxy')
 st['components'] += [copy.deepcopy(BACK),
     text('title', 610, 138, 1600, 90, 'Proxy', 72, 'bold'),
     comp('rows', 'appList', 610, 292, 1500, 240, {'items': [], 'rowH': 120, 'empty': ''}),
-    text('error', 610, 570, 1500, 160, '', 34, 'label', '#ff9f0a', wrap=True),
+    text('error', 610, 570, 1500, 160, '', 34, 'label', '#E2A33A', wrap=True),
 ]
 screens.append(st)
 # usage statistics: its switch, and what is sent

@@ -74,6 +74,8 @@ async function main() {
     const jobs = [];
     for (const unit of UNITS) {
         for (const [name, over, stOver] of fixture.screens()) {
+            // Search uses the HMI-owned speller on ID7; only ID8 has this drawn keyboard page.
+            if (unit.name === 'id7' && name === 'search-keyboard') continue;
             if (only.length && only.indexOf(name) < 0) {
                 continue;
             }
@@ -101,6 +103,8 @@ async function main() {
         const h = Number(/HEIGHT (\d+)/.exec(head)[1]);
         fs.writeFileSync(path.join(out, `${b}.png`), png(w, h, pam.slice(end)));
     });
+    const watermark = cp.spawnSync('python3', [path.join(HERE, 'tools', 'watermark_shots.py'), out], { stdio: 'inherit' });
+    if (watermark.status !== 0) throw new Error('review screenshot watermark failed');
     console.log(`${jobs.length} screenshots in ${out}`);
 }
 

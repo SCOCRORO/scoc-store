@@ -57,7 +57,8 @@ function state() {
             comp({ id: 'gauges', title: 'Gauges', version: '1.2.0', installed: '1.2.0', status: 'update', revision: 'a1b2c3d',
                 source: 'idrive7-apps', build: 'unit', author: 'robertn', description: 'Speed, revs, temperatures and boost as gauges, ' +
                 'laid out the way you pick.' }),
-            comp({ id: 'car_vitals', title: 'M Vitals', version: '2.1.0', status: 'available', size: 412000, source: 'idrive7-apps' }),
+            comp({ id: 'car_vitals', title: 'M Vitals', version: '2.1.0', status: 'available', size: 412000, source: 'idrive7-apps',
+                description: 'Live vehicle vitals: speed, revs, temperatures and boost in one focused display.' }),
             comp({ id: 'extended_dashboard', title: 'Extended dashboard', version: '1.3.0', installed: '1.2.0', status: 'update',
                 queued: true, source: 'idrive7-apps' }),
             comp({ id: 'oap-cardash', title: 'Car Data', version: '1.1.4', status: 'available', mguHmi: ['ID8'], compat: 'no',
@@ -85,10 +86,15 @@ function screens() {
     const signing = Object.assign({}, st, { login: { url: 'https://github.com/login/device', code: 'WDJB-MJHT',
         expiresAt: 0, status: 'pending', error: null } });
     const webOn = Object.assign({}, st, { web: { enabled: true, urls: ['http://172.16.222.97:8470/'], error: null } });
+    const statsOn = Object.assign({}, st, { stats: { on: true } });
     const main = [{ name: 'main' }];
     return [
         ['store', { tab: 'store', stack: main }],
         ['store-apps', { tab: 'store', filter: 'app', stack: main, focus: 9 }],
+        ['search-results', { tab: 'store', filter: 'app', stack: main, searchQuery: 'DOOM' }],
+        ['search-empty', { tab: 'store', filter: 'app', stack: main, searchQuery: 'no-package-match' }],
+        ['search-keyboard', { tab: 'store', stack: main.concat([{ name: 'type', title: 'Search', text: 'DOOM', layout: 'text', go: 'Search', max: 100 }]),
+            searchQuery: 'DOOM' }],
         ['app-update', { stack: main.concat([{ name: 'app', id: 'gauges' }]) }],
         ['app-downloading', { stack: main.concat([{ name: 'app', id: 'doom' }]) }],
         ['app-incompatible', { stack: main.concat([{ name: 'app', id: 'oap-cardash' }]) }],
@@ -110,6 +116,8 @@ function screens() {
         ['installed-restart', { tab: 'installed', stack: main }, failedSt(idleSt(st), 'mgu-uplink', { repair: 'installed under firmware 23-07' })],
         ['usb', { tab: 'usb', stack: main }],
         ['settings', { tab: 'settings', stack: main }],
+        ['settings-stats', { tab: 'settings', stack: main }, statsOn],
+        ['stats', { tab: 'settings', stack: main.concat([{ name: 'stats' }]) }, statsOn],
         ['confirm-restart', { tab: 'settings', stack: main.concat([{ name: 'confirm', kind: 'restart' }]), focus: 0 }, idleSt(st)],
         ['source', { tab: 'settings', stack: main.concat([{ name: 'source', id: 'idrive7-apps' }]) }],
         ['source-install-app', { tab: 'settings', stack: main.concat([{ name: 'source', id: 'car-apps' }]) }],

@@ -11,7 +11,8 @@
  */
 const assert = require('assert');
 const path = require('path');
-const { toward } = require(path.join(__dirname, '..', 'src', 'store_frame.js'));
+const { toward, frame, placement } = require(path.join(__dirname, '..', 'src', 'store_frame.js'));
+const fixture = require('./fixture.js');
 
 // the Store tab: the side menu, the filter tabs and a grid of 5 x 3 tiles
 const items = [];
@@ -34,6 +35,18 @@ assert.deepStrictEqual([go(items, 'Installed', 'E'), go(items, 'Settings', 'E')]
 assert.deepStrictEqual([go(items, 'Store', 'S'), go(items, 'Settings', 'N'), go(items, 'Store', 'W')], ['Installed', 'USB', null], 'the side menu');
 assert.deepStrictEqual([go(items, 'All', 'E'), go(items, 'Tools', 'W'), go(items, 't04', 'N')], ['Apps', 'Apps', 'Tools'], 'the tabs, and up to them');
 assert.deepStrictEqual([go(items, 't00', 'N'), go(items, 'Store', 'N'), go(items, 'Tools', 'E')], [null, null, null], 'nothing more off to the side than ahead');
+
+// The real compact ID7 Store: the bottom navigation is a horizontal controller row.
+const id7 = placement(1796, 632);
+const actual = frame(fixture.model({}, fixture.state()), { textScale: 1, focus: 0, scroll: {}, layout: id7.layout });
+const nav = ['Store', 'Installed', 'Search', 'USB', 'Settings'];
+const bottom = actual.items.filter((it) => nav.includes(it.label)).slice(-5);
+nav.forEach((label, i) => {
+    const at = actual.items.indexOf(bottom[i]);
+    const next = toward(actual.items, at, 'E');
+    assert.strictEqual(next === null ? null : actual.items[next].label, nav[i + 1] || null,
+        `ID7 FrontCCU EAST from bottom ${label} reaches ${nav[i + 1] || 'the end of navigation'}`);
+});
 
 // a short last row and a wide item below narrow ones: in line counts however far the centres are apart
 const short = items.filter((i) => !/^t2[2-4]$/.test(i.label)).concat([{ label: 'wide', x: 180, y: 620, w: 1610, h: 80 }]);

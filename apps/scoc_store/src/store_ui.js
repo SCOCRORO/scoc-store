@@ -1,6 +1,6 @@
 'use strict';
 const { t: tr } = require('./i18n.js');
-const { gridView, listView } = require('./am_store_widgets.js');
+const { gridView, cardGridView, listView } = require('./am_store_widgets.js');
 /**
  * What the renderer screens (src/am_screens.js) show, from mgu-updater's
  * state: view(model) -> { screen, values: { element: opts } } for the page on
@@ -20,12 +20,12 @@ const { gridView, listView } = require('./am_store_widgets.js');
  * last Wi-Fi or preferred-connection request), removeNote (the updater's
  * refusal of the last Remove: { id, error, by }, on that component's page), held (the Installed lists'
  * rows to keep in this order: { apps, services } ids, and restart: whether
- * its Restart now shows; or null) }.
+ * its Restart now shows; searchQuery (the Store's local catalog filter); or null) }.
  *
  * What a press does rides on the values as `act`: on a button's opts, on
  * each nav, grid and list item, on each filter cell (acts). The acts:
  * { do: 'tab', tab }, { do: 'filter', filter }, { do: 'open', page },
- * { do: 'back' }, { do: 'check' }, { do: 'install', id }, { do: 'update-all' },
+ * { do: 'back' }, { do: 'check' }, { do: 'search' }, { do: 'install', id }, { do: 'update-all' },
  * { do: 'remove', id, tools? }, { do: 'restart' }, { do: 'safe-mode-off' },
  * { do: 'source-remove', id }, { do: 'account-remove', id }, { do: 'add-source' },
  * { do: 'add-token' }, { do: 'sign-in' }, { do: 'sign-in-cancel' }, { do: 'phone' },
@@ -56,26 +56,24 @@ const { PHASE, percent, rowAction, statusLine, sourceLabel, sourceState, sourceA
     tokenLabel, tokenState, tokenSources, accountsState, loginStatus, loginCode, phoneState, phoneAddress, hmiNames,
     notForUnit, removable, requiredAlone, undoable, setupable, pickOptions, probeStatus, removeRefusal, sourceNames, listed, startPending } = require('./store_view.js');
 
-// SCOC Store: the system colours of the dark store look (kit_themes.js)
-const GREEN = '#30d158';
-const BLUE = '#0a84ff';
-const AMBER = '#ff9f0a';
-const RED = '#ff453a';
-const TEAL = '#36e0c0';
+// SCOC Store: OEM cockpit semantic colours (kit_themes.js)
+const GREEN = '#3BE37A';
+const BLUE = '#0066B1';
+const AMBER = '#E2A33A';
+const RED = '#E4002B';
+const CYAN = '#00A0E9';
 const DIM = 'dim';
-const PALETTE = [['#2d7fd6', '#16588e'], ['#ff4b55', '#a8101c'], ['#ffc24d', '#c77700'], ['#5fb4ff', '#1f5fd0'],
-    ['#b48cff', '#6a3fd0'], ['#36e0c0', '#118c78'], ['#5be38e', '#1f9a52'], ['#ff8a4c', '#c4501a']];
-const TABS = ['store', 'installed', 'usb', 'settings'];
-const FILTERS = ['all', 'app', 'tool'];
+const TABS = ['store', 'installed', 'search', 'usb', 'settings'];
+const FILTERS = ['all', 'new', 'app', 'tool', 'updates'];
+const FILTER_LABELS = ['For you', 'New', 'Apps', 'Tools', 'Updates'];
+const APP_ICONS = {
+    scoc_store: 'module', gauges: 'gauge', car_vitals: 'gauge', doom: 'controller',
+    vehicle_control: 'car', 'oap-cardash': 'route', drive_recorder: 'display',
+    'mgu-updater': 'refresh', 'mgu-uplink': 'wifi', 'mgu-render': 'display',
+    'mgu-renderd': 'display', 'display-bridge': 'display'
+};
 
 const size = (b) => (!b ? '' : b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
-function colors(id) {           // a steady colour per component for its letter tile
-    let h = 0;
-    for (const ch of String(id)) {
-        h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-    }
-    return PALETTE[h % PALETTE.length].join(',');
-}
 const plural = (n, word) => tr(`{0} ${word}${n === 1 ? '' : 's'}`, n);
 const isTool = (c) => c.kind !== 'app';
 /* The version a row would install: a branch's new commit, else its version. */
@@ -136,7 +134,7 @@ function canRestart(m) {
 function restartNow(m, keep) {
     return restartShown(m) && (typeof keep === 'boolean' ? keep : comps(m).some((c) => c.pendingReboot))
         ? button(tr("Restart now"), { do: 'open', page: { name: 'confirm', kind: 'restart' } },
-            { vicon: 'refresh', style: 'primary', color: BLUE, disabled: !canRestart(m), keepPlace: true })
+            { vicon: 'refresh', style: 'primary', color: RED, disabled: !canRestart(m), keepPlace: true })
         : hidden;
 }
 
@@ -145,7 +143,7 @@ function restartNow(m, keep) {
  * now gives it its place meanwhile. */
 function safeModeOff(m) {
     return m.connected && m.st && m.st.safeMode && !m.st.busy
-        ? button(tr("Leave safe mode"), { do: 'safe-mode-off' }, { vicon: 'unlock', style: 'primary', color: BLUE })
+        ? button(tr("Leave safe mode"), { do: 'safe-mode-off' }, { vicon: 'unlock', style: 'primary', color: RED })
         : hidden;
 }
 
@@ -155,11 +153,16 @@ function restartFailed(m) {
     return st && st.rebootError && !st.busy ? tr("Restart failed: {0}", st.rebootError) : null;
 }
 
-/* The icon fields of a component: its picture (components[].icon, a file
- * the Store reads), else a letter tile; tools round. */
+/* Package identity: use supplied artwork, else a category-specific vector mark; tools round. */
 function iconOf(c) {
-    return { icon: c.icon ? `key:${c.icon}` : '', vicon: '', letter: String(c.title || c.id || '?')[0], kind: isTool(c) ? 'service' : 'app',
-        colors: colors(c.id), badge: '', progress: -1 };
+    const id = String(c.id || '');
+    const inferred = /vehicle|car|drive/i.test(`${id} ${c.title || ''}`) ? 'car'
+        : /gauge|vital/i.test(`${id} ${c.title || ''}`) ? 'gauge'
+            : /render|display|screen/i.test(`${id} ${c.title || ''}`) ? 'display'
+                : /network|uplink|wifi/i.test(`${id} ${c.title || ''}`) ? 'wifi'
+                    : isTool(c) ? 'wrench' : 'module';
+    return { icon: c.icon ? `key:${c.icon}` : '', vicon: APP_ICONS[id] || inferred,
+        kind: isTool(c) ? 'service' : 'app', badge: '', progress: -1 };
 }
 
 /* A tile's second line, its colour, badge and progress. */
@@ -186,7 +189,7 @@ function tileState(c, busy) {
         return { sub: tr("Restart pending"), subColor: AMBER, badge: c.installed ? 'installed' : '', progress: -1 };
     }
     if (c.status === 'update') {
-        return { sub: tr("Update {0}", target(c)), subColor: BLUE, badge: 'update', progress: -1 };
+        return { sub: tr("Update {0}", target(c)), subColor: RED, badge: 'update', progress: -1 };
     }
     if (c.installed && c.repair) {
         return { sub: tr("Not working"), subColor: AMBER, badge: 'installed', progress: -1 };
@@ -215,16 +218,28 @@ function pending(c, busy) {
 
 /* A tile; name: its screen's sourceNames. */
 function tile(m, c, busy, name) {
-    return Object.assign(iconOf(c), { id: c.id, title: c.title, src: name(c), act: { do: 'open', page: pageOf(c) } }, tileState(c, busy));
+    const meta = [c.installed || (c.status === 'update' ? target(c) : c.version), c.size && size(c.size), name(c)].filter(Boolean).join(' · ');
+    const description = String(c.description || '').replace(/\s+/g, ' ').trim();
+    return Object.assign(iconOf(c), { id: c.id, title: c.title, src: name(c), meta,
+        description, act: { do: 'open', page: pageOf(c) } }, tileState(c, busy));
 }
 
-function nav(m, sel) {
+function nav(m, tab, includeSearch) {
     const updates = comps(m).filter((c) => c.status === 'update' && !notForUnit(c) && !c.blocked && !startPending(c)).length;
     const usbIds = (sources(m) || []).filter((s) => s.usb).map((s) => s.id);
     const usbNew = comps(m).filter((c) => usbIds.indexOf(c.source) >= 0 && (c.status === 'available' || c.status === 'update') &&
         !notForUnit(c) && !c.blocked && !startPending(c)).length;
-    return { sel, items: [[tr("Store"), 'grid', ''], [tr("Installed"), 'check', updates || ''], ['USB', 'usb', usbNew || ''], [tr("Settings"), 'gear', '']]
-        .map(([label, vicon, badge], i) => ({ id: TABS[i], label, vicon, badge: String(badge), act: { do: 'tab', tab: TABS[i] } })) };
+    const checking = !!(m.connected && m.st && m.st.catalog && m.st.catalog.checking);
+    const online = !!(m.connected && m.st && m.st.online);
+    const state = !m.connected ? tr("Offline") : checking ? tr("Checking") : online ? tr("Online") : tr("Offline");
+    const destinations = [
+        ['store', tr("Store"), 'grid', ''], ['installed', tr("Installed"), 'check', updates || ''],
+        ['search', tr("Search"), 'search', ''], ['usb', 'USB', 'usb', usbNew || ''], ['settings', tr("Settings"), 'gear', '']
+    ].filter((item) => (includeSearch && m.connected && comps(m).length > 0) || item[0] !== 'search');
+    const sel = Math.max(0, destinations.findIndex((item) => item[0] === tab));
+    return { sel, footer: state, style: includeSearch ? 'bottom' : '',
+        items: destinations.map(([tab, label, vicon, badge]) => ({ id: tab, label, vicon, badge: String(badge),
+            act: tab === 'search' ? { do: 'search' } : { do: 'tab', tab } })) };
 }
 
 const hidden = { hidden: true };
@@ -249,23 +264,50 @@ function storeView(m) {
         return n && titleCount[c.title] > 1 ? `${c.title} (${n})` : c.title;
     };
     const st = m.st && Object.assign({}, m.st, { components: m.st.components.map((c) => (listed(c) ? Object.assign({}, c, { title: nameOf(c) }) : c)) });
-    const list = allComps.filter((c) => m.filter === 'all' || (m.filter === 'app' ? !isTool(c) : isTool(c)));
+    const hasCatalog = !!(m.connected && m.st && Array.isArray(m.st.components) && allComps.length);
+    const query = String(m.searchQuery || '').trim().toLowerCase();
+    const list = allComps.filter((c) => {
+        if (m.filter === 'new' && c.status !== 'available') return false;
+        if (m.filter === 'app' && isTool(c)) return false;
+        if (m.filter === 'tool' && !isTool(c)) return false;
+        if (m.filter === 'updates' && (c.status !== 'update' || notForUnit(c) || c.blocked || startPending(c))) return false;
+        if (!query) return true;
+        const haystack = [c.title, c.id, c.description, c.version, c.author, nameOf(c)]
+            .map((v) => String(v || '')).join(' ').toLowerCase();
+        return haystack.indexOf(query) >= 0;
+    });
     const name = sourceNames(list, srcs);
     const checking = !!(m.connected && m.st && m.st.catalog && m.st.catalog.checking);
     const online = m.connected && m.st && m.st.online;
     const subtitle = busyRow ? { text: `${busy.phase === 'download' ? tr("Downloading {0} %", percent(busy)) : tr(PHASE[busy.phase] || 'Installing')} · ${nameOf(busyRow)}`, color: BLUE }
         : { text: m.connected ? statusLine(st, true) : statusLine(null, false, m.secret), color: DIM };
+    const updates = allComps.filter((c) => c.status === 'update' && !notForUnit(c) && !c.blocked && !startPending(c)).length;
+    const pendingReboot = allComps.some((c) => c.pendingReboot);
     return {
         // beside the SCOC wordmark: "Store" of the name SCOC Store (a name, the same in every language)
         title: { text: 'Store' },
+        shelfTitle: { text: tr("Discover apps for your BMW") },
+        shelfSubtitle: { text: tr("Explore apps, upgrades and tools for your iDrive") },
+        readinessBar: { hidden: false },
+        readinessPunch: { hidden: false, color: !m.connected ? AMBER : checking ? BLUE : online ? GREEN : AMBER },
+        readinessTitle: { text: !m.connected ? tr("Offline") : checking ? tr("Checking") : !online ? tr("Offline")
+            : updates ? tr("{0} updates pending", updates) : tr("Up to date") },
+        updateAll: updates && !(m.st && m.st.safeMode) ? button(tr("Update all ({0})", updates), { do: 'update-all' },
+            { vicon: 'arrowDown', style: 'primary', color: RED, disabled: !!busy }) : hidden,
+        searchBtn: hasCatalog ? button(tr("Search"), { do: 'search' }, { vicon: '', style: 'outline' }) : hidden,
+        searchStatus: { text: query ? String(m.searchQuery).trim() : '', color: BLUE },
+        restartBtn: pendingReboot && restartShown(m) && !(m.st && m.st.safeMode) ? button(tr("Restart now"), { do: 'open', page: { name: 'confirm', kind: 'restart' } },
+            { vicon: 'refresh', style: 'primary', color: RED, disabled: !canRestart(m), keepPlace: true }) : hidden,
         subtitle,
-        filter: { sel: Math.max(0, FILTERS.indexOf(m.filter)), acts: FILTERS.map((f) => ({ do: 'filter', filter: f })) },
+        filter: hasCatalog ? { items: FILTER_LABELS.map((label) => tr(label)).join(','), sel: Math.max(0, FILTERS.indexOf(m.filter)),
+            style: 'underline', acts: FILTERS.map((f) => ({ do: 'filter', filter: f })) } : hidden,
         online: { items: !m.connected ? [] : checking ? [{ text: tr("Checking"), color: BLUE, dot: true }]
             : online ? [{ text: tr("Online"), color: GREEN, dot: true }] : [{ text: tr("Offline"), color: AMBER, dot: true }] },
         safeModeOff: safeModeOff(m),
         restartNow: safeModeOff(m).hidden ? restartNow(m) : hidden,
         hero: heroOf(m, list, busy, name),
-        grid: { items: list.map((c) => tile(m, c, busy, name)), empty: m.connected ? tr("Nothing here") : '' }
+        chartPanel: m.connected || list.length ? { hidden: false } : hidden,
+        grid: { items: list.map((c) => tile(m, c, busy, name)), empty: m.connected ? tr("Nothing here") : tr("Offline") }
     };
 }
 
@@ -279,8 +321,8 @@ function heroOf(m, list, busy, name) {
     }
     const t = tile(m, c, busy, name), d = String(c.description || '');
     const first = (/^(.*?[.!?])(\s|$)/.exec(d) || [null, d])[1];
-    return Object.assign({ hidden: false, title: c.title, eyebrow: name(c) || '', tagline: first, act: t.act },
-        { icon: t.icon, letter: t.letter, colors: t.colors, sub: t.sub, subColor: t.subColor, badge: t.badge, progress: t.progress });
+    return Object.assign({ hidden: false, title: c.title, eyebrow: name(c) || '', tagline: first, meta: t.meta, act: t.act },
+        { icon: t.icon, vicon: t.vicon, sub: t.sub, subColor: t.subColor, badge: t.badge, progress: t.progress });
 }
 
 function installedView(m) {
@@ -299,14 +341,15 @@ function installedView(m) {
         const up = c.status === 'update' && s.badge === 'update';
         const open = { do: 'open', page: pageOf(c) };
         return Object.assign(iconOf(c), { id: c.id, title: c.title, act: open,
-            sub: [up ? `${c.installed} → ${target(c)}` : `${c.installed}${isTool(c) ? tr(' · tool') : ''}`, name(c)].filter(Boolean).join(' · '), subColor: up ? BLUE : DIM,
-            right: up ? 'chip:' + tr('Update') : s.sub !== tr("Installed") ? `chip:${s.sub}` : 'chevron', chipColor: up ? BLUE : s.subColor,
+            sub: [up ? `${c.installed} → ${target(c)}` : `${c.installed}${isTool(c) ? tr(' · tool') : ''}`, name(c)].filter(Boolean).join(' · '), subColor: up ? RED : DIM,
+            progress: s.progress,
+            right: up ? 'chip:' + tr('Update') : s.sub !== tr("Installed") ? `chip:${s.sub}` : 'chevron', chipColor: up ? RED : s.subColor,
             chipAct: up ? { do: 'install', id: c.id } : null });
     };
     return {
         title: { text: tr("Installed") },
         subtitle: { text: `${plural(apps.length, 'app')} · ${plural(tools.length, 'tool')}` },
-        updateAll: updates.length ? button(tr("Update all ({0})", updates.length), { do: 'update-all' }, { vicon: 'arrowDown', style: 'primary', color: BLUE }) : hidden,
+        updateAll: updates.length ? button(tr("Update all ({0})", updates.length), { do: 'update-all' }, { vicon: 'arrowDown', style: 'primary', color: RED }) : hidden,
         apps: { items: apps.map(item), empty: tr("None") },
         restartNow: restartNow(m, m.held ? m.held.restart : undefined),
         services: { items: tools.map(item), empty: tr("None"), rowH: 120 }
@@ -319,27 +362,35 @@ function usbView(m) {
     const ids = usb.map((s) => s.id);
     const list = comps(m).filter((c) => ids.indexOf(c.source) >= 0);
     const name = sourceNames(list, sources(m));
+    const device = usb.map(sourceLabel).join(' · ');
     return {
         title: { text: 'USB' },
-        subtitle: { text: usb.length ? `${usb.map(sourceLabel).join(', ')} · ${plural(list.length, 'package')}` : '' },
+        subtitle: { text: '' },
+        usbDevicePanel: usb.length ? { hidden: false } : hidden,
+        usbDeviceIcon: usb.length ? { hidden: false } : hidden,
+        usbDeviceLabel: usb.length ? { text: tr("USB") } : hidden,
+        usbDeviceName: usb.length ? { text: device } : hidden,
+        usbDeviceMeta: usb.length ? { text: plural(list.length, 'package') } : hidden,
         grid: { items: list.map((c) => tile(m, c, busy, name)), empty: usb.length ? tr("Nothing here") : tr("No USB stick") }
     };
 }
 
-const SCOC_BLUE = '#00a0e9';
-const SQUIRCLE = '#21242e,#12141b';
+const SCOC_BLUE = '#0066B1';
+const SQUIRCLE = '#171A21,#111317';
 
 function sourceRow(s) {
     const status = sourceState(s);
     const bad = [tr("Sign in"), tr("Error"), tr("Offline")].indexOf(status) >= 0;
     const checking = status === tr("Checking");
-    const line = [sourceChannel(s), sourceAccount(s), typeof s.components === 'number' ? plural(s.components, 'component') : '']
+    // The owner is already part of the repository title; keep the compact card metadata to channel + package count.
+    const line = [sourceChannel(s), typeof s.components === 'number' ? plural(s.components, 'component') : '']
         .filter(Boolean).join(' · ');
-    const glyphColor = bad ? AMBER : checking ? SCOC_BLUE : s.usb ? '#64d2ff' : s.auth ? GREEN : SCOC_BLUE;
+    const glyphColor = bad ? AMBER : checking ? SCOC_BLUE : s.usb ? '#00A0E9' : s.auth ? GREEN : SCOC_BLUE;
+    const cardStateColor = bad ? (status === tr("Error") ? RED : AMBER) : checking ? SCOC_BLUE : s.usb ? '#00A0E9' : GREEN;
     return { id: s.id, title: sourceLabel(s), sub: line || (bad || checking ? '' : status),
         subColor: DIM,
         vicon: bad ? 'warning' : s.usb ? 'usb' : s.auth ? 'lock' : 'globe',
-        colors: SQUIRCLE, glyphColor,
+        colors: SQUIRCLE, glyphColor, cardState: status, cardStateColor,
         right: bad || checking ? `chip:${status}+chevron` : 'chevron', chipColor: bad ? AMBER : BLUE,
         act: { do: 'open', page: { name: 'source', id: s.id } } };
 }
@@ -356,7 +407,7 @@ function settingsView(m) {
         const s = wifiState(w);
         const paused = pausedLine(w);
         const sub = paused || [s[0], bandOf(w)].filter(Boolean).join(' · ');
-        const wColor = !w.enabled ? '#8e94a4' : s[1] === AMBER ? AMBER : SCOC_BLUE;
+        const wColor = !w.enabled ? '#92969E' : s[1] === AMBER ? AMBER : SCOC_BLUE;
         access.push({ id: 'wifi', title: 'Wi-Fi', sub, subColor: paused ? DIM : s[1], subDot: !paused && s[1] === GREEN,
             vicon: 'wifi', colors: SQUIRCLE, glyphColor: wColor,
             right: 'chevron', act: { do: 'open', page: { name: 'wifi' } } });
@@ -366,7 +417,7 @@ function settingsView(m) {
     }
     if (toks) {
         access.push({ id: 'accounts', title: tr("Accounts"), sub: accountsState(toks),
-            vicon: 'person', colors: SQUIRCLE, glyphColor: '#98a2ff',
+            vicon: 'person', colors: SQUIRCLE, glyphColor: '#0066B1',
             right: 'chevron', act: { do: 'open', page: { name: 'accounts' } } });
     }
     if (prefer) {
@@ -376,13 +427,13 @@ function settingsView(m) {
     if (px) {
         access.push({ id: 'proxy', title: tr("Proxy"), sub: !px.on ? tr("Off") : px.error ? tr("Error") : px.address,
             subColor: px.error ? AMBER : px.on ? SCOC_BLUE : DIM, subDot: px.on && !px.error,
-            vicon: 'globe', colors: SQUIRCLE, glyphColor: px.error ? AMBER : px.on ? SCOC_BLUE : '#9aa2b4',
+            vicon: 'globe', colors: SQUIRCLE, glyphColor: px.error ? AMBER : px.on ? SCOC_BLUE : '#92969E',
             right: 'chevron', act: { do: 'open', page: { name: 'proxy' } } });
     }
     if (web) {
         access.push({ id: 'phone', title: tr("Phone access"), sub: phoneState(web),
             subColor: web.enabled ? GREEN : DIM, subDot: !!web.enabled,
-            vicon: 'phone', colors: SQUIRCLE, glyphColor: web.enabled ? GREEN : '#64d2ff',
+            vicon: 'phone', colors: SQUIRCLE, glyphColor: web.enabled ? GREEN : '#00A0E9',
             right: 'chevron', act: { do: 'open', page: { name: 'phone' } } });
     }
     const usage = statsOf(m);
@@ -401,7 +452,7 @@ function settingsView(m) {
         reposLabel: srcs ? { hidden: false } : hidden,
         reposPanel: srcs ? { hidden: false } : hidden,
         repos: srcs ? { items: srcs.map(sourceRow), empty: tr("None") } : { items: [], empty: '' },
-        addRepo: srcs ? button(tr("Add source"), { do: 'add-source' }, { vicon: 'plus', style: 'tinted', color: SCOC_BLUE }) : hidden,
+        addRepo: srcs ? button(tr("Add source"), { do: 'add-source' }, { vicon: 'plus', style: 'tinted', color: BLUE }) : hidden,
         connPanel: access.length ? { hidden: false } : hidden,
         access: { items: access },
         connLabel: access.length || unitText || versionsText ? { text: access.length ? tr("ACCESS") : tr("HEAD UNIT"), hidden: false } : hidden,
@@ -420,7 +471,7 @@ function settingsView(m) {
 function appView(m, page) {
     const c = rowOf(m, page);
     if (!c) {
-        return { name: { text: tr("Not listed") }, author: { text: '' }, facts: { items: [] }, desc: { text: '' }, icon: { letter: '?' },
+        return { name: { text: tr("Not listed") }, author: { text: '' }, facts: { items: [] }, desc: { text: '' }, releaseLabel: { text: `${tr("Installed")} / ${tr("Available")}` }, icon: { vicon: 'warning' },
             instValue: { text: '' }, availLabel: { text: '' }, availValue: { text: '' }, problem: { text: '' }, note1: { text: '' }, note2: { text: '' },
             note3: { text: '' }, progress: hidden, primary: hidden, secondary: hidden };
     }
@@ -429,23 +480,30 @@ function appView(m, page) {
     const mine = busy && busy.id === c.id;
     const src = find(sources(m), c.source);
     const avail = (c.status === 'update' || c.status === 'available') && !(c.blocked && c.installed);
+    const description = String(c.description || '').trim();
+    const errorVisible = !!c.error && !mine && !description;
     const v = {
         icon: Object.assign(iconOf(c), { badge: mine ? '' : s.badge, progress: s.progress }),
+        releaseLabel: { text: `${tr("Installed")} / ${tr("Available")}` },
         name: { text: c.title },
         author: { text: [c.author && tr("by {0}", c.author), c.source && tr("from {0}", src ? sourceLabel(src) : c.from || c.source)].filter(Boolean).join(' · ') },
         facts: { items: [{ text: tr("Version {0}", c.version) }, c.revision && { text: tr("Commit {0}", c.revision) }, c.size && { text: size(c.size) },
             // installed under another id than its source's
             c.listedId && !c.blocked && (c.installAs || c.id) !== c.listedId && { text: `Id ${c.installAs || c.id}` },
-            { text: isTool(c) ? tr("Tool") : tr("App"), color: isTool(c) ? TEAL : BLUE }, c.mguHmi && c.mguHmi.length && { text: hmiNames(c.mguHmi) },
+            { text: isTool(c) ? tr("Tool") : tr("App"), color: isTool(c) ? CYAN : BLUE }, c.mguHmi && c.mguHmi.length && { text: hmiNames(c.mguHmi) },
             c.provides && { text: c.provides }].filter(Boolean) },
         // a failure in full, above the description
         desc: { text: c.description || '', lead: c.error && !mine ? tr("Failed: {0}", c.error) : '', leadColor: RED },
+        infoPanel: { hidden: !description },
+        errorPanel: errorVisible ? { hidden: false } : hidden,
+        errorAccent: errorVisible ? { hidden: false } : hidden,
+        aboutLabel: { hidden: !description },
         // what an installed tool says is wrong (the updater's problem: mgu-render's page template)
         problem: { text: c.problem || '' },
         instLabel: { text: tr("Installed") },
         instValue: { text: c.installed || '–' },
         availLabel: { text: avail ? tr("Available") : '' },
-        availValue: { text: avail ? target(c) : '', color: notForUnit(c) ? AMBER : c.status === 'update' ? BLUE : 'text' }
+        availValue: { text: avail ? target(c) : '', color: notForUnit(c) ? AMBER : c.status === 'update' ? RED : 'text' }
     };
     const notes = [];
     if (notForUnit(c)) {
@@ -480,15 +538,15 @@ function appView(m, page) {
     const retryRemove = action === 'remove' && !!c.error;
     if (retryRemove) {
         v.primary = button(tr("Try again"), { do: 'open', page: { name: 'confirm', kind: 'remove', id: c.id } },
-            { vicon: 'refresh', style: 'primary', color: BLUE });
+            { vicon: 'refresh', style: 'primary', color: RED });
     } else if (action === 'install') {
         v.primary = button(c.error ? tr("Try again") : c.status === 'update' ? tr("Update to {0}", target(c)) : tr("Install"), { do: 'install', id: c.id },
-            { vicon: c.error ? 'refresh' : 'arrowDown', style: 'primary', color: BLUE });
+            { vicon: c.error ? 'refresh' : 'arrowDown', style: 'primary', color: RED });
     } else if (action === 'setup') {
-        v.primary = button(c.error ? tr("Try again") : tr("Set up"), { do: 'setup', id: c.id }, { vicon: 'refresh', style: 'primary', color: BLUE });
+        v.primary = button(c.error ? tr("Try again") : tr("Set up"), { do: 'setup', id: c.id }, { vicon: 'refresh', style: 'primary', color: RED });
     } else if (c.pendingReboot && restartShown(m)) {
         v.primary = button(tr("Restart head unit"), { do: 'open', page: { name: 'confirm', kind: 'restart' } },
-            { vicon: 'refresh', style: 'primary', color: BLUE, disabled: !canRestart(m) });
+            { vicon: 'refresh', style: 'primary', color: RED, disabled: !canRestart(m) });
     } else if (undoable(c, busy)) {
         v.primary = button(tr("Undo update"), { do: 'open', page: { name: 'confirm', kind: 'undo', id: c.id } },
             { vicon: 'back', style: 'outline' });
@@ -500,18 +558,19 @@ function appView(m, page) {
     return v;
 }
 
+const RUBY = RED;
 function confirmView(m, page) {
     const all = comps(m);
     const c = find(all, page.id);
-    const icon = c ? iconOf(c) : { vicon: { restart: 'refresh', 'account-remove': 'lock', 'wifi-forget': 'wifi' }[page.kind] || 'warning',
-        kind: 'service', colors: '#3a4352,#232a35' };
+    const icon = c ? iconOf(c) : { vicon: { restart: 'power', 'account-remove': 'person', 'wifi-forget': 'wifi' }[page.kind] || 'warning',
+        kind: 'app', colors: SQUIRCLE, glyphColor: page.kind === 'restart' ? SCOC_BLUE : AMBER };
     let title = '';
     let line = '';
     let now = null;
     let also = hidden;
     if (page.kind === 'remove') {
         title = c ? tr("Remove {0} {1}?", named(m, c), c.installed || '').replace(' ?', '?') : tr("Remove?");
-        now = button(tr("Remove"), { do: 'remove', id: page.id }, { vicon: 'trash', style: 'primary', color: RED });
+        now = button(tr("Remove"), { do: 'remove', id: page.id }, { vicon: 'trash', style: 'primary', color: RUBY });
         const tools = c ? requiredAlone(all, c) : [];
         if (tools.length) {
             line = tr("Tools only it uses: {0}", tools.map((t) => `${named(m, t)} ${t.installed}`).join(', '));
@@ -519,27 +578,27 @@ function confirmView(m, page) {
         }
     } else if (page.kind === 'undo') {
         title = c ? tr("Back to {0} {1}?", named(m, c), c.previous || '').replace(' ?', '?') : tr("Undo update");
-        now = button(tr("Undo update"), { do: 'undo', id: page.id }, { vicon: 'back', style: 'primary', color: BLUE });
+        now = button(tr("Undo update"), { do: 'undo', id: page.id }, { vicon: 'back', style: 'primary', color: RED });
     } else if (page.kind === 'restart') {
         title = tr("Restart head unit?");
         // greyed out as Restart head unit is
-        now = button(tr("Restart"), { do: 'restart' }, { vicon: 'refresh', style: 'primary', color: BLUE, disabled: !canRestart(m) });
+        now = button(tr("Restart"), { do: 'restart' }, { vicon: 'power', style: 'primary', color: RED, disabled: !canRestart(m) });
     } else if (page.kind === 'source-remove') {
         const s = find(sources(m), page.id);
         title = tr("Remove source?");
         line = s ? sourceLabel(s) : page.id;
-        now = button(tr("Remove"), { do: 'source-remove', id: page.id }, { vicon: 'trash', style: 'primary', color: RED });
+        now = button(tr("Remove"), { do: 'source-remove', id: page.id }, { vicon: 'trash', style: 'primary', color: RUBY });
     } else if (page.kind === 'account-remove') {
         const t = find(tokens(m), page.id);
         title = tr("Remove account?");
         line = t ? [tokenLabel(t), tokenSources(t, sources(m))].filter(Boolean).join(' · ') : page.id;
-        now = button(tr("Remove"), { do: 'account-remove', id: page.id }, { vicon: 'trash', style: 'primary', color: RED });
+        now = button(tr("Remove"), { do: 'account-remove', id: page.id }, { vicon: 'trash', style: 'primary', color: RUBY });
     } else if (page.kind === 'wifi-forget') {
         title = tr("Forget network?");
         line = page.ssid;
-        now = button(tr("Forget"), { do: 'wifi-forget', ssid: page.ssid }, { vicon: 'trash', style: 'primary', color: RED });
+        now = button(tr("Forget"), { do: 'wifi-forget', ssid: page.ssid }, { vicon: 'trash', style: 'primary', color: RUBY });
     }
-    return { icon, title: { text: title }, text: { text: line }, now, also, later: button(tr("Cancel"), { do: 'back' }, { vicon: 'back', style: 'outline' }),
+    return { icon, title: { text: title }, text: { text: line }, now, also, later: button(tr("Cancel"), { do: 'back' }, { style: 'outline' }),
         note: { text: '' } };
 }
 
@@ -547,19 +606,33 @@ function sourceView(m, id) {
     const s = find(sources(m), id);
     if (!s) {
         return { name: { text: tr("Not listed") }, state: { text: '' }, facts: { items: [] }, desc: { text: '' }, appLabel: { text: '' },
-            appQr: { text: '' }, appUrl: { text: '' }, remove: hidden };
+            appQr: { text: '' }, appUrl: { text: '' }, remove: hidden, sourceStatusPanel: hidden, sourceDiagPanel: hidden,
+            sourceDiagLabel: hidden, sourceDetailsPanel: hidden, sourceDetailsLabel: hidden };
     }
     const r = sourceRow(s);
     const app = m.st && m.st.signinApp;
     const signedIn = (tokens(m) || []).some((t) => !t.rejected);
     const installUrl = s.status === 'auth-needed' && app && app.installUrl && signedIn ? String(app.installUrl) : '';
+    const statusColor = s.status === 'ok' ? GREEN : s.status === 'auth-needed' ? AMBER : s.status === 'offline' ? AMBER : RED;
     return {
-        icon: { vicon: r.vicon, kind: 'service', colors: r.vicon === 'warning' ? '#ffc04d,#c98a12' : '#3a4352,#232a35' },
+        icon: { vicon: r.vicon, kind: 'app', colors: SQUIRCLE, glyphColor: r.glyphColor },
         name: { text: sourceLabel(s) },
         state: { text: sourceState(s), color: r.subColor },
         facts: { items: [sourceChannel(s) && { text: sourceChannel(s) }, sourceAccount(s) && { text: sourceAccount(s) },
             typeof s.components === 'number' && { text: plural(s.components, 'component') }].filter(Boolean) },
         desc: { text: s.error ? String(s.error) : '' },
+        sourceDiagLabel: { hidden: !s.error },
+        sourceDiagPanel: { hidden: !s.error },
+        sourceDetailsLabel: { hidden: !!s.error },
+        sourceDetailsPanel: { hidden: !!s.error },
+        sourceDetailsMeta: { text: [tr("Source") + '  ' + s.id,
+            tr("Account") + '  ' + (sourceAccount(s) || String(s.type || 'unknown').toUpperCase()),
+            tr("Installed") + '  ' + (typeof s.components === 'number' ? plural(s.components, 'component') : '—')]
+            .filter(Boolean).join('\n') },
+        sourceStatusPanel: { hidden: !!installUrl },
+        sourceStatus: { text: sourceState(s), color: statusColor },
+        sourceStatusMeta: { text: [sourceChannel(s), sourceAccount(s), typeof s.components === 'number' ? plural(s.components, 'component') : '']
+            .filter(Boolean).join('\n') },
         panel: { hidden: !installUrl },
         appLabel: { text: installUrl ? tr("Install on GitHub") : '' },
         appQr: { text: installUrl },
@@ -573,12 +646,13 @@ function accountsView(m) {
     const toks = tokens(m) || [];
     const note = m.accountsNote || { text: '', error: false };
     return {
-        status: { text: note.text, color: note.error ? AMBER : DIM },
+        status: { text: note.text || accountsState(toks), color: note.error ? AMBER : DIM },
+        listPanel: { hidden: false },
         list: { items: toks.map((t) => ({ id: t.id, title: tokenLabel(t), sub: tokenState(t), subColor: t.rejected ? RED : DIM,
-            letter: tokenLabel(t)[0], colors: colors(t.id), kind: 'service', right: 'chevron',
+            vicon: 'person', colors: SQUIRCLE, glyphColor: t.rejected ? RED : SCOC_BLUE, right: 'chevron',
             act: { do: 'open', page: { name: 'confirm', kind: 'account-remove', id: t.id } } })), empty: tr("None") },
         // Sign in with GitHub only with the updater's GitHub App (state.signin)
-        signIn: m.st && m.st.signin === true ? button(tr("Sign in with GitHub"), { do: 'sign-in' }, { vicon: 'plus', style: 'primary', color: BLUE }) : hidden,
+        signIn: m.st && m.st.signin === true ? button(tr("Sign in with GitHub"), { do: 'sign-in' }, { vicon: 'plus', style: 'primary', color: RED }) : hidden,
         addToken: m.connected && m.st ? button(tr("Add token"), { do: 'add-token' }, { vicon: 'plus', style: 'outline' }) : hidden
     };
 }
@@ -592,13 +666,20 @@ function pickView(m) {
     const note = m.accountsNote || { text: '', error: false };
     const status = auth && pick.tokenNote && note.text ? note.text : probeStatus(probe);
     const failed = !!probe && probe.status !== 'ok' && !auth;
+    const opts = pickOptions(probe);
+    const statusVisible = !opts.length && !!status;
+    const statusGlyph = auth ? 'lock' : probe && probe.status === 'offline' ? 'wifi' : probe && probe.status === 'rate-limited' ? 'clock' : 'warning';
     return {
         title: { text: (probe && probe.name) || pick.repo },
-        status: { text: status, color: !probe ? BLUE : probe.status === 'ok' && !status ? DIM : AMBER },
-        list: { items: pickOptions(probe).map((o) => ({ id: o.channel, title: o.label, sub: o.sub, plain: true,
-            vicon: o.channel === 'releases' ? 'arrowDown' : o.channel === 'tags' ? 'clock' : 'route', iconColor: 'text',
+        status: { text: status, color: !probe ? BLUE : AMBER, hidden: !statusVisible },
+        statusPanel: statusVisible ? { hidden: false } : hidden,
+        statusIcon: statusVisible ? { hidden: false, vicon: statusGlyph, glyphColor: !probe ? SCOC_BLUE : AMBER } : hidden,
+        listPanel: opts.length ? { hidden: false } : hidden,
+        list: { items: opts.map((o) => ({ id: o.channel, title: o.label, sub: o.sub,
+            vicon: o.channel === 'releases' ? 'arrowDown' : o.channel === 'tags' ? 'clock' : 'route',
+            colors: SQUIRCLE, glyphColor: o.channel === 'releases' ? SCOC_BLUE : o.channel === 'tags' ? '#00A0E9' : GREEN,
             right: 'chevron', act: { do: 'pick', channel: o.channel } })), empty: '' },
-        signIn: auth && m.st && m.st.signin === true ? button(tr("Sign in with GitHub"), { do: 'sign-in' }, { vicon: 'plus', style: 'primary', color: BLUE }) : hidden,
+        signIn: auth && m.st && m.st.signin === true ? button(tr("Sign in with GitHub"), { do: 'sign-in' }, { vicon: 'plus', style: 'primary', color: RED }) : hidden,
         addToken: auth && m.connected ? button(tr("Add token"), { do: 'pick-add-token' }, { vicon: 'plus', style: 'outline' }) : hidden,
         retry: failed ? button(tr("Try again"), { do: 'pick-retry' }, { vicon: 'refresh', style: 'outline' }) : hidden
     };
@@ -657,7 +738,9 @@ function phoneView(m) {
     const web = m.connected && m.st && m.st.web && typeof m.st.web === 'object' ? m.st.web : null;
     const address = web ? phoneAddress(web, m.webText) : { qr: '', text: '' };
     return {
-        toggleRow: { items: web ? [{ id: 'phone', title: tr("Phone access"), sub: phoneState(web), plain: true, vicon: 'phone', iconColor: 'text',
+        togglePanel: web ? { hidden: false } : hidden,
+        toggleRow: { items: web ? [{ id: 'phone', title: tr("Phone access"), sub: phoneState(web),
+            subColor: web.enabled ? GREEN : DIM, vicon: 'phone', colors: SQUIRCLE, glyphColor: web.enabled ? GREEN : '#00A0E9',
             right: `toggle:${web.enabled ? 'on' : 'off'}`, act: { do: 'phone' } }] : [] },
         url: { text: address.text },
         error: { text: web && web.error ? String(web.error) : '' },
@@ -673,13 +756,19 @@ function proxyOf(m) {
 
 function proxyView(m) {
     const p = proxyOf(m) || { on: false };
+    const error = String(m.proxyNote || p.error || '').slice(0, 200);
     return {
+        rowsPanel: { hidden: false },
         rows: { items: [
-            { id: 'proxy', title: tr("Proxy"), sub: '', plain: true, vicon: 'route', iconColor: 'text',
+            { id: 'proxy', title: tr("Proxy"), sub: '', vicon: 'globe', colors: SQUIRCLE, glyphColor: p.on ? SCOC_BLUE : '#92969E',
                 right: `toggle:${p.on ? 'on' : 'off'}`, act: { do: 'proxy-toggle' } },
-            { id: 'address', title: tr("Address"), sub: p.on && p.address ? `${p.kind}://${p.address}` : tr("None"), plain: true,
-                vicon: 'wrench', iconColor: 'text', right: 'chevron', act: { do: 'proxy-edit' } }], empty: '' },
-        error: { text: String(m.proxyNote || p.error || '').slice(0, 200) }
+            { id: 'address', title: tr("Address"), sub: p.on && p.address ? `${p.kind}://${p.address}` : tr("None"),
+                subColor: p.error ? AMBER : p.on && p.address ? SCOC_BLUE : DIM,
+                vicon: 'wrench', colors: SQUIRCLE, glyphColor: p.error ? AMBER : p.on ? SCOC_BLUE : '#92969E',
+                right: 'chevron', act: { do: 'proxy-edit' } }], empty: '' },
+        errorPanel: error ? { hidden: false } : hidden,
+        errorIcon: error ? { hidden: false, vicon: 'warning', glyphColor: AMBER } : hidden,
+        error: { text: error, hidden: !error }
     };
 }
 
@@ -693,7 +782,9 @@ function statsOf(m) {
 function statsView(m) {
     const s = statsOf(m) || { on: false };
     return {
-        rows: { items: [{ id: 'stats', title: tr("Share anonymous usage statistics"), sub: '', plain: true, vicon: 'gauge', iconColor: 'text',
+        rowsPanel: { hidden: false },
+        rows: { items: [{ id: 'stats', title: tr("Share anonymous usage statistics"), sub: '', vicon: 'gauge',
+            colors: SQUIRCLE, glyphColor: s.on ? GREEN : SCOC_BLUE,
             right: `toggle:${s.on ? 'on' : 'off'}`, act: { do: 'stats-toggle' } }], empty: '' },
         about: { text: [tr("The Store sends anonymous usage statistics once a day, such as which apps and public sources are used and the head unit's software version, to help improve it. Nothing that identifies you or your car is collected."),
             tr("You can turn this off here. Questions: {0}", 'github.com/robertnisipeanu/mgu-store')].join('\n') }
@@ -771,9 +862,9 @@ function netRow(w, n) {
     const status = n.away ? tr("Saved · not in range") : n.current ? { online: tr("Online"), connected: tr("Connected"), connecting: tr("Connecting") }[w.link] || tr("Saved")
         : n.saved ? tr("Saved") : n.secure ? tr("Secured") : tr("Open");
     const act = n.away || joined ? null : n.saved || !n.secure ? { do: 'wifi-join', ssid: n.ssid } : { do: 'wifi-password', ssid: n.ssid };
-    return { id: n.ssid, title: n.ssid, sub: [status, q && q[0], joined && bandOf(w)].filter(Boolean).join(' · '), subColor: n.current ? GREEN : DIM, plain: true,
-        vicon: n.secure && !n.saved ? 'lock' : 'wifi', iconColor: q ? q[1] : DIM, act,
-        right: n.saved ? 'chip:' + tr('Forget') : act ? 'chevron' : '', chipColor: DIM,
+    return { id: n.ssid, title: n.ssid, sub: [status, q && q[0], joined && bandOf(w)].filter(Boolean).join(' · '), subColor: n.current ? GREEN : DIM,
+        vicon: n.secure && !n.saved ? 'lock' : 'wifi', colors: SQUIRCLE, glyphColor: n.current ? GREEN : q ? q[1] : DIM, act,
+        right: n.saved ? 'chip:' + tr('Forget') : act ? 'chevron' : '', chipColor: '#171A21',
         chipAct: n.saved ? { do: 'open', page: { name: 'confirm', kind: 'wifi-forget', ssid: n.ssid } } : null };
 }
 
@@ -781,8 +872,6 @@ function netRow(w, n) {
 const GROUPS = [['', 'Automatic', []], ['wifi', 'Wi-Fi', ['wifi']], ['usb', 'USB', ['usb', 'usbecm']], ['phone', 'Phone', ['rndis', 'ncm', 'iphone']]];
 const groupLabel = (g) => tr((GROUPS.find((x) => x[0] === g) || [g, g])[1]);
 const groupOf = (kind) => (GROUPS.find((x) => x[2].indexOf(kind) >= 0) || [kind])[0];
-// the Wi-Fi page's picture in its state's colour, grey otherwise
-const LIT = { [GREEN]: '#5be38e,#1f9a52', [BLUE]: '#5fb4ff,#1f5fd0', [AMBER]: '#ffc04d,#c98a12' };
 
 function wifiView(m) {
     // without the uplink's state (it restarts) the page waits, its controls off
@@ -792,18 +881,21 @@ function wifiView(m) {
     const nets = wifiNets(w);
     const scanning = scanningOf(w);
     const dbm = typeof w.signal === 'number' ? `${w.signal} dBm` : '';
+    const allow5Items = !waiting && w.enabled && typeof w.allow5ghz === 'boolean' ? [{ id: 'allow5', title: tr("Allow 5 GHz"), sub: tr("May cause CarPlay issues"), subColor: DIM,
+        vicon: 'wifi', colors: SQUIRCLE, glyphColor: w.allow5ghz ? SCOC_BLUE : '#92969E', right: `toggle:${w.allow5ghz ? 'on' : 'off'}`, act: { do: 'wifi-5ghz' } }] : [];
     return {
         subtitle: { text: !w.enabled || w.link === 'unavailable' || w.link === 'failed' ? '' : scanning ? tr("Scanning")
             : pausedLine(w) || plural(nets.length, 'network') },
+        allowPanel: allow5Items.length ? { hidden: false } : hidden,
+        netPanel: { hidden: false },
         networks: { items: nets.map((n) => netRow(w, n)),
             empty: waiting ? tr("Waiting") : !w.enabled ? tr("Not used") : w.link === 'unavailable' ? tr("Unavailable") : scanning ? tr("Scanning") : tr("No networks") },
-        icon: { vicon: 'wifi', kind: 'service', colors: LIT[s[1]] || '#7a808a,#3a3f47' },
+        icon: { vicon: 'wifi', kind: 'app', colors: SQUIRCLE, glyphColor: s[1] === DIM ? '#92969E' : s[1] },
         state: { text: s[0], color: s[1] },
         info: { text: [w.ip && `IP ${w.ip}`, dbm].filter(Boolean).join(' · ') },
         note: { text: String(m.uplinkNote || w.error || bandNote(w)).slice(0, 160) },
         // Allow 5 GHz, with an uplink that has it (mgu-uplink 0.7.6's wifi.allow5ghz)
-        allow5: { items: !waiting && w.enabled && typeof w.allow5ghz === 'boolean' ? [{ id: 'allow5', title: tr("Allow 5 GHz"), sub: tr("May cause CarPlay issues"), subColor: DIM, plain: true,
-            vicon: 'wifi', iconColor: 'text', right: `toggle:${w.allow5ghz ? 'on' : 'off'}`, act: { do: 'wifi-5ghz' } }] : [] },
+        allow5: { items: allow5Items },
         power: w.enabled ? button(tr("Don't use Wi-Fi"), { do: 'wifi-power' }, { vicon: 'wifi', style: 'outline' })
             : button(tr("Use Wi-Fi"), { do: 'wifi-power' }, { vicon: 'wifi', style: 'primary', color: GREEN, disabled: waiting }),
         scan: button(scanning ? tr("Scanning") : tr("Scan"), { do: 'wifi-scan' }, { vicon: 'refresh', style: 'outline',
@@ -816,16 +908,20 @@ function preferView(m) {
     const u = (m.connected && m.st && m.st.uplink) || {};
     const preferred = u.preferred || '';
     const using = u.device && groupOf(u.device.kind);
+    const usbPhoneItems = typeof u.usbPhone === 'boolean' ? [{ id: 'usbPhone', title: tr("Phone over USB"),
+        vicon: 'usb', colors: SQUIRCLE, glyphColor: u.usbPhone ? GREEN : '#92969E', right: `toggle:${u.usbPhone ? 'on' : 'off'}`, act: { do: 'usb-phone' } }] : [];
     return {
         status: { text: m.uplinkNote || (using ? tr("{0} through {1}", u.state === 'online' ? tr("Online") : tr("Connecting"), groupLabel(using)) : tr("Offline")),
             color: m.uplinkNote ? AMBER : DIM },
-        list: { items: GROUPS.map(([group, label]) => ({ id: group || 'auto', title: tr(label), sub: group && group === using ? tr("In use") : '', plain: true,
-            vicon: { '': 'route', usb: 'usb', wifi: 'wifi' }[group] || 'phone', iconColor: 'text',
+        listPanel: { hidden: false },
+        list: { items: GROUPS.map(([group, label]) => ({ id: group || 'auto', title: tr(label), sub: group && group === using ? tr("In use") : '',
+            vicon: { '': 'route', usb: 'usb', wifi: 'wifi' }[group] || 'phone',
+            colors: SQUIRCLE, glyphColor: group === preferred ? GREEN : SCOC_BLUE,
             right: group === preferred ? 'chip:' + tr('Preferred') : '', chipColor: GREEN,
             act: group === preferred ? null : { do: 'uplink-prefer', kind: group } })), empty: '' },
+        usbPanel: usbPhoneItems.length ? { hidden: false } : hidden,
         // Phone over USB, with an uplink that has it (mgu-uplink 0.7.7's usbPhone)
-        usbPhone: { items: typeof u.usbPhone === 'boolean' ? [{ id: 'usbPhone', title: tr("Phone over USB"), plain: true,
-            vicon: 'usb', iconColor: 'text', right: `toggle:${u.usbPhone ? 'on' : 'off'}`, act: { do: 'usb-phone' } }] : [] }
+        usbPhone: { items: usbPhoneItems }
     };
 }
 
@@ -854,7 +950,7 @@ function view(m) {
     case 'stats': values = statsView(m); break;
     default: screen = 'store'; values = storeView(m);
     }
-    values.nav = nav(m, tabSel);
+    values.nav = nav(m, m.tab, ['store', 'installed', 'usb', 'settings'].indexOf(screen) >= 0);
     if (values.back === undefined) {
         values.back = { act: { do: 'back' } };
     }
@@ -885,8 +981,8 @@ function icons(v, st) {
                 const g = gridView(c, o);
                 g.all.slice(g.first * g.cols, g.end * g.cols).forEach(add);
             } else if (c.gpu === 'appList') {
-                const lv = listView(c, o);
-                lv.all.slice(lv.first, lv.end).forEach(add);
+                const lv = o.style === 'cards' ? cardGridView(c, o) : listView(c, o);
+                lv.all.slice(lv.first * (lv.cols || 1), lv.end * (lv.cols || 1)).forEach(add);
             } else {
                 add(o);
             }

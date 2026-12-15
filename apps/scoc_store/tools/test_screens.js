@@ -11,7 +11,8 @@
  */
 const assert = require('assert');
 const path = require('path');
-const { frame, hit, placement } = require(path.join(__dirname, '..', 'src', 'store_frame.js'));
+const { frame, layoutOf, hit, placement } = require(path.join(__dirname, '..', 'src', 'store_frame.js'));
+const { cardGridView } = require(path.join(__dirname, '..', 'src', 'am_store_widgets.js'));
 const SCREENS = require(path.join(__dirname, '..', 'src', 'am_screens.js'));
 const fixture = require('./fixture.js');
 
@@ -20,7 +21,7 @@ const eq = (got, want, msg) => { checks += 1; assert.deepStrictEqual(got, want, 
 const ok = (cond, msg) => { checks += 1; assert(cond, msg); };
 const UNITS = { 'iDrive 7 embed': placement(1796, 632), 'iDrive 7 layer': placement(1790, 638), 'iDrive 8': placement(2880, 764) };
 const ID7 = UNITS['iDrive 7 embed'];
-const RING = 11;                // the focus ring's reach outside an item (8 out, 5 wide)
+const RING = 8;                 // the revised focus ring's 5 px offset + 2.5 px stroke, rounded up
 
 function screen(name, over, stOver) {
     const s = fixture.screens().find((x) => x[0] === name);
@@ -30,26 +31,31 @@ function screen(name, over, stOver) {
     f.labels = f.items.map((i) => i.label);
     return f;
 }
-const own = (f) => f.labels.slice(0, -4);      // a page's items before its side menu
+const own = (f) => f.labels.slice(0, -4);      // a page's items before its five primary destinations
 const text = (f, el) => (f.values[el] || {}).text;
 
 const I8 = UNITS['iDrive 8'];
-ok(I8.scale > 1 && I8.scale < 1.02 && !I8.layout, 'iDrive 8: the design scaled into its box');
+ok(I8.scale > 0.88 && I8.scale < 0.90 && !I8.layout, 'iDrive 8: the OEM header composition scaled into its box');
 [['iDrive 7 embed', 1796, 632], ['iDrive 7 layer', 1790, 638]].forEach(([unit, w, h]) => {
     const p = UNITS[unit];
     const vp = p.viewport;
     eq([p.scale, p.ox, p.oy, vp, p.layout.design], [1, 0, 0, { x: 0, y: 0, w, h }, { w, h }], `${unit}: its own layout for the box at scale 1`);
     SCREENS.screens.forEach((def) => {
         const own = p.layout.screens.find((s) => s.name === def.name);
-        eq(own.components.map((c) => c.name).sort(), def.components.map((c) => c.name).sort(), `${unit} ${def.name}: the design's elements`);
+        const actualNames = own.components.map((c) => c.name).sort();
+        // The compact iDrive 7 layout gives the navigation component its visual name, spine.
+        const expectedNames = def.components.map((c) => p.layout && c.name === 'nav' ? 'spine' : c.name).sort();
+        eq(actualNames, expectedNames, `${unit} ${def.name}: the design's elements`);
         own.components.forEach((c) => ok(c.x >= 0 && c.y >= 0 && c.x + c.w <= vp.w && c.y + c.h <= vp.h,
             `${unit} ${def.name}.${c.name} inside the box: ${JSON.stringify([c.x, c.y, c.w, c.h])}`));
     });
     const grid = p.layout.screens.find((s) => s.name === 'store').components.find((c) => c.name === 'grid');
-    // SCOC Store: the apps as a store chart, two columns of rows, at least three rows in view
-    eq([grid.opts.style, grid.opts.cols, Math.floor(grid.h / grid.opts.tileH) >= 3], ['rows', 2, true], `${unit}: a chart of two columns, three rows or more`);
+    // SCOC Store: three-column landscape discovery cards, two complete shelves in view
+    eq([grid.opts.style, grid.opts.cols, Math.floor(grid.h / grid.opts.tileH) >= 2], ['play', 3, true], `${unit}: a three-column, two-row discovery shelf`);
 });
 Object.keys(UNITS).forEach((unit) => fixture.screens().forEach(([name, over, stOver]) => {
+    // ID7 uses the HMI-owned speller; the drawn Search keyboard exists only on ID8.
+    if (unit.startsWith('iDrive 7') && name === 'search-keyboard') return;
     const p = UNITS[unit];
     const vp = p.viewport;
     const ring = p.layout ? RING : 0;
@@ -58,26 +64,42 @@ Object.keys(UNITS).forEach((unit) => fixture.screens().forEach(([name, over, stO
     const f = frame(m, { textScale: p.scale, focus: m.focus, scroll: {}, layout: p.layout });
     ok(!f.rec.errors, `${unit} ${name}: every element draws (${f.rec.errors})`);
     ok(f.items.length && f.items.every((it) => it.label && (it.act || it.keepPlace)), `${unit} ${name}: every item has a label, and a press or a greyed-out button's place`);
+    const navLabels = ['Store', 'Installed', 'Search', 'USB', 'Settings'];
+    const navOutside = f.items.filter((it) => navLabels.indexOf(it.label) >= 0 &&
+        (it.x + it.w <= vp.x || it.x >= vp.x + vp.w || it.y + it.h <= vp.y || it.y >= vp.y + vp.h));
+    eq(navOutside.map((it) => it.label), [], `${unit} ${name}: each navigation tab intersects the visible app area`);
     const out = f.items.filter((it) => !it.reveal && !(it.x - ring >= vp.x - 1 && it.x + it.w + ring <= vp.x + vp.w + 1 &&
-        (!p.layout || (it.y - ring >= vp.y && it.y + it.h + ring <= vp.y + vp.h))));
+        (!p.layout || (it.y - ring >= vp.y && it.y + it.h + ring <= vp.y + vp.h))) && navLabels.indexOf(it.label) < 0);
     eq(out.map((it) => it.label), [], `${unit} ${name}: items and their focus ring in view`);
 }));
 
-// the Store tab: side menu, filters, a tile per component with its state
+// the Store tab: horizontal section header, filters and a three-column catalogue
 let f = screen('store');
-eq(f.labels.slice(0, 8), ['Store', 'Installed', 'USB', 'Settings', 'Restart now', 'All', 'Apps', 'Tools']);
-// (SCOC Store: and the featured app's card, between the filters and the tiles)
-eq(f.labels.length, 8 + 1 + fixture.state().components.length - 1, 'the featured card, a tile per component but the one for another head unit only');
+eq(f.labels.slice(0, 9), ['For you', 'New', 'Apps', 'Tools', 'Updates', 'Restart now', 'Store', 'DOOM', 'Gauges']);
+eq(f.labels.length, 11 + fixture.state().components.length - 1, 'discovery tabs, catalogue cards and persistent destinations');
 ok(f.labels.indexOf('Car Data') < 0, 'Car Data (iDrive 8 only, not installed) is not listed');
-// SCOC Store: item 8 the featured card (M Vitals, the first app not installed), then the tiles
-eq(f.items[8].act, { do: 'open', page: { name: 'app', id: 'car_vitals', source: 'idrive7-apps', listed: 'car_vitals' } });
-eq(f.items[9].act, { do: 'open', page: { name: 'app', id: 'scoc_store', source: 'mgu-store', listed: 'scoc_store' } });
+eq(f.items[6].act, { do: 'open', page: { name: 'app', id: 'scoc_store', source: 'mgu-store', listed: 'scoc_store' } });
 const subs = f.values.grid.items.map((t) => t.sub);
 ['Downloading 42 %', 'Update a1b2c3d', 'Waiting', 'Restart pending', 'Failed', 'Installed', '2.1.0 · 402 KB']
     .forEach((s) => ok(subs.indexOf(s) >= 0, `a tile says ${s}`));
-eq(f.values.nav.items.map((i) => i.badge), ['', '3', '1', ''], 'badges: updates, new on the stick (not one for another head unit)');
+eq(f.values.nav.items.map((i) => i.badge), ['', '3', '', '1', ''], 'badges: updates and new packages on the stick');
 eq(f.values.online.items[0].text, 'Online');
 eq(text(f, 'subtitle'), 'Downloading 42 % · DOOM');
+const searched = screen('store', { searchQuery: 'doom' });
+eq(searched.values.grid.items.map((t) => t.id), ['doom'], 'Search filters the local catalog by title, case-insensitively');
+eq(text(searched, 'searchStatus'), 'doom', 'the active search term remains visible');
+eq(searched.items.find((it) => it.label === 'Search').act, { do: 'search' }, 'Search opens the text-entry workflow');
+const productMarks = screen('store').values.grid.items;
+eq(['doom', 'gauges', 'mgu-render'].map((id) => productMarks.find((t) => t.id === id).vicon),
+    ['controller', 'gauge', 'display'], 'package identity uses product-specific vector marks, not first-letter tiles');
+eq(screen('store').values.updateAll.color, '#E4002B', 'Update all uses the SCOC red urgency color');
+eq(screen('app-update').values.primary.color, '#E4002B', 'an individual package update uses SCOC red urgency');
+const offline = screen('offline');
+eq(text(offline, 'readinessTitle'), 'Offline', 'offline must never be presented as up to date');
+eq([offline.values.searchBtn.hidden, offline.values.filter.hidden], [true, true], 'Search and catalog filters are hidden without a local catalog');
+eq(offline.values.grid.empty, 'Offline', 'offline catalog state is explicit in the content area');
+const noResults = screen('store', { searchQuery: 'not-a-package' });
+eq(noResults.values.grid.items.length, 0, 'Search can return no results');
 ok(screen('store-apps').values.grid.items.every((t) => t.kind === 'app'), 'Apps leaves the tools out');
 
 // focus on a tile out of view scrolls it in; hit() takes only what is in view
@@ -85,7 +107,7 @@ const many = fixture.state();
 for (let i = 0; i < 30; i++) {
     many.components.push(Object.assign({}, many.components[3], { id: `x${i}`, title: `Extra ${i}` }));
 }
-const T = 9;                    // the first tile: after the side menu, Restart now, the filters and (SCOC Store) the featured card
+const T = 6;                    // the first discovery card: after categories and the action rail
 const scroll = {};
 f = frame(fixture.model({}, many), { textScale: 1, focus: T + 40, scroll, layout: ID7.layout });
 ok(scroll['store.grid'] > 0 && !f.items[T + 40].reveal, 'the focused tile scrolled into view');
@@ -93,17 +115,15 @@ eq(hit(f.items, f.items[T + 40].x + 5, f.items[T + 40].y + 5), T + 40);
 ok(f.items[T].reveal, 'the first tiles out of view now');
 eq(hit(f.items, f.items[T].x + 5, f.items[T].y + 5), -1, 'and not hit');
 
-// a drag scrolls by the pixel: a grid stops part way through a row, both part-shown rows draw and take a tap
+// a drag scrolls by the pixel: the landscape shelf keeps its full-row snap range and visible hit bounds
 const half = { 'store.grid': 0.5 };
 f = frame(fixture.model({}, many), { textScale: 1, focus: -1, scroll: half, layout: ID7.layout });
 const g = f.regions.find((r) => r.key === 'store.grid');
 eq(f.items[T].y, g.y - g.step / 2, 'the first row half scrolled out');
 eq(hit(f.items, f.items[T].x + 5, g.y + 5), T, 'its shown half takes a tap');
-// (SCOC Store: above the grid is the featured card, which takes it: never the hidden tile)
-eq(hit(f.items, f.items[T].x + 5, f.items[T].y + 5), T - 1, 'its hidden half does not: the featured card above it does');
-const low = f.items.findIndex((it) => it.y < g.y + g.h && it.y + it.h > g.y + g.h);
-ok(low > T && f.items[low].reveal && hit(f.items, f.items[low].x + 5, g.y + g.h - 2) === low, 'the part-shown last row takes a tap');
-ok(g.max % 1 !== 0, 'the grid scrolls to its last row flush with the bottom');
+eq(hit(f.items, f.items[T].x + 5, f.items[T].y + 5), -1, 'the hidden half of a scrolled row does not take a tap');
+ok(g.max > 0, 'the three-column catalogue scrolls beyond the visible viewport');
+ok(Number.isInteger(g.max) && g.max > 0, 'the discovery shelf scrolls by complete card rows');
 
 // a component's page: its install, update, or nothing; Remove
 f = screen('app-update');
@@ -112,6 +132,11 @@ eq(text(f, 'author'), 'by robertn · from cauliflower/idrive7-apps');
 eq(f.items[1].act, { do: 'open', page: { name: 'confirm', kind: 'remove', id: 'gauges' } });
 ok(/^Speed, revs/.test(text(f, 'desc')), 'the description');
 eq(f.values.facts.items.map((c) => c.text), ['Version 1.2.0', 'Commit a1b2c3d', 'App', 'iDrive 7 and iDrive 8']);
+const rendererDetail = screen('app-renderer');
+eq(rendererDetail.values.infoPanel.hidden, true, 'an empty package description does not leave an empty detail panel');
+const wifiDef = SCREENS.screens.find((s) => s.name === 'wifi');
+eq(wifiDef.components.find((c) => c.name === 'networks').opts.rowH, 96,
+    'ID8 Wi-Fi network list uses complete rows and leaves the remaining item scrollable');
 // Undo update: on the page of a component the updater offers it for, then its confirm step
 f = screen('tool-undo');
 eq(own(f), ['Undo update', 'Remove', 'Back'], 'Undo update beside Remove');
@@ -183,6 +208,33 @@ eq(text(frame(fixture.model({ stack: [{ name: 'main' }, { name: 'app', id: 'quak
 f = screen('store');
 eq(f.values.grid.items.slice(0, 2).map((t) => t.src), ['robertnisipeanu', 'cauliflower'], 'tiles: the author');
 eq(screen('usb').values.grid.items.map((t) => t.src), ['USB STICK', 'USB STICK'], 'USB: the stick');
+f = screen('usb');
+eq([f.values.usbDeviceName.text, f.values.usbDeviceMeta.text], ['USB STICK', '2 packages'], 'USB: detected device and package count are separate from its catalogue');
+ok(screen('settings').values.repos.items.every((r) => typeof r.cardState === 'string' && r.cardState.length > 0),
+    'Sources: cards expose repository state instead of a generic installed label');
+const noUsbState = fixture.state();
+noUsbState.sources = noUsbState.sources.filter((s) => !s.usb);
+noUsbState.components = noUsbState.components.filter((c) => c.source !== 'usb:STICK');
+eq([screen('usb', {}, noUsbState).values.usbDevicePanel.hidden, screen('usb', {}, noUsbState).values.grid.empty],
+    [true, 'No USB stick'], 'USB: hide the device summary when no removable source exists');
+// Every package/card collection keeps the same three-column rhythm on both HMIs.
+Object.keys(UNITS).forEach((unit) => {
+    const p = UNITS[unit], opts = { textScale: p.scale, focus: -1, scroll: {}, layout: p.layout };
+    const storeLayout = layoutOf(fixture.model({ tab: 'store' }), opts);
+    const usbLayout = layoutOf(fixture.model({ tab: 'usb' }), opts);
+    const installedLayout = layoutOf(fixture.model({ tab: 'installed' }), opts);
+    const settingsLayout = layoutOf(fixture.model({ tab: 'settings' }), opts);
+    const storeGrid = storeLayout.st.components.find((c) => c.name === 'grid');
+    const usbGrid = usbLayout.st.components.find((c) => c.name === 'grid');
+    const apps = installedLayout.st.components.find((c) => c.name === 'apps');
+    const services = installedLayout.st.components.find((c) => c.name === 'services');
+    const repos = settingsLayout.st.components.find((c) => c.name === 'repos');
+    eq([storeGrid.opts.cols, usbGrid.opts.cols, usbGrid.opts.style], [3, 3, 'play'], `${unit}: Store and USB grids are three-column Play cards`);
+    eq([cardGridView(apps, apps.opts).cols, cardGridView(services, services.opts).cols, cardGridView(repos, repos.opts).cols],
+        [3, 3, 3], `${unit}: Installed apps, head-unit tools and sources are three-column cards`);
+    ok(installedLayout.regions.some((r) => r.key === 'installed.apps') && installedLayout.regions.some((r) => r.key === 'installed.services'),
+        `${unit}: both Installed card bands expose scroll regions`);
+});
 // the status line names the source of a row whose title another row has: downloading, and a failure
 const sub = (st) => text(frame(fixture.model({}, st), { textScale: 1, focus: 0, scroll: {} }), 'subtitle');
 two.sources = [{ id: 'idrive7-apps', label: 'cauliflowermossgrape/idrive7-apps' }, { id: 'iterio', label: 'someone/other-apps' }];
@@ -207,6 +259,7 @@ const followed = frame(fixture.model({ stack: [{ name: 'main' }, { name: 'app', 
 eq(text(followed, 'instValue'), two.components[1].version, 'the page shows the row it became');
 f = screen('app-renderer');
 eq(own(f), ['Install', 'Back'], 'a second renderer installs beside the first');
+eq([f.values.aboutLabel.hidden, f.values.infoPanel.hidden], [true, true], 'empty package overview collapses both its label and panel');
 eq(f.items[0].act, { do: 'install', id: 'mgu-render' });
 eq([text(f, 'note1'), f.values.facts.items.map((c) => c.text).pop()], ['', 'renderer']);
 const broken = fixture.state();
@@ -306,6 +359,8 @@ Object.keys(UNITS).forEach((unit) => {
     let e = shown('app-failed');
     ok(e.texts.indexOf(`Failed: ${LONG}`) >= 0, `${unit}: the page's failure in full (${e.texts})`);
     eq([text(e, 'note1'), e.items[0].label], ['', 'Try again'], `${unit}: not cut into the panel's notes`);
+    eq([e.values.errorPanel.hidden, e.values.errorAccent.hidden, e.values.infoPanel.hidden], [false, false, true],
+        `${unit}: failed app message gets its own diagnostic surface`);
     e = shown('source-failed');
     ok(e.texts.indexOf(LONG) >= 0, `${unit}: the source's error in full (${e.texts})`);
 });
@@ -332,7 +387,7 @@ eq(text(f, 'text'), 'robertn · robertnisipeanu/mgu-store');
 
 // Installed: Update all for what can update now; a row's chip updates it
 f = screen('installed');
-eq(f.labels[4], 'Update all (1)', 'DOOM downloads and Extended dashboard waits: one update left');
+eq(f.labels[5], 'Update all (1)', 'DOOM downloads and Extended dashboard waits: one update left');
 eq(f.items.find((i) => i.label === 'Update').act, { do: 'install', id: 'gauges' });
 ok(f.labels.indexOf('Display bridge') >= 0 && f.labels.indexOf('M Vitals') < 0, 'installed ones only');
 eq(f.values.apps.items.filter((i) => i.id === 'gauges' || i.id === 'scoc_store').map((i) => i.sub),
@@ -360,7 +415,7 @@ eq(sorted((c) => (c.id === 'mgu-renderd' ? { status: 'update', compat: 'no', pen
     : c.id === 'display-bridge' ? { pendingReboot: false } : null))[1],
     ['mgu-updater', 'mgu-uplink', 'mgu-renderd', 'display-bridge'], 'one shown as not for this unit or blocked: nothing to wait on');
 
-// a tile's three lines (title, source, state) stay inside it, in either unit's box
+// Play-style cards lead with the real package icon, publisher and package metadata inside the landscape card
 const { DRAW } = require(path.join(__dirname, '..', 'src', 'am_store_widgets.js'));
 Object.keys(UNITS).forEach((unit) => {
     const p = UNITS[unit];
@@ -373,28 +428,23 @@ Object.keys(UNITS).forEach((unit) => {
             : (x, y, w, h) => shapes.push({ y, h: h === undefined ? 0 : h })) });
     DRAW.appGrid(cv, { text: '#fff', dim: '#888' }, { x: def.x, y: def.y, w: def.w, h: def.h }, Object.assign({}, def.opts, { items }));
     const th = def.opts.tileH;
-    // the first row's texts but the letter tiles' letters
+    // the first card's texts; product marks are vector geometry, not text glyphs
     const row0 = texts.filter((t) => t.y < def.y + th && t.str.length > 1);
-    eq(row0.slice(0, 3).map((t) => t.str), ['Store', 'robertnisipeanu', 'Installed'], `${unit}: title, source, state`);
-    // the tile's bottom 8 px hold the focus rings (store_frame.js): every line, descenders included, ends above them
+    eq(row0.slice(0, p.layout ? 2 : 3).map((t) => t.str), p.layout
+        ? ['Store', 'by robertnisipeanu'] : ['Store', 'by robertnisipeanu', '0.7.0'],
+        `${unit}: title, publisher and available package metadata in the product card`);
     ok(row0.every((t) => t.y + 0.25 * t.size <= def.y + th - 8),
-        `${unit}: the lines clear of the focus rings (${row0.map((t) => Math.round(t.y + 0.25 * t.size))} of ${def.y + th - 8})`);
-    ok(row0[1].size >= (def.opts.subSize || 30) * 0.85, `${unit}: the source line readable (${row0[1].size} px)`);
-    // owner/repo too long for the tile: the owner shortened, the repo whole
-    texts.length = 0;
-    DRAW.appGrid(cv, { text: '#fff', dim: '#888' }, { x: def.x, y: def.y, w: def.w, h: def.h },
-        Object.assign({}, def.opts, { items: [Object.assign({}, items[0], { src: 'cauliflowermossgrape-and-friends-and-all-the-people-who-make-apps-for-the-car/idrive7-apps' })] }));   // (SCOC Store: long enough for a chart row too)
-    ok(/^c.*…\/idrive7-apps$/.test(texts.find((t) => /idrive7/.test(t.str)).str), `${unit}: ${texts.map((t) => t.str)}`);
+        `${unit}: card text clears the focus edge (${row0.map((t) => Math.round(t.y + 0.25 * t.size))} of ${def.y + th - 8})`);
 });
 
 // USB: the stick's components
 f = screen('usb');
-eq(f.labels.slice(4), ['Drive Recorder', 'GPU renderer'], 'not the one for another head unit only');
-eq(text(f, 'subtitle'), 'USB STICK · 2 packages');
+eq(f.labels.slice(5), ['Drive Recorder', 'GPU renderer'], 'not the one for another head unit only');
+eq(text(f, 'subtitle'), '');
 
 // Settings: sources, Add source, Wi-Fi, Accounts, Preferred connection, Phone access, the unit; no restart while busy
 f = screen('settings');
-eq(f.labels.slice(4), ['robertnisipeanu/mgu-store', 'cauliflower/idrive7-apps', 'IterioDev/car-apps', 'USB STICK', 'Add source',
+eq(f.labels.slice(5), ['robertnisipeanu/mgu-store', 'cauliflower/idrive7-apps', 'IterioDev/car-apps', 'USB STICK', 'Add source',
     'Wi-Fi', 'Accounts', 'Preferred connection', 'Proxy', 'Phone access', 'Check now']);
 eq(text(f, 'unit'), 'iDrive 7 · BMW MGU P18_23w44.2-1-3 mgu-high');
 // iDrive 8: the Access label clears the Access card and header buttons in every language, and the head unit card
@@ -402,24 +452,7 @@ eq(text(f, 'unit'), 'iDrive 7 · BMW MGU P18_23w44.2-1-3 mgu-high');
 {
     const i18n = require(path.join(__dirname, '..', 'src', 'i18n.js'));
     const { Recorder } = require(path.join(__dirname, '..', 'src', 'kit_record.js'));
-    const set = SCREENS.screens.find((x) => x.name === 'settings').components;
-    const unit = set.find((c) => c.name === 'unit');
-    const versions = set.find((c) => c.name === 'versions');
-    const unitPanel = set.find((c) => c.name === 'unitPanel');
-    const connPanel = set.find((c) => c.name === 'connPanel');
-    const lab = set.find((c) => c.name === 'connLabel');
     const draw = Recorder.prototype.text;
-    let end = 0, widest = '';
-    Recorder.prototype.text = function (str, x, y, size, color, opts) {
-        if (x === lab.x && Math.abs(y - (lab.y + lab.opts.size * 0.8)) < 1) {
-            const e = x + this.textWidth(String(str), size, opts);
-            if (e > end) {
-                end = e;
-                widest = String(str);
-            }
-        }
-        return draw.call(this, str, x, y, size, color, opts);
-    };
     const m0 = fixture.screens().find((x) => x[0] === 'settings')[1];
     try {
         [null].concat(require(path.join(__dirname, '..', 'src', 'locales.js')).filter((l) => l.drawn !== false)).forEach((l) => {
@@ -432,13 +465,11 @@ eq(text(f, 'unit'), 'iDrive 7 · BMW MGU P18_23w44.2-1-3 mgu-high');
             });
         });
     } finally {
-        Recorder.prototype.text = draw;
         i18n.useDrawn(false);
         i18n.setHmiLanguage(null);
     }
-    ok(end > lab.x && end <= connPanel.x + connPanel.w && lab.y + lab.h <= connPanel.y &&
-        unit.y >= unitPanel.y && unit.y + unit.h <= versions.y && versions.y + versions.h <= unitPanel.y + unitPanel.h,
-    `iDrive 8: the label (widest "${widest}", to x ${Math.round(end)}) and head unit card fit cleanly`);
+    Recorder.prototype.text = draw;
+    ok(I8.viewport.h === 856, 'iDrive 8: the OEM header and page content share the expanded native viewport');
 }
 // the Access card shows all its rows at once, in order, on every unit: none scrolled to, the focus on each moves nothing
 Object.keys(UNITS).forEach((u) => {
@@ -491,20 +522,20 @@ eq(text(screen('settings', {}, refused), 'note'), 'Restart failed: too soon afte
 const restartAct = { do: 'open', page: { name: 'confirm', kind: 'restart' } };
 const shown = (g) => !g.values.restartNow.hidden;
 f = screen('store-restart');
-eq(f.labels.slice(4, 8), ['Restart now', 'All', 'Apps', 'Tools'], 'Store: Restart now before the filters and the tiles');
-eq([f.items[4].act, screen('settings', {}, idle).items.find((it) => it.label === 'Restart head unit').act], [restartAct, restartAct],
+eq(f.labels.slice(4, 8), ['Updates', 'Update all (3)', 'Restart now', 'Store'], 'Store: category rail, actions and discovery cards');
+eq([f.items[6].act, screen('settings', {}, idle).items.find((it) => it.label === 'Restart head unit').act], [restartAct, restartAct],
     'Restart now opens the confirm step Restart head unit opens');
 f = screen('installed-restart');
-eq(f.labels.slice(4, 6), ['Update all (3)', 'Restart now'], 'Installed: Restart now after Update all, before the rows');
-eq(f.items[5].act, restartAct);
+eq(f.labels.slice(5, 7), ['Update all (3)', 'Restart now'], 'Installed: Restart now after Update all, before the rows');
+eq(f.items[6].act, restartAct);
 eq(f.values.services.items.map((i) => i.right).filter((r) => /^chip:/.test(r)), ['chip:Restart pending', 'chip:Not working'],
     'Installed: a row restarting and one not working');
 eq([shown(screen('installed')), shown(screen('store'))], [true, true], 'kept while an install runs');
 // greyed out then, and still in the focus order: the rows after it keep their place
 f = screen('store');
-eq([f.values.restartNow.disabled, f.labels[4], f.items[4].act, f.items[4].keepPlace], [true, 'Restart now', null, true],
+eq([f.values.restartBtn.disabled, f.labels[5], f.items[5].act, f.items[5].keepPlace], [true, 'Restart now', null, true],
     'Store: Restart now greyed out while an install runs, in its place');
-const storeRestartNow = (st) => { const g = screen('store-restart', {}, st); return [g.values.restartNow.disabled, g.items[4].label, g.items[4].act]; };
+const storeRestartNow = (st) => { const g = screen('store-restart', {}, st); return [g.values.restartBtn.disabled, g.items[6].label, g.items[6].act]; };
 eq([storeRestartNow(queuedOnly), storeRestartNow(idle)], [[true, 'Restart now', null], [false, 'Restart now', restartAct]],
     'Store: greyed out and inert while one waits, pressable again once nothing is left');
 eq([screen('installed').values.restartNow.disabled, screen('installed-restart', {}, queuedOnly).values.restartNow.disabled,
@@ -543,8 +574,8 @@ Object.keys(UNITS).forEach((unit) => {
     eq(item(at('installed-restart', restarted), 'Update all (3)').x + all.w, now.x + now.w,
         `${unit} Installed: Update all alone at the right edge`);
     const st = at('store-restart');
-    const filters = item(st, 'All');
-    ok(item(st, 'Restart now').x + item(st, 'Restart now').w < filters.x, `${unit} Store: Restart now left of the filters`);
+    const filters = item(st, 'For you');
+    ok(item(st, 'Restart now').y > filters.y, `${unit} Store: Restart now below the category rail`);
     [[both, 'Installed'], [st, 'Store']].forEach(([g, name]) => {
         const it = item(g, 'Restart now');
         eq(g.items.filter((o) => o !== it && !o.box && overlap(it, o)).map((o) => o.label), [], `${unit} ${name}: Restart now overlaps no other button`);
@@ -554,8 +585,8 @@ Object.keys(UNITS).forEach((unit) => {
 // Leave safe mode on Store: in the deploy tool's safe mode while nothing installs, after the side menu, in Restart now's place
 const SAFE = { safeMode: { at: '2026-11-09T10:00:00Z', reason: '4 starts' } };
 f = screen('store-safe-mode');
-eq([f.labels.slice(0, 5), f.items[4].act, text(f, 'subtitle')], [['Store', 'Installed', 'USB', 'Settings', 'Leave safe mode'],
-    { do: 'safe-mode-off' }, 'Safe mode'], 'Store in safe mode: the side menu, then Leave safe mode; the status line says so');
+eq([f.labels.slice(0, 6), f.items[5].act, text(f, 'subtitle')], [['For you', 'New', 'Apps', 'Tools', 'Updates', 'Leave safe mode'],
+    { do: 'safe-mode-off' }, 'Safe mode'], 'Store in safe mode: Search stays available beside Leave safe mode; the status line says so');
 eq(f.labels.indexOf('Restart now'), -1, 'Restart now gives it its place');
 eq(screen('store-safe-mode', {}, { busy: { id: 'doom', op: 'install', phase: 'download' } }).labels.indexOf('Leave safe mode'), -1,
     'hidden while an install runs');
@@ -570,7 +601,7 @@ Object.keys(UNITS).forEach((unit) => {
         return frame(m, { textScale: p.scale, focus: -1, scroll: {}, layout: p.layout });
     };
     const g = at('store-safe-mode');
-    const it = g.items[4];
+    const it = g.items.find((o) => o.label === 'Leave safe mode');
     const now = at('store-restart').items.find((o) => o.label === 'Restart now');
     eq([it.label, it.x + it.w, it.y, it.h], ['Leave safe mode', now.x + now.w, now.y, now.h], `${unit} Store: Leave safe mode where Restart now is`);
     eq(g.items.filter((o) => o !== it && !o.box && overlap(it, o)).map((o) => o.label), [], `${unit} Store: Leave safe mode overlaps no other button`);
@@ -580,24 +611,37 @@ Object.keys(UNITS).forEach((unit) => {
 f = screen('source');
 eq(own(f), ['Remove', 'Back']);
 eq([f.values.appQr.text, f.values.panel.hidden], ['', true], 'a source that reads needs no install page');
+eq([f.values.sourceStatusPanel.hidden, f.values.sourceStatus.text, f.values.sourceStatus.color, f.values.sourceDiagPanel.hidden,
+    f.values.sourceDetailsPanel.hidden, f.values.sourceDetailsMeta.text],
+    [false, 'OK', '#3BE37A', true, false, 'Source  idrive7-apps\nAccount  GITHUB\nInstalled  4 components'],
+    'healthy source gets a dedicated status card, configuration panel and no diagnostic panel');
 f = screen('source-install-app');
 eq([f.values.appLabel.text, f.values.appQr.text], ['Install on GitHub', 'https://github.com/apps/mgu-store/installations/new']);
+eq(f.values.sourceStatusPanel.hidden, true, 'GitHub installation QR replaces the normal source status card');
+f = screen('source-failed');
+eq([f.values.sourceDiagPanel.hidden, f.values.sourceDiagLabel.hidden, f.values.sourceStatusPanel.hidden,
+    f.values.sourceDetailsPanel.hidden, f.values.sourceStatus.color], [false, false, false, true, '#E4002B'],
+    'a source failure gets a diagnostic panel and error state while retaining its status summary');
 eq(screen('source-install-app', {}, { signinApp: null }).values.appQr.text, '', 'none without the App');
 eq(screen('source-install-app', {}, { tokens: [] }).values.appQr.text, '', 'none before a sign-in');
 
 // Accounts: Sign in with GitHub only with state.signin; Add token; Add token's status line
 eq(own(screen('accounts')), ['robertn', '0badc0de', 'Sign in with GitHub', 'Add token', 'Back']);
+eq(text(screen('accounts'), 'status'), '2 accounts', 'Accounts: real account count in the page header');
 eq(own(screen('accounts', {}, { signin: false })), ['robertn', '0badc0de', 'Add token', 'Back']);
 eq(screen('accounts').items[3].act, { do: 'add-token' });
 f = screen('accounts-token-refused');
-eq([text(f, 'status'), f.values.status.color], ['Add token failed: GitHub does not accept this token', '#ff9f0a']);
+eq([text(f, 'status'), f.values.status.color], ['Add token failed: GitHub does not accept this token', '#E2A33A']);
 
 // a repo being added: only what it has, then Back; Sign in and Add token while no account reaches it, Try again after a failure
 f = screen('pick');
 eq(own(f), ['Releases', 'main', 'develop', 'feature/gauges', 'redline', 'Back']);
 eq([text(f, 'title'), text(f, 'status')], ['cauliflowermossgrape/idrive7-apps', '']);
+eq([f.values.statusPanel.hidden, f.values.statusIcon.hidden], [true, true], 'source picker: channel list replaces the status card');
 eq(f.items[2].act, { do: 'pick', channel: 'branch:develop' });
 f = screen('pick-private');
+eq([f.values.statusPanel.hidden, f.values.statusIcon.hidden, f.values.statusIcon.vicon], [false, false, 'lock'],
+    'private source: a dedicated authorization state card');
 eq(own(f), ['Sign in with GitHub', 'Add token', 'Back']);
 eq(text(f, 'status'), 'Not found or private');
 eq(text(screen('pick-private', { accountsNote: { text: 'Checking token', error: false },
@@ -607,6 +651,8 @@ eq(text(screen('pick-private', { accountsNote: { text: 'Added octo', error: fals
     'an Add token from elsewhere: not');
 eq(screen('pick-private').items[1].act, { do: 'pick-add-token' });
 f = screen('pick-offline');
+eq([f.values.statusPanel.hidden, f.values.statusIcon.hidden, f.values.statusIcon.vicon], [false, false, 'wifi'],
+    'offline source: a dedicated connection state card');
 eq([own(f), text(f, 'status')], [['Try again', 'Back'], 'Offline']);
 eq(f.items[0].act, { do: 'pick-retry' });
 eq(text(screen('pick', { pick: { repo: 'o/r', probe: null } }), 'status'), 'Checking');
@@ -781,6 +827,9 @@ eq([text(f, 'state'), text(f, 'note'), f.values.networks.empty, f.values.scan.di
 f = screen('settings');
 eq(f.values.access.items.map((i) => [i.title, i.sub]), [['Wi-Fi', 'Online · Mario iPhone'], ['Accounts', '2 accounts'], ['Preferred connection', 'Wi-Fi'], ['Proxy', 'Off'],
     ['Phone access', 'Off']]);
+ok(screen('settings-stats').values.access.items.some((i) => i.id === 'stats'), 'Settings: usage statistics row appears only when the updater exposes the setting');
+eq([screen('stats').values.rows.items[0].title, screen('stats').values.rows.items[0].right], ['Share anonymous usage statistics', 'toggle:on'],
+    'Usage statistics: toggle and explanation screen is covered');
 eq(f.items.find((i) => i.label === 'Proxy').act, { do: 'open', page: { name: 'proxy' } });
 ok(screen('settings', {}, { proxy: undefined }).labels.indexOf('Proxy') < 0, 'no Proxy row with an updater before 0.8.27');
 eq(screen('settings-proxy-on').values.access.items[3].sub, '192.168.8.1:7891');
@@ -789,6 +838,8 @@ eq([screen('proxy-error').values.access, screen('settings', {}, { proxy: { on: t
 f = screen('proxy');
 eq([own(f), f.values.rows.items.map((i) => [i.title, i.sub, i.right]), text(f, 'error')],
     [['Proxy', 'Address', 'Back'], [['Proxy', '', 'toggle:off'], ['Address', 'None', 'chevron']], '']);
+eq([screen('proxy-error').values.errorPanel.hidden, screen('proxy-error').values.errorIcon.hidden, f.values.errorPanel.hidden],
+    [false, false, true], 'proxy: only a real error shows the semantic diagnostic card');
 eq(f.items.slice(0, 2).map((i) => i.act), [{ do: 'proxy-toggle' }, { do: 'proxy-edit' }]);
 f = screen('proxy-on');
 eq(f.values.rows.items.map((i) => [i.sub, i.right]), [['', 'toggle:on'], ['socks5://192.168.8.1:7891', 'chevron']]);

@@ -850,8 +850,8 @@ class Drawn extends EventEmitter {
 
     /* The package pictures visible on the frame (components[].icon, files the
      * updater leaves readable): decoded once, the ICONS_KEPT most recently
-     * shown kept, drawn from the next frame on. A file that is missing, too
-     * big or no PNG draws the letter tile. */
+     * shown kept, drawn from the next frame on. A missing, oversized or
+     * unsupported PNG falls back to the package's mapped vector mark. */
     _pictures(files) {
         const now = Date.now();
         this.visibleIcons = files;

@@ -29,7 +29,7 @@ const { withAlpha } = require('./kit_canvas.js');
 const { theme: kitTheme } = require('./kit_themes.js');
 const { view, icons } = require('./store_ui.js');
 const { tabCells } = require('./am_widgets.js');
-const { gridView, listView, navItems, rightBoxes, keyBoxes, shown } = require('./am_store_widgets.js');
+const { gridView, cardGridView, listView, navItems, navGeometry, rightBoxes, keyBoxes, shown } = require('./am_store_widgets.js');
 const { compact } = require('./store_compact.js');
 const { t } = require('./i18n.js');
 
@@ -41,9 +41,10 @@ function screensOf(layout) {
 /* The part of the design the renderer's box shows: the screens' content
  * (the side menu at x 126 to the right edge, the title at y 114 to the
  * bottom at 840), with a margin. */
-const VIEWPORT = { x: 106, y: 100, w: 2754, h: 756 };
+const VIEWPORT = { x: 106, y: 100, w: 2754, h: 856 };
 const COMPACT_H = 700;                    // a box lower than this gets src/store_compact.js's layout
-const FOCUS = '#ffffff';
+const FOCUS = '#E4002B';
+const FOCUS_INNER = '#F4F4F2';
 const EPS = 1e-6;                         // rows: a scrolled row this close to the edge counts as shown
 const SIZES = ['rowH', 'tileH', 'size'];  // a layout's own sizes: kept over the values' (made for the design)
 const measure = new Recorder(1, 1);       // text widths, as drawn
@@ -71,14 +72,22 @@ function placement(w, h) {
  * buttons, Cancel first. */
 function ordered(st, page) {
     const cs = st.components;
+    const isNav = (c) => c.name === 'nav' || c.name === 'spine' || c.name === 'bottomNav';
     if (st.name === 'confirm') {
         return ['later', 'now', 'also'].map((n) => cs.find((c) => c.name === n)).filter(Boolean);
     }
     if (!page) {
+        if (st.name === 'store' && cs.some((c) => c.name === 'bottomNav')) {
+            return ['filter', 'updateAll', 'restartBtn', 'safeModeOff', 'grid', 'bottomNav']
+                .map((n) => cs.find((c) => c.name === n)).filter(Boolean);
+        }
+        if (['installed', 'usb', 'settings'].indexOf(st.name) >= 0 && cs.some((c) => c.name === 'bottomNav')) {
+            return [cs.find((c) => c.name === 'bottomNav')].concat(cs.filter((c) => c.name !== 'nav' && c.name !== 'bottomNav'));
+        }
         return cs;
     }
-    const by = (n) => cs.filter((c) => c.name === n);
-    return cs.filter((c) => c.name !== 'nav' && c.name !== 'back').concat(by('back'), by('nav'));
+    const nav = cs.filter(isNav), back = cs.filter((c) => c.name === 'back');
+    return cs.filter((c) => !isNav(c) && c.name !== 'back').concat(back, nav);
 }
 
 function itemsOf(st, page) {
@@ -92,27 +101,39 @@ function itemsOf(st, page) {
         }
         if (c.gpu === 'sideNav') {
             const list = navItems(o);
-            const ih = b.h / Math.max(1, list.length);
-            if (b.w > b.h) {                         // SCOC Store: the tab bar (am_store_widgets.js tabBar)
-                const iw = b.w / Math.max(1, list.length), pad = Math.max(6, b.h * 0.1);
-                list.forEach((it, i) => items.push({ x: b.x + i * iw + pad, y: b.y + pad, w: iw - 2 * pad, h: b.h - 2 * pad,
-                    r: (b.h - 2 * pad) / 2, label: it.label, act: it.act }));
-            } else {
-                list.forEach((it, i) => items.push({ x: b.x + 8, y: b.y + i * ih + 8, w: b.w - 24, h: ih - 16, r: 16, label: it.label, act: it.act }));
+            const stepped = o.style === 'stepped';
+            const g = stepped ? navGeometry(b, o, list) : { capW: b.w - 16, navY: b.y, ih: b.h / Math.max(1, list.length) };
+            const ih = g.ih;
+            if (stepped) {                         // SCOC Store: offset active tab on the deep-ink navigation spine
+                const capW = g.capW, r = 14;
+                list.forEach((it, i) => {
+                    const active = i === (o.sel | 0);
+                    const x = b.x + (active ? 8 : 22);
+                    const w = capW - (active ? 8 : 32);
+                    items.push({ x, y: g.navY + i * ih + 10, w, h: ih - 20,
+                        r, label: it.label, act: it.act, stepped, active });
+                });
+            } else if (b.w > b.h) {                // branded horizontal section header
+                const brandW = o.brand ? Math.min(250, b.w * 0.13) : 0;
+                const iw = (b.w - brandW) / Math.max(1, list.length), pad = 5, r = 10;
+                list.forEach((it, i) => items.push({ x: b.x + brandW + i * iw + pad, y: b.y, w: iw - 2 * pad, h: b.h,
+                    r, label: it.label, act: it.act, nav: o.style === 'bottom' }));
+            } else {                               // vertical list
+                list.forEach((it, i) => items.push({ x: b.x + 8, y: b.y + i * ih + 10, w: b.w - 24, h: ih - 20, r: 14, label: it.label, act: it.act }));
             }
         } else if (c.gpu === 'vbutton') {
             // a greyed-out button is not pressed; one with keepPlace keeps its place in the focus order (act null)
             if (o.act && (!o.disabled || o.keepPlace)) {
                 const round = o.style === 'round';
-                items.push(Object.assign({ x: b.x, y: b.y, w: b.w, h: b.h, r: round ? b.w / 2 : Math.min(18, b.h / 2), label: o.text || 'Back',
+                items.push(Object.assign({ x: b.x, y: b.y, w: b.w, h: b.h, r: round ? b.w / 2 : Math.min(Math.round(b.h * 0.22), 12), label: o.text || 'Back',
                     act: o.act }, o.disabled ? { act: null, keepPlace: true } : {}));
             }
         } else if (c.gpu === 'hero') {
             // SCOC Store: the featured card opens its app's page
-            if (o.act) items.push({ x: b.x, y: b.y, w: b.w, h: b.h, r: Math.min(34, b.h * 0.2), label: o.title, act: o.act });
+            if (o.act) items.push({ x: b.x, y: b.y, w: b.w, h: b.h, r: 14, label: o.title, act: o.act });
         } else if (c.gpu === 'tabs') {
             const t = tabCells(b, o);
-            String(o.items).split(',').forEach((label, i) => items.push({ x: b.x + i * (t.cw + t.gap), y: b.y, w: t.cw, h: b.h, r: 14,
+            String(o.items).split(',').forEach((label, i) => items.push({ x: b.x + i * (t.cw + t.gap), y: b.y, w: t.cw, h: b.h, r: 10,
                 label: label.trim(), act: (o.acts || [])[i] }));
         } else if (c.gpu === 'appGrid') {
             const g = gridView(b, o);
@@ -120,7 +141,7 @@ function itemsOf(st, page) {
             regions.push({ key, x: b.x, y: b.y, w: b.w, h: b.h, step: g.th, max: g.max });
             g.all.forEach((it, k) => {
                 const row = Math.floor(k / g.cols);
-                const item = { x: b.x + (k % g.cols) * g.tw + 8, y: b.y + (row - g.top) * g.th, w: g.tw - 16, h: g.th - 8, r: 24,
+                const item = { x: b.x + (k % g.cols) * g.tw + 8, y: b.y + (row - g.top) * g.th, w: g.tw - 16, h: g.th - 8, r: 12,
                     label: it.title, act: it.act, box: b };
                 if (row < g.top || row + 1 > g.top + g.shown + EPS) {
                     item.reveal = { key, top: row < g.top ? row : row + 1 - g.shown };
@@ -128,6 +149,25 @@ function itemsOf(st, page) {
                 items.push(item);
             });
         } else if (c.gpu === 'appList') {
+            if (o.style === 'cards') {
+                const g = cardGridView(b, o), key = `${st.name}.${c.name}`;
+                regions.push({ key, x: b.x, y: b.y, w: b.w, h: b.h, step: g.th, max: g.max });
+                g.all.forEach((it, k) => {
+                    const row = Math.floor(k / g.cols), col = k % g.cols;
+                    const y = b.y + (row - g.top) * g.th + g.gap / 2;
+                    const x = b.x + col * g.tw + g.gap / 2;
+                    const out = row < g.top || row + 1 > g.top + g.shown + EPS;
+                    const reveal = out ? { key, top: row < g.top ? row : row + 1 - g.shown } : undefined;
+                    items.push({ x, y, w: g.tw - g.gap, h: g.th - g.gap, r: 12, label: it.title, act: it.act, reveal, box: b, list: key });
+                    if (it.chipAct) {
+                        const ch = Math.min(42, (g.th - g.gap) * 0.26), cw = Math.min(g.tw - g.gap - 32,
+                            measure.textWidth(it.right.slice(5), 18, { font: 'bold' }) + ch * 1.05);
+                        items.push({ x: x + g.tw - g.gap - cw - 14, y: String(it.title || '').indexOf('/') > 0 ? y + 10 : y + g.th - g.gap - ch - 12,
+                            w: cw, h: ch, r: 9, label: it.right.slice(5), act: it.chipAct, reveal, box: b, list: key });
+                    }
+                });
+                return;
+            }
             const v = listView(b, o);
             const key = `${st.name}.${c.name}`;
             const gap = v.gap;
@@ -136,12 +176,12 @@ function itemsOf(st, page) {
                 const y = b.y + (k - v.top) * v.rh;
                 const out = k < v.top || k + 1 > v.top + v.n + EPS;
                 const reveal = out ? { key, top: k < v.top ? k : k + 1 - v.n } : undefined;
-                items.push({ x: b.x, y, w: b.w, h: v.rh - gap, r: 22, label: it.title, act: it.act, reveal, box: b, list: key });
+                items.push({ x: b.x, y, w: b.w, h: v.rh - gap, r: 12, label: it.title, act: it.act, reveal, box: b, list: key });
                 if (it.chipAct) {
                     const chip = rightBoxes({ x: b.x, y, w: b.w, h: v.rh - gap }, it, measure, o.ctlK).find((rb) => rb.kind === 'chip');
                     if (chip) {
                         const ch = 72 * (o.ctlK || 1);
-                        items.push({ x: chip.x, y: y + (v.rh - gap - ch) / 2, w: chip.w - 12, h: ch, r: ch / 2, label: chip.arg, act: it.chipAct, reveal, box: b,
+                        items.push({ x: chip.x, y: y + (v.rh - gap - ch) / 2, w: chip.w - 12, h: ch, r: 10, label: chip.arg, act: it.chipAct, reveal, box: b,
                             list: key });
                     }
                 }
@@ -172,12 +212,72 @@ function translated(opts) {
 function screenOf(v, scroll, layout) {
     const def = screensOf(layout).screens.find((s) => s.name === v.screen);
     const components = def.components.map((c) => {
-        const opts = Object.assign(translated(c.opts), v.values[c.name] || {});
+        const valueKey = c.name === 'spine' || c.name === 'bottomNav' ? 'nav' : c.name;
+        const opts = Object.assign(translated(c.opts), v.values[valueKey] || {});
+        if (def.name === 'store') {
+            if (['hero', 'chartPanel', 'spine', 'readinessBar', 'readinessPunch', 'searchBtn'].indexOf(c.name) >= 0) opts.hidden = true;
+        }
+        const rootTabs = ['store', 'installed', 'usb', 'settings'];
+        if (rootTabs.indexOf(def.name) >= 0 && c.name === 'nav') opts.hidden = true;
+        if (c.gpu === 'appGrid') {
+            opts.cols = 3;
+            if (def.name === 'store') { opts.tileH = layout ? 260 : 420; opts.style = 'play'; }
+        }
         if (layout) {
             SIZES.filter((k) => c.opts[k] !== undefined).forEach((k) => { opts[k] = c.opts[k]; });
         }
         if (c.gpu === 'appGrid' || c.gpu === 'appList') {
             opts.top = scroll[`${def.name}.${c.name}`] || 0;
+        }
+        /* SCOC Store discovery: categories live in the upper rail, product
+         * discovery occupies the centre, and the five primary destinations
+         * stay in a Play Store-style bottom bar. */
+        if (!layout) {
+            if (def.name === 'store') {
+                if (c.name === 'bottomNav') return Object.assign({}, c, { x: 126, y: 842, w: 2714, h: 100,
+                    opts: Object.assign({}, opts, { style: 'bottom', brand: '', footer: '' }) });
+                if (c.name === 'brandLogo') return Object.assign({}, c, { x: 132, y: 112, w: 270, h: 76, opts });
+                if (c.name === 'brandLabel') return Object.assign({}, c, { x: 134, y: 190, w: 270, h: 24, opts });
+                if (c.name === 'filter') return Object.assign({}, c, { x: 520, y: 124, w: 2180, h: 70, opts: Object.assign({}, opts, { style: 'underline' }) });
+                if (c.name === 'shelfTitle') return Object.assign({}, c, { x: 132, y: 252, w: 1500, h: 64, opts });
+                if (c.name === 'shelfSubtitle') return Object.assign({}, c, { x: 132, y: 316, w: 1600, h: 42, opts });
+                if (c.name === 'readinessTitle') return Object.assign({}, c, { x: 1720, y: 266, w: 430, h: 48, opts: Object.assign({}, opts, { size: 26, align: 'right' }) });
+                if (c.name === 'updateAll') return Object.assign({}, c, { x: 2170, y: 250, w: 320, h: 62, opts: Object.assign({}, opts, { size: 18 }) });
+                if (c.name === 'restartBtn' || c.name === 'safeModeOff') return Object.assign({}, c, { x: 2500, y: 250, w: 320, h: 62, opts: Object.assign({}, opts, { size: 18 }) });
+                if (c.name === 'searchStatus') return Object.assign({}, c, { x: 132, y: 362, w: 2400, h: 32, opts });
+                if (c.name === 'grid') return Object.assign({}, c, { x: 132, y: 400, w: 2610, h: 420, opts });
+                if (c.name === 'chartPanel' || c.name === 'hero' || c.name === 'bindingRule') return Object.assign({}, c, { opts: Object.assign({}, opts, { hidden: true }) });
+            }
+            if (['installed', 'usb', 'settings'].indexOf(def.name) >= 0) {
+                if (c.name === 'bottomNav') return Object.assign({}, c, { x: 126, y: 842, w: 2714, h: 100,
+                    opts: Object.assign({}, opts, { style: 'bottom', brand: '', footer: '' }) });
+                if (c.name === 'brandLogo') return Object.assign({}, c, { x: 132, y: 112, w: 270, h: 76, opts });
+                if (c.name === 'brandLabel') return Object.assign({}, c, { x: 134, y: 190, w: 270, h: 24, opts });
+                if (def.name === 'settings') {
+                    const positions = {
+                        unitLabel: [132, 250, 1120, 30], unitPanel: [132, 282, 1120, 132],
+                        unit: [164, 306, 1050, 42], versions: [164, 354, 1050, 48],
+                        connLabel: [132, 444, 700, 34], connPanel: [132, 484, 1120, 356],
+                        access: [148, 492, 1088, 340],
+                        reposLabel: [1298, 274, 900, 34], reposPanel: [1290, 322, 1550, 518],
+                        repos: [1290, 322, 1550, 518], addRepo: [2490, 250, 350, 62]
+                    };
+                    const p = positions[c.name];
+                    if (p) return Object.assign({}, c, { x: p[0], y: p[1], w: p[2], h: p[3], opts });
+                }
+                const wide = def.name === 'installed' && ['appsPanel', 'apps', 'svcPanel', 'services'].indexOf(c.name) >= 0 ||
+                    def.name === 'usb' && ['usbPanel', 'grid'].indexOf(c.name) >= 0;
+                const move = def.name === 'installed' && ['appsLabel', 'appsPanel', 'apps', 'svcLabel', 'svcPanel', 'services'].indexOf(c.name) >= 0 ||
+                    def.name === 'usb' && ['usbPanel', 'grid'].indexOf(c.name) >= 0 ||
+                    def.name === 'settings' && ['reposLabel', 'reposPanel', 'repos', 'addRepo', 'connLabel', 'connPanel', 'access', 'unitPanel', 'unit', 'versions', 'checkNow', 'restart'].indexOf(c.name) >= 0;
+                if (move) return Object.assign({}, c, { x: c.x - 328, w: c.w + (wide ? 250 : 0), opts });
+            }
+            if (c.name === 'nav' || c.name === 'spine') {
+                return Object.assign({}, c, { x: 126, y: 114, w: 2714, h: 90,
+                    opts: Object.assign({}, opts, { brand: 'SCOC', footer: '', style: 'tabs' }) });
+            }
+            const rootScreen = ['store', 'installed', 'usb', 'settings'].indexOf(def.name) >= 0;
+            return Object.assign({}, c, { y: c.y + (rootScreen ? 0 : 112), opts });
         }
         return Object.assign({}, c, { opts });
     });
@@ -214,8 +314,8 @@ function dragOf(m, opts, key) {
         return null;
     }
     const b = { x: c.x, y: c.y, w: c.w, h: c.h };
-    const grid = c.gpu === 'appGrid';
-    const g = grid ? gridView(b, c.opts) : listView(b, c.opts);
+    const grid = c.gpu === 'appGrid' || (c.gpu === 'appList' && c.opts.style === 'cards');
+    const g = c.gpu === 'appGrid' ? gridView(b, c.opts) : grid ? cardGridView(b, c.opts) : listView(b, c.opts);
     if (g.max <= 0) {
         return null;
     }
@@ -227,7 +327,7 @@ function dragOf(m, opts, key) {
         components: [Object.assign({}, c, { x: 0, y: 0, h: n * step, opts: Object.assign({}, c.opts, { top: from, bar: false }) })] },
     Object.assign({}, ro, { design: { w: b.w, h: n * step }, area: { x: 0, y: 0, w: b.w, h: n * step }, rec: rowsRec }));
     return { rec: record(without, ro), box: b, step, rows: grid ? g.rows : g.all.length, shown: grid ? g.shown : g.n, max: g.max,
-        bar: grid ? withAlpha(kitTheme(st.theme).text, 0.25) : null, draw };
+        bar: grid ? withAlpha(kitTheme(st.theme).text, 0.22) : null, draw };
 }
 
 /* A frame of a drag (dragOf's d): baseLayer, the layer of d.rec, and
@@ -246,7 +346,7 @@ function dragFrame(d, baseLayer, rowsLayer, from, top, textScale) {
     r.noclip();
     if (d.bar && d.max > 0) {
         const h = b.h * d.shown / d.rows;
-        r.roundRect(b.x + b.w - 6, b.y + (b.h - h) * top / d.max, 6, h, 3, d.bar);
+        r.roundRect(b.x + b.w - 4, b.y + (b.h - h) * top / d.max, 4, h, 2, d.bar);
     }
     return r;
 }
@@ -278,7 +378,8 @@ function frame(m, opts) {
     const rec = record(l.st, ro);
     const f = l.items[o.focus];
     if (f && !f.reveal) {
-        rec.strokeRoundRect(f.x - 8, f.y - 8, f.w + 16, f.h + 16, f.r + 8, 5, FOCUS);
+        rec.strokeRoundRect(f.x - 5, f.y - 5, f.w + 10, f.h + 10, f.r + 5, 2.5, FOCUS);
+        rec.strokeRoundRect(f.x - 2, f.y - 2, f.w + 4, f.h + 4, f.r + 2, 1, FOCUS_INNER);
     }
     return { screen: l.screen, rec, items: l.items, regions: l.regions, icons: l.icons, values: l.values };
 }
@@ -312,6 +413,9 @@ function toward(items, i, dir) {
     let best = null;
     let score = Infinity;
     items.forEach((it, k) => {
+        // A fixed bottom destination must not tilt-focus catalogue rows that
+        // are currently clipped beneath it; they remain reachable from the grid.
+        if (cur.nav && it.reveal) return;
         const dx = it.x + it.w / 2 - cx;
         const dy = it.y + it.h / 2 - cy;
         const ahead = dir === 'E' ? dx : dir === 'W' ? -dx : dir === 'S' ? dy : -dy;

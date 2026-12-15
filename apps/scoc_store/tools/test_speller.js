@@ -18,7 +18,7 @@ function params(entries) {
 /* A fake factory; `script(emit)` runs after start and drives notify. */
 function fakeApp(script, opts) {
     const o = opts || {};
-    const log = { created: [], started: null, unsubscribed: [] };
+    const log = { created: [], started: null, starts: [], unsubscribed: [] };
     const proxy = {
         init: () => Promise.resolve(),
         waitUntilAvailable: () => Promise.resolve(),
@@ -35,6 +35,8 @@ function fakeApp(script, opts) {
         interactionState: { getValue: () => Promise.resolve(o.state || 'READY') },
         start: (args) => {
             log.started = args;
+            log.starts.push(args);
+            if (o.rejectInput && args.startParameters.has(102)) return Promise.reject(new Error('unsupported start parameter'));
             setTimeout(() => script((state, entries) => log.cb({ interactionState: state, interactionParameters: params(entries) })), 1);
             return Promise.resolve({ UseCaseError: 'STATUS_OK' });
         }
@@ -80,6 +82,17 @@ cases.push((() => {
 cases.push((() => {
     const f = fakeApp((emit) => emit('COMPLETED', [[105, true]]));
     return spell(f.app, 'Add source').then((text) => assert.strictEqual(text, ''));
+})());
+
+// Some HMI versions reject PARAM.input as a start parameter; Search must still open without prefill.
+cases.push((() => {
+    const f = fakeApp((emit) => emit('COMPLETED', [[102, 'new query'], [105, true]]), { rejectInput: true });
+    return spell(f.app, 'Search', 'old query').then((text) => {
+        assert.strictEqual(text, 'new query');
+        assert.strictEqual(f.log.starts.length, 2);
+        assert.strictEqual(f.log.starts[0].startParameters.get(102), 'old query');
+        assert.strictEqual(f.log.starts[1].startParameters.has(102), false);
+    });
 })());
 
 // left without OK: ABORTED (Back) and FAILED resolve null, typing or not

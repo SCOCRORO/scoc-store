@@ -1,26 +1,16 @@
 'use strict';
 /**
- * The Store's screens laid out for a box under 700 px high (iDrive 7: the
- * page template's 1796 x 632, or the app area's 1790 x 638), at scale 1:
- * the same screens and element names as src/am_screens.js (App Manager 2's
- * iDrive 8 design), so src/store_ui.js gives both their values, but with a
- * one-row header (title, status, filters, online state), small margins,
- * three rows of tiles, list rows and buttons sized for the iDrive 7's text.
- *
- *   compact(w, h) -> { design: { w, h }, screens }
- *
- * Every element stays inside the box with room for the focus ring (8 px
- * out, 5 px wide).
+ * SCOC Store OEM cockpit layout for compact displays (iDrive 7). Uses the
+ * same horizontal section header and dark instrument-panel surfaces as ID8.
  */
 
-const M = 14;                 // the box's margin: the focus ring's room
-const TAB_H = 80;             // SCOC Store: the floating tab bar at the bottom (the menu), its height
-const TAB_W = 720;
-const NAV_ITEMS = 'Store, grid\nInstalled, check\nUSB, usb\nSettings, gear';
+const M = 14;                 // outer margin: focus-ring room
+    const NAV_ITEMS = 'Store, grid\nInstalled, check\nSearch, search\nUSB, usb\nSettings, gear';
 const TEXT = 'text';
 const DIM = 'dim';
-const AMBER = '#ffb020';
-const BLUE = '#3d9bff';
+const AMBER = '#E2A33A';
+const BLUE = '#0066B1';
+const RED = '#E4002B';
 
 const el = (name, gpu, x, y, w, h, opts, onTap) => Object.assign({ name, rtype: 'gpu', gpu, x: Math.round(x), y: Math.round(y),
     w: Math.round(w), h: Math.round(h), opts }, onTap ? { onTap } : {});
@@ -30,147 +20,199 @@ const button = (name, x, y, w, h, t, style, size, extra) => el(name, 'vbutton', 
     Object.assign({ text: t, vicon: '', style: style || 'outline', size }, extra || {}), `event:${name}`);
 
 function compact(W, H) {
-    const X = M + 14;                 // the content's left edge (SCOC Store: the whole width, the menu at the bottom)
-    const R = W - M;                  // its right edge
-    const B = H - M - TAB_H - 12;     // its bottom: above the tab bar
+    // Reserve the left-hand stepped division spine; content must never sit beneath it.
+    const X = 220;
+    const R = W - M - 4;
+    const B = H - M - 14;
+    const ROOT_B = B - 70;          // reserve a fixed bottom navigation rail on root destinations
     const CW = R - X;
-    const nav = (sel) => el('nav', 'sideNav', (W - TAB_W) / 2, H - M - TAB_H + 4, TAB_W, TAB_H - 4, { items: NAV_ITEMS, sel, labelSize: 21 });
-    const screen = (name, sel, components) => ({ kind: 'gpu', name, theme: 'm_tricolour', bg: 'theme',
-        components: [nav(sel)].concat(components) });
-    // the header row: the title, then the status on its baseline (one right after the title moved right of a longer title)
-    const HEAD = M + 64;
-    const title = (t, x) => text('title', x === undefined ? X : x, M + 2, 640, 60, t, 50, 'bold');
-    const status = (name, x, w, color) => text(name, x, M + 24, w, 30, '', 23, 'label', color || DIM);
-    const after = (name, x, w, color) => text(name, x, M + 24, w, 30, '', 23, 'label', color || DIM, { after: 'title' });
-    const back = () => el('back', 'vbutton', X, M, 64, 64, { text: '', vicon: 'back', style: 'round', color: '#f4f7fb' }, 'event:back');
-    const BTN_H = 76;
-    const GRID_Y = HEAD + 10;
-    // SCOC Store: the apps as a store chart in two columns (style 'rows'); on Store, the featured app's card above them
-    const grid = (rank) => el('grid', 'appGrid', X - 8, GRID_Y, CW + 8, B - GRID_Y, { items: '', cols: 2, tileH: 98,
-        style: 'rows', rank: !!rank, titleSize: 27, subSize: 21, empty: '' });
-    const HERO_H = 196;
-    const hero = () => el('hero', 'hero', X, GRID_Y + 4, CW, HERO_H, { hidden: true,
-        shift: { grid: [0, 0, HERO_H + 16, -(HERO_H + 16)], chartPanel: [0, 0, HERO_H + 16, -(HERO_H + 16)] } }, 'event:hero');
-    // the chart on a glass panel: its own element, so a drag scrolls the rows over it (store_frame.js dragOf)
-    const chartPanel = () => el('chartPanel', 'rect', X - 4, GRID_Y, CW + 4, B - GRID_Y, { color: '#ffffff0c', radius: 30 });
-    const LIST = { rowH: 92, titleSize: 28, subSize: 22, ctlK: 0.85 };
+    const spine = (sel) => el('spine', 'sideNav', 0, 0, W, 70, { items: NAV_ITEMS, sel, labelSize: 19 });
+    const screen = (name, sel, components) => ({ kind: 'gpu', name, theme: 'scoc', bg: 'theme',
+        components: [Object.assign(spine(sel), ['store', 'installed', 'usb', 'settings'].indexOf(name) >= 0
+            ? { opts: Object.assign({}, spine(sel).opts, { hidden: true }) } : {})].concat(components.map((c) => {
+        const x = Math.max(M, c.x - (X - M));
+        const w = c.w > 1200 || c.name === 'unit' || c.name === 'versions' ? c.w + c.x - x : c.w;
+        const h = name === 'confirm' ? c.h : Math.max(1, Math.round(c.h * 0.84));
+        const y = name === 'confirm' ? 70 + c.y : Math.round(70 + c.y * 0.84);
+        return Object.assign({}, c, { x, y, w, h,
+            opts: c.name === 'bindingRule' ? Object.assign({}, c.opts, { hidden: true }) : c.opts });
+    })) });
+
+    const HEAD = M + 62;
+    const title = (t, x) => text('title', x === undefined ? X : x, M + 4, 620, 56, t, 46, 'bold');
+    const status = (name, x, w, color) => text(name, x, M + 22, w, 28, '', 22, 'label', color || DIM);
+    const after = (name, x, w, color) => text(name, x, M + 22, w, 28, '', 22, 'label', color || DIM, { after: 'title' });
+    const back = () => el('back', 'vbutton', X, M, 56, 56, { text: '', vicon: 'back', style: 'round', color: '#F4F4F2' }, 'event:back');
+    const BTN_H = 60;
+    const GRID_Y = HEAD + 90;  // below readiness bar, filters and search term
+    const grid = (rank) => el('grid', 'appGrid', X - 8, GRID_Y, CW + 12, B - GRID_Y, { items: '', cols: 3, tileH: 105,
+        style: 'rows', rank: !!rank, titleSize: 25, subSize: 19, empty: '' });
+    const HERO_H = 136;
+    const hero = () => el('hero', 'hero', X, GRID_Y + 2, CW, HERO_H, { hidden: true,
+        shift: { grid: [0, 0, HERO_H + 12, -(HERO_H + 12)], chartPanel: [0, 0, HERO_H + 12, -(HERO_H + 12)] } }, 'event:hero');
+    const chartPanel = () => el('chartPanel', 'rect', X - 4, GRID_Y, CW + 4, B - GRID_Y, { hidden: true, color: 'none', radius: 24 });
+    const LIST = { rowH: 85, titleSize: 26, subSize: 20, ctlK: 0.82 };
     const list = (name, x, y, w, h, extra) => el(name, 'appList', x, y, w, h, Object.assign({ items: '' }, LIST, extra || {}));
-    const label = (name, x, y, t) => text(name, x, y, 400, 26, t, 20, 'bold', DIM);
 
-    // Update all's button, and Restart now beside it while a restart waits (store_ui.js restartNow); shown, it moves shift
-    const HB_W = 360;
-    const HB_H = 66;
-    const restartNow = (x, shift) => button('restartNow', x, M, HB_W, HB_H, 'Restart now', 'primary', 25,
-        { vicon: 'refresh', color: BLUE, hidden: true, shift });
+    const HB_W = 316;
+    const HB_H = 52;
+    const restartNow = (x, shift) => button('restartNow', x, M + 2, HB_W, HB_H, 'Restart now', 'primary', 23,
+        { vicon: 'refresh', color: RED, hidden: true, shift });
 
-    const LOGO_W = Math.round(42 * 230 / 64);
-    const SAFE_W = 470;
     const FILTER_W = 420;
-    const ONLINE_W = 130;          // SCOC Store: the status is a dot and a word, no pill
-    const filterX = R - ONLINE_W - 20 - FILTER_W;
+    const SEARCH_X = 266 + FILTER_W + 28;
+    const SEARCH_W = W - SEARCH_X - 24;
     const store = screen('store', 0, [
-        // SCOC Store: the SCOC wordmark and "Store" beside it, the brand's lock-up
-        el('logo', 'logo', X, M + 12, LOGO_W, 42, {}),
-        title('Store', X + LOGO_W + 14),
-        after('subtitle', X + 160, filterX - X - 180),
-        restartNow(filterX - 16 - HB_W, { subtitle: [0, -HB_W - 16] }),
-        // Leave safe mode in Restart now's place (store_ui.js safeModeOff), wider for its longer words
-        button('safeModeOff', filterX - 16 - SAFE_W, M, SAFE_W, HB_H, 'Leave safe mode', 'primary', 25,
-            { vicon: 'unlock', color: BLUE, hidden: true, shift: { subtitle: [0, -SAFE_W - 16] } }),
-        el('filter', 'tabs', filterX, M + 2, FILTER_W, 60, { items: 'All,Apps,Tools', sel: 0, style: 'joined', size: 24 }),
-        el('online', 'chips', R - ONLINE_W, M + 8, ONLINE_W, 48, { items: '', align: 'right' }),
-        hero(),
-        chartPanel(),
-        grid(true)
+        el('brandLogo', 'logo', 14, 8, 180, 50, { color: 'text' }),
+        text('brandLabel', 14, 54, 180, 20, 'STORE', 14, 'bold', DIM),
+        el('filter', 'tabs', 430, 10, W - 450, 62, { items: 'For you,New,Apps,Tools,Updates', sel: 0, style: 'underline', size: 19 }),
+        text('shelfTitle', 14, 92, 940, 48, 'Discover apps for your BMW', 34, 'bold'),
+        text('shelfSubtitle', 14, 136, 1100, 32, 'Explore apps, upgrades and tools for your iDrive', 18, 'label', DIM),
+        el('bindingRule', 'rect', 242, 0, 4, H, { color: 'accent', radius: 0, hidden: true }),
+        el('readinessBar', 'rect', 266, 26, W - 266 - 34, 76, { color: 'panel', radius: 10, hidden: true }),
+        el('readinessPunch', 'rect', 286, 46, 24, 24, { color: 'accent', radius: 12, hidden: true }),
+        text('readinessTitle', 308, 38, 380, 40, '', 24, 'bold', TEXT, { hidden: true }),
+        button('updateAll', W - 680, 102, 300, 50, 'Update all ({0})', 'primary', 15,
+            { vicon: 'arrowDown', color: RED }),
+        button('searchBtn', W - 480, 34, 180, 46, 'Search', 'outline', 17, { hidden: true }),
+        button('restartBtn', W - 360, 102, 300, 50, 'Restart now', 'primary', 15,
+            { vicon: 'refresh', color: RED }),
+        button('safeModeOff', W - 360, 102, 300, 50, 'Leave safe mode', 'primary', 15,
+            { vicon: 'unlock', color: RED, hidden: true }),
+        text('searchStatus', 14, 176, W - 40, 28, '', 16, 'label', BLUE),
+        el('hero', 'hero', X, 205, CW, 1, { hidden: true }),
+        el('chartPanel', 'rect', X - 4, 205, CW + 4, 320, { color: 'none', radius: 18, hidden: true }),
+        el('grid', 'appGrid', X - 8, 205, CW + 12, 298, { items: '', cols: 3, tileH: 125, style: 'play', titleSize: 24, subSize: 18, empty: '' }),
+        el('bottomNav', 'sideNav', X, 554, CW - 6, 90, { items: NAV_ITEMS, sel: 0, style: 'bottom' })
     ]);
-    const usb = screen('usb', 2, [title('USB'), after('subtitle', X + 130, CW - 130), grid()]);
 
-    const colW = (CW - 24) / 2;
-    const LIST_Y = HEAD + 38;
+    const usb = screen('usb', 2, [
+        el('brandLogo', 'logo', 14, 8, 180, 50, { color: 'text' }),
+        text('brandLabel', 14, 54, 180, 20, 'STORE', 14, 'bold', DIM),
+        title('USB', 430),
+        after('subtitle', X + 130, CW - 130),
+        el('usbDevicePanel', 'rect', X - 4, GRID_Y, CW + 4, 72, { glass: true, radius: 14 }),
+        el('usbDeviceIcon', 'appIcon', X + 12, GRID_Y + 12, 48, 48,
+            { vicon: 'usb', kind: 'service', colors: '#171A21,#111317', glyphColor: '#00A0E9' }),
+        text('usbDeviceLabel', X + 76, GRID_Y + 6, 300, 18, 'USB', 13, 'bold', DIM),
+        text('usbDeviceName', X + 76, GRID_Y + 27, 560, 30, '', 22, 'bold', TEXT),
+        text('usbDeviceMeta', R - 330, GRID_Y + 25, 300, 28, '', 17, 'label', DIM, { align: 'right' }),
+        el('usbPanel', 'rect', X - 4, GRID_Y + 82, CW + 4, ROOT_B - GRID_Y - 82, { color: 'none', radius: 14 }),
+        el('grid', 'appGrid', X - 8, GRID_Y + 82, CW + 12, ROOT_B - GRID_Y - 82, { items: '', cols: 3, tileH: 105,
+            style: 'play', rank: true, titleSize: 25, subSize: 19, empty: '' }),
+        el('bottomNav', 'sideNav', X, 554, CW - 6, 90, { items: NAV_ITEMS, sel: 2, style: 'bottom' })
+    ]);
+
+    const appW = CW;
+    const svcX = X;
+    const svcW = CW;
+    const INST_CARD_Y = HEAD + 36;
+    const INST_H = 208;
+    const SVC_Y = INST_CARD_Y + INST_H + 28;
     const installed = screen('installed', 1, [
-        title('Installed'),
+        el('brandLogo', 'logo', 14, 8, 180, 50, { color: 'text' }),
+        text('brandLabel', 14, 54, 180, 20, 'STORE', 14, 'bold', DIM),
+        title('Installed', 430),
         after('subtitle', X + 240, CW - 240 - 380),
-        button('updateAll', R - HB_W, M, HB_W, HB_H, '', 'primary', 25, { vicon: 'arrowDown', color: BLUE }),
+        button('updateAll', R - HB_W, M + 2, HB_W, HB_H, '', 'primary', 23, { vicon: 'arrowDown', color: RED }),
         restartNow(R - HB_W, { updateAll: [-HB_W - 16, 0], subtitle: [0, -HB_W - 16] }),
-        label('appsLabel', X, HEAD + 8, 'APPS'),
-        list('apps', X, LIST_Y, colW, B - LIST_Y, { empty: 'No apps installed' }),
-        label('svcLabel', X + colW + 24, HEAD + 8, 'HEAD-UNIT TOOLS'),
-        list('services', X + colW + 24, LIST_Y, colW, B - LIST_Y)
+        text('appsLabel', X + 4, HEAD + 8, 400, 24, 'APPS', 19, 'bold', TEXT),
+        el('appsPanel', 'rect', X, INST_CARD_Y, appW, INST_H, { color: 'none', radius: 14 }),
+        list('apps', X, INST_CARD_Y, appW, INST_H - 12, { rowH: 82, style: 'cards', titleSize: 26, subSize: 20, ctlK: 0.82, empty: 'No apps installed' }),
+        text('svcLabel', svcX + 4, SVC_Y - 28, 400, 24, 'HEAD-UNIT TOOLS', 19, 'bold', TEXT),
+        el('svcPanel', 'rect', svcX, SVC_Y, svcW, ROOT_B - SVC_Y, { glass: true, radius: 14 }),
+        list('services', svcX + 12, SVC_Y + 8, svcW - 24, ROOT_B - SVC_Y - 16,
+            { rowH: 78, style: 'cards', titleSize: 25, subSize: 18, ctlK: 0.78 }),
+        el('bottomNav', 'sideNav', X, 554, CW - 6, 90, { items: NAV_ITEMS, sel: 1, style: 'bottom' })
     ]);
 
-    const leftW = Math.round(CW * 0.52);
-    const rx = X + leftW + 26;
+    const leftW = Math.round(CW * 0.44);
+    const rx = X + leftW + 28;
     const rw = R - rx;
-    const SET_H = 56;
-    const CHK_W = 290;
-    const RST_W = 340;
-    const SET_BTN_H = 62;
-    const CARD_Y = HEAD + 40;
-    const ACCESS_H = 286;
-    const UNIT_Y = CARD_Y + ACCESS_H + 14;
+    const CHK_W = 264;
+    const RST_W = 316;
+    const SET_BTN_H = 52;
+    const UNIT_H = 128;
+    const CONN_LBL_Y = HEAD + UNIT_H + 18;
+    const CONN_Y = CONN_LBL_Y + 26;
+    const CONN_H = ROOT_B - CONN_Y;
+    const ADD_W = 248;
+    const ADD_H = 44;
+    const REPO_Y = HEAD + 52;
     const settings = screen('settings', 3, [
-        el('logo', 'logo', X, M + 12, LOGO_W, 42, {}),
-        title('Settings', X + LOGO_W + 14),
-        after('note', X + LOGO_W + 260, R - RST_W - 14 - CHK_W - 16 - (X + LOGO_W + 260), AMBER),
-        text('reposLabel', X + 8, HEAD + 10, 400, 24, 'SOURCES', 19, 'bold', DIM),
-        el('reposPanel', 'rect', X, CARD_Y, leftW, B - SET_H - 12 - CARD_Y, { glass: true, radius: 24 }),
-        list('repos', X + 12, CARD_Y + 10, leftW - 24, 320, { rowH: 80, style: 'grouped', titleSize: 25, subSize: 20, ctlK: 0.78, empty: '' }),
-        button('addRepo', X, B - SET_H, leftW, SET_H, 'Add source', 'tinted', 24, { vicon: 'plus', color: '#00a0e9' }),
-        text('connLabel', rx + 8, HEAD + 10, 400, 24, 'ACCESS', 19, 'bold', DIM),
-        el('connPanel', 'rect', rx, CARD_Y, rw, ACCESS_H, { glass: true, radius: 24 }),
-        list('access', rx + 12, CARD_Y + 8, rw - 24, ACCESS_H - 16, { rowH: 54, fit: true, style: 'grouped', valueRight: true,
+        el('brandLogo', 'logo', 14, 8, 180, 50, { color: 'text' }),
+        text('brandLabel', 14, 54, 180, 20, 'STORE', 14, 'bold', DIM),
+        text('title', 430, M + 7, 620, 56, 'Settings', 46, 'bold'),
+        text('systemEyebrow', 430, 0, 620, 18, 'Settings', 13, 'bold', BLUE),
+        text('note', X + 250, M + 25, R - RST_W - 14 - CHK_W - 16 - (X + 250), 28, '', 22, 'label', AMBER, { after: 'title' }),
+        text('reposLabel', rx + 4, HEAD + 12, rw - ADD_W - 20, 24, 'SOURCES', 19, 'bold', TEXT),
+        el('reposPanel', 'rect', rx, REPO_Y, rw, ROOT_B - REPO_Y, { color: 'none', radius: 14 }),
+        list('repos', rx, REPO_Y, rw, ROOT_B - REPO_Y, { rowH: 170, style: 'cards', titleSize: 30, subSize: 23, ctlK: 0.88, empty: '' }),
+        button('addRepo', R - ADD_W, HEAD, ADD_W, ADD_H, 'Add source', 'tinted', 21, { vicon: 'plus', color: RED }),
+        text('connLabel', X + 4, CONN_LBL_Y, 400, 24, 'ACCESS', 19, 'bold', TEXT),
+        el('connPanel', 'rect', X, CONN_Y, leftW, CONN_H, { glass: true, radius: 14 }),
+        list('access', X + 12, CONN_Y + 8, leftW - 24, CONN_H - 16, { rowH: 56, fit: true, style: 'grouped', valueRight: true,
             titleSize: 23, subSize: 20, ctlK: 0.72 }),
-        el('unitPanel', 'rect', rx, UNIT_Y, rw, B - UNIT_Y, { glass: true, radius: 24, accent: 'scoc' }),
-        text('unit', rx + 22, UNIT_Y + 18, rw - 130, 32, '', 24, 'bold'),
-        text('versions', rx + 22, UNIT_Y + 56, rw - 130, 46, '', 19, 'label', DIM, { wrap: true }),
-        button('checkNow', R - RST_W - 14 - CHK_W, M, CHK_W, SET_BTN_H, 'Check now', 'outline', 24, { vicon: 'refresh' }),
-        button('restart', R - RST_W, M, RST_W, SET_BTN_H, 'Restart head unit', 'outline', 24, { vicon: 'power' })
+        el('unitPanel', 'rect', X, HEAD + 4, leftW, UNIT_H, { glass: true, radius: 14, accent: 'scoc' }),
+        text('unitLabel', X + 22, HEAD + 10, 400, 20, 'HEAD UNIT', 19, 'bold', TEXT),
+        text('unit', X + 22, HEAD + 40, leftW - 130, 32, '', 23, 'bold'),
+        text('versions', X + 22, HEAD + 76, leftW - 130, 42, '', 18, 'label', DIM, { wrap: true }),
+        button('checkNow', R - RST_W - 14 - CHK_W, M + 2, CHK_W, SET_BTN_H, 'Check now', 'outline', 22, { vicon: 'refresh' }),
+        button('restart', R - RST_W, M + 2, RST_W, SET_BTN_H, 'Restart head unit', 'tinted', 22, { vicon: 'power', color: RED }),
+        el('bottomNav', 'sideNav', X, 554, CW - 6, 90, { items: NAV_ITEMS, sel: 4, style: 'bottom' })
     ]);
 
-    // a component's page: what it is on the left, the versions and the buttons in the panel on the right
     const PW = 470;
     const px = R - PW;
     const lw = px - X - 24;
-    const ix = X + 224;
-    const secondaryY = B - BTN_H - 14;
-    const primaryY = secondaryY - 12 - 84;
+    const ix = X + 216;
+    const APP_PAN_H = 382;
+    const appSecondaryY = M + APP_PAN_H - 18 - BTN_H;
+    const appPrimaryY = appSecondaryY - 12 - 66;
+    const INFO_H = 196;
     const app = screen('app', 0, [
         back(),
-        el('icon', 'appIcon', X + 84, M, 120, 120, { vicon: '', colors: '#3a4352,#232a35' }),
-        text('name', ix, M, lw - 224, 72, '', 63, 'bold'),
-        text('author', ix, M + 76, lw - 224, 32, '', 27, 'label', DIM),
-        el('facts', 'chips', ix, M + 114, lw - 224, 44, { items: '' }),
-        text('desc', X, M + 176, lw, B - M - 176 - 84, '', 27, 'label', TEXT, { wrap: true }),
-        text('problem', X, B - 76, lw, 76, '', 27, 'label', AMBER, { wrap: true }),
-        el('panel', 'rect', px, M, PW, B - M, { color: 'panelTop', radius: 20 }),
-        text('instLabel', px + 20, M + 16, 200, 28, '', 22, 'label', DIM),
-        text('instValue', px + 20, M + 46, 200, 58, '', 46, 'num'),
-        text('availLabel', px + 230, M + 16, 220, 28, '', 22, 'label', DIM),
-        text('availValue', px + 230, M + 46, 220, 58, '', 46, 'num', BLUE),
-        text('note1', px + 20, M + 118, PW - 40, 32, '', 25, 'label', DIM),
-        text('note2', px + 20, M + 154, PW - 40, 32, '', 25, 'label', DIM),
-        text('note3', px + 20, M + 190, PW - 40, 32, '', 25, 'label', AMBER),
-        el('progress', 'progress', px + 20, primaryY - 104, PW - 40, 90, { label: '', right: '', sub: '', value: 0, percent: false,
-            size: 24, hidden: true }),
-        button('primary', px + 20, primaryY, PW - 40, 84, '', 'primary', 30, { vicon: 'arrowDown', color: BLUE }),
-        button('secondary', px + 20, secondaryY, PW - 40, BTN_H, '', 'outline', 28, { vicon: 'trash' })
+        el('icon', 'appIcon', X + 76, M, 120, 120, { vicon: '', colors: '#171A21,#111317' }),
+        text('detailEyebrow', ix, 0, lw - 216, 18, 'App', 13, 'bold', BLUE),
+        text('name', ix, M + 18, lw - 216, 58, '', 54, 'bold'),
+        text('author', ix, M + 80, lw - 216, 28, '', 24, 'label', DIM),
+        el('facts', 'chips', ix, M + 116, lw - 216, 42, { items: '' }),
+        text('aboutLabel', X + 4, M + 148, lw - 8, 18, 'App', 14, 'bold', DIM),
+        el('infoPanel', 'rect', X, M + 168, lw, INFO_H, { glass: true, radius: 24 }),
+        el('errorPanel', 'rect', X, M + 168, lw, INFO_H, { glass: true, radius: 24, hidden: true }),
+        el('errorAccent', 'rect', X + 24, M + 168, lw - 48, 3, { color: RED, radius: 2, hidden: true }),
+        text('desc', X + 24, M + 190, lw - 48, INFO_H - 42, '', 26, 'label', TEXT, { wrap: true }),
+        text('problem', X + 4, M + 168 + INFO_H + 14, lw - 8, 90, '', 25, 'label', AMBER, { wrap: true }),
+        el('panel', 'rect', px, M, PW, APP_PAN_H, { glass: true, radius: 24 }),
+        text('releaseLabel', px + 24, M + 12, PW - 48, 20, '', 15, 'bold', DIM),
+        el('releaseDivider', 'rect', px + 24, M + 112, PW - 48, 1, { color: '#343943', radius: 1 }),
+        text('instLabel', px + 24, M + 40, 200, 26, '', 20, 'label', DIM),
+        text('instValue', px + 24, M + 66, 200, 46, '', 38, 'num'),
+        text('availLabel', px + 236, M + 40, 212, 26, '', 20, 'label', DIM),
+        text('availValue', px + 236, M + 66, 212, 46, '', 38, 'num', BLUE),
+        text('note1', px + 24, M + 124, PW - 48, 28, '', 21, 'label', DIM),
+        text('note2', px + 24, M + 154, PW - 48, 28, '', 21, 'label', DIM),
+        text('note3', px + 24, M + 184, PW - 48, 28, '', 21, 'label', AMBER),
+        el('progress', 'progress', px + 24, appPrimaryY - 96, PW - 48, 84, { label: '', right: '', sub: '', value: 0, percent: false,
+            size: 23, hidden: true }),
+        button('primary', px + 24, appPrimaryY, PW - 48, 66, '', 'primary', 25, { vicon: 'arrowDown', color: RED }),
+        button('secondary', px + 24, appSecondaryY, PW - 48, BTN_H, '', 'outline', 24, { vicon: 'trash' })
     ]);
 
-    // the confirm sheet over the page
-    const SW = Math.min(1200, CW);
-    const SH = 400;
+    const SW = Math.min(1120, CW);
+    const SH = 280;
     const sx = X + (CW - SW) / 2;
     const sy = (H - SH) / 2;
     const BW = (SW - 100) / 2;
     const confirm = screen('confirm', 0, [
-        el('sheet', 'sheet', sx, sy, SW, SH, { radius: 24 }),
-        el('icon', 'appIcon', sx + 40, sy + 36, 110, 110, { vicon: '', colors: '#3a4352,#232a35' }),
-        text('title', sx + 176, sy + 44, SW - 216, 50, '', 41, 'bold'),
-        text('text', sx + 176, sy + 100, SW - 216, 66, '', 26, 'label', DIM, { wrap: true }),
-        button('also', sx + 176, sy + 176, SW - 216, 76, '', 'outline', 28, { vicon: 'trash', hidden: true }),
-        button('now', sx + 40, sy + SH - 126, BW, 90, '', 'primary', 31, { color: BLUE }),
-        button('later', sx + 60 + BW, sy + SH - 126, BW, 90, 'Cancel', 'outline', 31),
-        text('note', sx + 40, sy + SH - 30, SW - 80, 24, '', 21, 'label', DIM, { align: 'center' })
+        el('sheet', 'sheet', sx, sy, SW, SH, { radius: 26 }),
+        el('icon', 'appIcon', sx + 36, sy + 26, 88, 88, { vicon: '', colors: '#171A21,#111317' }),
+        text('title', sx + 146, sy + 26, SW - 186, 44, '', 36, 'bold'),
+        text('text', sx + 146, sy + 76, SW - 186, 60, '', 24, 'label', DIM, { wrap: true }),
+        button('also', sx + 146, sy + 138, SW - 186, 48, '', 'outline', 23, { vicon: 'trash', hidden: true }),
+        button('now', sx + 36, sy + SH - 84, BW, 56, '', 'primary', 24, { color: RED }),
+        button('later', sx + 56 + BW, sy + SH - 84, BW, 56, 'Cancel', 'outline', 24),
+        text('note', sx + 36, sy + SH - 22, SW - 72, 20, '', 18, 'label', DIM, { align: 'center' })
     ]);
 
     const QR_PW = 430;
@@ -178,103 +220,140 @@ function compact(W, H) {
     const sw = qx - ix - 24;
     const source = screen('source', 3, [
         back(),
-        el('icon', 'appIcon', X + 84, M, 120, 120, { vicon: 'lock', kind: 'service', colors: '#3a4352,#232a35' }),
-        text('name', ix, M, sw, 62, '', 53, 'bold'),
-        text('state', ix, M + 66, sw, 32, '', 27, 'label', DIM),
-        el('facts', 'chips', ix, M + 104, sw, 44, { items: [] }),
-        text('desc', X, M + 166, qx - X - 24, B - BTN_H - 24 - M - 166, '', 26, 'label', AMBER, { wrap: true }),
-        button('remove', X, B - BTN_H, 420, BTN_H, 'Remove', 'outline', 29, { vicon: 'trash' }),
-        el('panel', 'rect', qx, M, QR_PW, B - M, { color: 'panelTop', radius: 20 }),
-        text('appLabel', qx + 20, M + 14, QR_PW - 40, 34, '', 26, 'bold'),
-        el('appQr', 'qr', qx + 30, M + 58, QR_PW - 60, QR_PW - 60, { text: '' }),
+        el('icon', 'appIcon', X + 76, M, 120, 120, { vicon: 'lock', kind: 'service', colors: '#171A21,#111317' }),
+        text('sourceEyebrow', ix, 0, sw, 18, 'Source', 13, 'bold', BLUE),
+        text('name', ix, M + 18, sw, 52, '', 48, 'bold'),
+        text('state', ix, M + 74, sw, 30, '', 25, 'label', DIM),
+        el('facts', 'chips', ix, M + 112, sw, 42, { items: [] }),
+        text('sourceDiagLabel', X + 4, M + 144, qx - X - 32, 18, 'Error', 14, 'bold', AMBER, { hidden: true }),
+        text('sourceDetailsLabel', X + 4, M + 144, qx - X - 32, 18, 'SOURCES', 14, 'bold', DIM),
+        el('sourceDetailsPanel', 'rect', X, M + 164, qx - X - 24, B - BTN_H - 24 - M - 164, { glass: true, radius: 24 }),
+        text('sourceDetailsMeta', X + 20, M + 184, qx - X - 64, B - BTN_H - 64 - M - 164, '', 25, 'label', TEXT, { wrap: true }),
+        el('sourceDiagPanel', 'rect', X, M + 164, qx - X - 24, B - BTN_H - 24 - M - 164, { glass: true, radius: 24, hidden: true }),
+        text('desc', X + 20, M + 184, qx - X - 64, B - BTN_H - 64 - M - 164, '', 25, 'label', TEXT, { wrap: true }),
+        button('remove', X, B - BTN_H, 400, BTN_H, 'Remove', 'outline', 26, { vicon: 'trash' }),
+        el('panel', 'rect', qx, M, QR_PW, B - M, { glass: true, radius: 24 }),
+        el('sourceStatusPanel', 'rect', qx, M, QR_PW, B - M, { glass: true, radius: 24 }),
+        text('sourceStatusLabel', qx + 20, M + 22, QR_PW - 40, 26, 'Source', 18, 'bold', DIM),
+        text('sourceStatus', qx + 20, M + 70, QR_PW - 40, 56, '', 38, 'bold', '#3BE37A'),
+        text('sourceStatusMeta', qx + 20, M + 150, QR_PW - 40, 180, '', 24, 'label', DIM, { wrap: true }),
+        text('appLabel', qx + 20, M + 16, QR_PW - 40, 34, '', 25, 'bold'),
+        el('appQr', 'qr', qx + 30, M + 60, QR_PW - 60, QR_PW - 60, { text: '' }),
         text('appUrl', qx + 20, B - 40, QR_PW - 40, 26, '', 17, 'label', DIM)
     ]);
 
-    const titleX = X + 84;
+    const titleX = X + 76;
+    const LIST_MAX_W = Math.min(1280, CW);
+    const LIST_BOX_H = B - BTN_H - 18 - HEAD - 10;
     const accounts = screen('accounts', 3, [
         back(),
         title('Accounts', titleX),
         after('status', titleX + 260, CW - 360),
-        list('list', X, HEAD + 14, Math.min(1100, CW), B - BTN_H - 16 - HEAD - 14, { empty: 'None' }),
-        button('signIn', X, B - BTN_H, 520, BTN_H, 'Sign in with GitHub', 'primary', 29, { vicon: 'plus', color: BLUE }),
-        button('addToken', X + 544, B - BTN_H, 360, BTN_H, 'Add token', 'outline', 29, { vicon: 'plus' })
+        el('listPanel', 'rect', X, HEAD + 10, LIST_MAX_W, LIST_BOX_H, { glass: true, radius: 24 }),
+        list('list', X + 12, HEAD + 18, LIST_MAX_W - 24, LIST_BOX_H - 16, { style: 'grouped', empty: 'None' }),
+        button('signIn', X, B - BTN_H, 500, BTN_H, 'Sign in with GitHub', 'primary', 26, { vicon: 'plus', color: RED }),
+        button('addToken', X + 520, B - BTN_H, 340, BTN_H, 'Add token', 'outline', 26, { vicon: 'plus' })
     ]);
     const pick = screen('pick', 3, [
         back(),
-        // a repo's name takes what the status leaves
-        text('title', titleX, M + 2, CW - 84 - 440, 60, '', 50, 'bold'),
-        status('status', R - 420, 420),
-        list('list', X, HEAD + 14, Math.min(1100, CW), B - BTN_H - 16 - HEAD - 14, { empty: '' }),
-        button('signIn', X, B - BTN_H, 520, BTN_H, 'Sign in with GitHub', 'primary', 29, { vicon: 'plus', color: BLUE }),
-        button('addToken', X + 544, B - BTN_H, 360, BTN_H, 'Add token', 'outline', 29, { vicon: 'plus' }),
-        button('retry', X, B - BTN_H, 360, BTN_H, 'Try again', 'outline', 29, { vicon: 'refresh' })
+        text('title', titleX, M + 4, CW - 76 - 440, 56, '', 46, 'bold'),
+        el('statusPanel', 'rect', X, HEAD + 10, LIST_MAX_W, 112, { glass: true, radius: 16, hidden: true }),
+        el('statusIcon', 'appIcon', X + 14, HEAD + 28, 64, 64,
+            { vicon: 'warning', kind: 'service', colors: '#171A21,#111317', glyphColor: AMBER, hidden: true }),
+        text('status', X + 94, HEAD + 40, LIST_MAX_W - 120, 40, '', 26, 'bold', AMBER),
+        el('listPanel', 'rect', X, HEAD + 10, LIST_MAX_W, LIST_BOX_H, { glass: true, radius: 24 }),
+        list('list', X + 12, HEAD + 18, LIST_MAX_W - 24, LIST_BOX_H - 16, { style: 'grouped', empty: '' }),
+        button('signIn', X, B - BTN_H, 500, BTN_H, 'Sign in with GitHub', 'primary', 26, { vicon: 'plus', color: RED }),
+        button('addToken', X + 520, B - BTN_H, 340, BTN_H, 'Add token', 'outline', 26, { vicon: 'plus' }),
+        button('retry', X, B - BTN_H, 340, BTN_H, 'Try again', 'outline', 26, { vicon: 'refresh' })
     ]);
-    const QR = Math.min(B - HEAD - 10, 520);
+
+    const QR = Math.min(B - HEAD - 10, 470);
     const login = screen('login', 3, [
         back(),
         title('Sign in with GitHub', titleX),
         el('qr', 'qr', X, HEAD + 10, QR, QR, { text: '' }),
-        text('code', X + QR + 40, HEAD + 36, CW - QR - 40, 94, '', 80, 'bold'),
-        text('url', X + QR + 40, HEAD + 150, CW - QR - 40, 34, '', 27, 'label', DIM),
-        text('status', X + QR + 40, HEAD + 200, CW - QR - 40, 34, '', 27, 'label', DIM),
-        button('cancel', X + QR + 40, HEAD + 270, 360, BTN_H, 'Cancel', 'outline', 29)
+        text('code', X + QR + 40, HEAD + 30, CW - QR - 40, 92, '', 76, 'bold'),
+        text('url', X + QR + 40, HEAD + 140, CW - QR - 40, 34, '', 27, 'label', DIM),
+        text('status', X + QR + 40, HEAD + 190, CW - QR - 40, 34, '', 27, 'label', DIM),
+        button('cancel', X + QR + 40, HEAD + 260, 340, BTN_H, 'Cancel', 'outline', 26)
     ]);
-    const PQR = Math.min(B - M, 560);
+
+    const PQR = Math.min(B - M, 520);
     const phoneW = CW - PQR - 40;
     const phone = screen('phone', 3, [
         back(),
         title('Phone access', titleX),
-        list('toggleRow', X, HEAD + 14, phoneW, LIST.rowH),
-        text('url', X, HEAD + 124, phoneW, 130, '', 26, 'label', DIM, { wrap: true }),
-        text('error', X, HEAD + 264, phoneW, 130, '', 26, 'label', AMBER, { wrap: true }),
+        el('togglePanel', 'rect', X, HEAD + 10, phoneW, LIST.rowH + 16, { glass: true, radius: 24 }),
+        list('toggleRow', X + 12, HEAD + 18, phoneW - 24, LIST.rowH, { style: 'grouped' }),
+        text('url', X, HEAD + 136, phoneW, 130, '', 26, 'label', DIM, { wrap: true }),
+        text('error', X, HEAD + 276, phoneW, 130, '', 26, 'label', AMBER, { wrap: true }),
         el('qr', 'qr', R - PQR, M, PQR, PQR, { text: '' })
     ]);
-    // text typed on the drawn keyboard: the text box under the title, the keyboard below
+
     const FIELD_H = 64;
-    const keysY = HEAD + 14 + FIELD_H + 16;
+    const keysY = HEAD + 10 + FIELD_H + 16;
     const type = screen('type', 3, [
         back(),
         title('', titleX),
-        el('field', 'field', X, HEAD + 14, CW, FIELD_H, { text: '', caret: true, focus: true, size: 30 }),
+        el('field', 'field', X, HEAD + 10, CW, FIELD_H, { text: '', caret: true, focus: true, size: 30 }),
         el('keyboard', 'keyboard', X, keysY, CW, B - keysY, { shift: false })
     ]);
-    // Wi-Fi: the networks on the left, the state and its buttons in the panel on the right
-    const wbY = (k) => B - 14 - (3 - k) * BTN_H - (2 - k) * 12;      // the panel's k-th button slot (0, 1, 2; 2 is empty)
+
+    const wbY = (k) => B - 16 - (3 - k) * BTN_H - (2 - k) * 12;
+    const wifiW = px - X - 24;
+    const NET_Y = HEAD + 10 + LIST.rowH + 20;
     const wifi = screen('wifi', 3, [
         back(),
         title('Wi-Fi', titleX),
         after('subtitle', titleX + 170, px - titleX - 194),
-        list('allow5', X, HEAD + 14, px - X - 24, LIST.rowH),
-        list('networks', X, HEAD + 14 + LIST.rowH + 8, px - X - 24, B - HEAD - 22 - LIST.rowH, { empty: '' }),
-        el('panel', 'rect', px, M, PW, B - M, { color: 'panelTop', radius: 20 }),
-        el('icon', 'appIcon', px + 20, M + 20, 96, 96, { vicon: 'wifi', kind: 'service', colors: '#7a808a,#3a3f47' }),
-        text('state', px + 132, M + 30, PW - 152, 36, '', 28, 'bold'),
-        text('info', px + 132, M + 72, PW - 152, 30, '', 23, 'label', DIM),
-        text('note', px + 20, M + 132, PW - 40, wbY(0) - 12 - M - 132, '', 23, 'label', AMBER, { wrap: true }),
-        button('power', px + 20, wbY(0), PW - 40, BTN_H, '', 'outline', 28, { vicon: 'wifi' }),
-        button('scan', px + 20, wbY(1), PW - 40, BTN_H, 'Scan', 'outline', 28, { vicon: 'refresh' })
+        el('allowPanel', 'rect', X, HEAD + 10, wifiW, LIST.rowH + 14, { glass: true, radius: 24 }),
+        list('allow5', X + 12, HEAD + 17, wifiW - 24, LIST.rowH, { style: 'grouped' }),
+        el('netPanel', 'rect', X, NET_Y, wifiW, B - NET_Y, { glass: true, radius: 24 }),
+        list('networks', X + 12, NET_Y + 8, wifiW - 24, B - NET_Y - 16, { style: 'grouped', empty: '' }),
+        el('panel', 'rect', px, M, PW, B - M, { glass: true, radius: 24 }),
+        el('icon', 'appIcon', px + 22, M + 20, 96, 96, { vicon: 'wifi', kind: 'app', colors: '#171A21,#111317' }),
+        text('state', px + 134, M + 30, PW - 154, 36, '', 28, 'bold'),
+        text('info', px + 134, M + 72, PW - 154, 30, '', 23, 'label', DIM),
+        text('note', px + 22, M + 132, PW - 44, wbY(0) - 12 - M - 132, '', 23, 'label', AMBER, { wrap: true }),
+        button('power', px + 22, wbY(0), PW - 44, BTN_H, '', 'outline', 25, { vicon: 'wifi' }),
+        button('scan', px + 22, wbY(1), PW - 44, BTN_H, 'Scan', 'outline', 25, { vicon: 'refresh' })
     ]);
+
+    const PREF_RH = 82;
     const prefer = screen('prefer', 3, [
         back(),
         title('Preferred connection', titleX),
         status('status', R - 420, 420),
-        list('list', X, HEAD + 14, Math.min(1100, CW), 4 * LIST.rowH, { empty: '' }),
-        list('usbPhone', X, HEAD + 14 + 4 * LIST.rowH + 8, Math.min(1100, CW), LIST.rowH, { empty: '' })
+        el('listPanel', 'rect', X, HEAD + 10, LIST_MAX_W, 4 * PREF_RH + 16, { glass: true, radius: 24 }),
+        list('list', X + 12, HEAD + 18, LIST_MAX_W - 24, 4 * PREF_RH, { rowH: PREF_RH, style: 'grouped', empty: '' }),
+        el('usbPanel', 'rect', X, HEAD + 10 + 4 * PREF_RH + 26, LIST_MAX_W, PREF_RH + 14, { glass: true, radius: 24 }),
+        list('usbPhone', X + 12, HEAD + 10 + 4 * PREF_RH + 33, LIST_MAX_W - 24, PREF_RH, { rowH: PREF_RH, style: 'grouped', empty: '' })
     ]);
-    const proxyW = Math.min(1100, CW);
+
+    const proxyW = Math.min(1120, CW);
     const proxy = screen('proxy', 3, [
         back(),
         title('Proxy', titleX),
-        list('rows', X, HEAD + 14, proxyW, 2 * LIST.rowH, { empty: '' }),
-        text('error', X, HEAD + 14 + 2 * LIST.rowH + 20, proxyW, 130, '', 26, 'label', AMBER, { wrap: true })
+        el('rowsPanel', 'rect', X, HEAD + 10, proxyW, 200, { glass: true, radius: 24 }),
+        list('rows', X + 12, HEAD + 18, proxyW - 24, 180, { rowH: 70, style: 'grouped', empty: '' }),
+        el('errorPanel', 'rect', X, HEAD + 10 + 220, proxyW, 130, { glass: true, radius: 16, hidden: true }),
+        el('errorIcon', 'appIcon', X + 16, HEAD + 10 + 252, 64, 64,
+            { vicon: 'warning', kind: 'service', colors: '#171A21,#111317', glyphColor: AMBER, hidden: true }),
+        text('error', X + 94, HEAD + 10 + 236, proxyW - 116, 92, '', 23, 'label', AMBER, { wrap: true })
     ]);
-    const aboutY = HEAD + 14 + LIST.rowH + 20;
+
+    const aboutY = HEAD + 10 + LIST.rowH + 36;
+    const ABOUT_H = 260;
     const stats = screen('stats', 3, [
         back(),
         title('Usage statistics', titleX),
-        list('rows', X, HEAD + 14, proxyW, LIST.rowH, { empty: '' }),
-        text('about', X, aboutY, CW, B - aboutY, '', 25, 'label', TEXT, { wrap: true })
+        el('rowsPanel', 'rect', X, HEAD + 10, proxyW, LIST.rowH + 16, { glass: true, radius: 24 }),
+        list('rows', X + 12, HEAD + 18, proxyW - 24, LIST.rowH, { style: 'grouped', empty: '' }),
+        el('aboutPanel', 'rect', X, aboutY - 12, CW, ABOUT_H, { glass: true, radius: 18 }),
+        text('about', X + 20, aboutY + 12, CW - 40, ABOUT_H - 40, '', 22, 'label', TEXT, { wrap: true })
     ]);
+
     return { design: { w: W, h: H }, screens: [store, app, confirm, installed, usb, settings, source, accounts, pick, login, phone, type,
         wifi, prefer, proxy, stats] };
 }

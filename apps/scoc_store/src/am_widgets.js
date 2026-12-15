@@ -14,7 +14,7 @@ const frac = (o) => {
     const lo = isNum(o.min) ? o.min : 0, hi = isNum(o.max) ? o.max : 100;
     return hi > lo && isNum(o.value) ? Math.max(0, Math.min(1, (o.value - lo) / (hi - lo))) : 0;
 };
-const mid = (cv, s, x, cy, size, c, opts) => cv.text(String(s), x, cy + size * 0.36, size, c, opts);   // text centred on cy
+const mid = (cv, s, x, cy, size, c, opts) => cv.text(String(s), x, cy + size * 0.34, size, c, opts);   // text centred on cy
 
 /** Chevron centred on (cx, cy), s across; dir right | left | up | down. */
 function chevron(cv, cx, cy, s, dir, width, c) {
@@ -60,28 +60,33 @@ function tabCells(b, o) {
 
 function tabs(cv, t, b, o) {
     const items = list(o.items), acc = C(t, o.color, t.accent), sz = o.size || Math.round(b.h * 0.34);
-    // SCOC Store: 'joined' is a segmented control (a grey track, the chosen segment a lighter raised one)
-    const style = o.style || 'joined', { gap, cw } = tabCells(b, o), r = style === 'joined' ? b.h / 2 : Math.min(12, b.h / 2), inset = Math.max(3, b.h * 0.07);
-    if (style === 'joined') cv.roundRect(b.x, b.y, b.w, b.h, r, t.fill || t.track);
+    const style = o.style || 'joined', { gap, cw } = tabCells(b, o), r = Math.min(10, b.h / 2), inset = 4;
+    if (style === 'joined') {
+        cv.roundRect(b.x, b.y, b.w, b.h, r, t.panelBottom || '#1B1D22');
+        cv.strokeRoundRect(b.x, b.y, b.w, b.h, r, 1, t.panelEdge || '#3A3D44');
+    }
     if (style === 'underline') cv.fillRect(b.x, b.y + b.h - 2, b.w, 2, t.panelEdge);
     items.forEach((s, i) => {
         const x = b.x + i * (cw + gap), on = i === (o.sel | 0);
-        if (style === 'chips' && !on) { cv.roundRect(x, b.y, cw, b.h, r, withAlpha(t.panelTop, 0.9)); cv.strokeRoundRect(x, b.y, cw, b.h, r, 1.5, t.panelEdge); }
-        if (on && style === 'underline') cv.roundRect(x + cw * 0.15, b.y + b.h - 5, cw * 0.7, 5, 2.5, acc);
-        // SCOC Store: the chosen segment a white pill, its word dark
-        else if (on && style === 'joined') cv.roundRect(x + inset, b.y + inset, cw - 2 * inset, b.h - 2 * inset, r - inset, '#ffffff');
-        else if (on) cv.roundRect(x, b.y, cw, b.h, r, acc);
+        if (style === 'chips' && !on) { cv.roundRect(x, b.y, cw, b.h, r, t.panelTop || '#171A21'); cv.strokeRoundRect(x, b.y, cw, b.h, r, 1, t.panelEdge || '#3A3D44'); }
+        if (on && style === 'underline') cv.roundRect(x + cw * 0.15, b.y + b.h - 4, cw * 0.7, 4, 2, acc);
+        else if (on && style === 'joined') {
+            const sr = Math.max(4, r - 2);
+            cv.roundRect(x + inset, b.y + inset, cw - 2 * inset, b.h - 2 * inset, sr, t.panelTop || '#F4F4F2');
+        } else if (on) cv.roundRect(x, b.y, cw, b.h, r, acc);
         const font = on ? 'bold' : 'label';
         const ts = shrink(cv, s, cw - 16, sz, font);
-        mid(cv, fit(cv, s, cw - 16, ts, font), x + cw / 2, b.y + b.h / 2, ts, on ? (style === 'joined' ? '#0b0b12' : t.text) : t.dim, { align: 'center', font });
+        const fg = on ? (style === 'joined' ? t.text : '#ffffff') : t.dim;
+        mid(cv, fit(cv, s, cw - 16, ts, font), x + cw / 2, b.y + b.h / 2, ts, fg,
+            { align: 'center', font, spacing: on ? -ts * 0.015 : 0 });
     });
 }
 
 /** Text box: o.label = small label inside, top; caret = typing cursor; focus = accent edge. */
 function field(cv, t, b, o) {
-    const acc = C(t, o.color, t.accent), r = Math.min(14, b.h / 2), sz = o.size || Math.round(b.h * (o.label ? 0.3 : 0.36)), p = Math.round(b.h * 0.25);
-    cv.roundRect(b.x, b.y, b.w, b.h, r, t.fill || t.panelBottom);
-    if (o.focus) cv.strokeRoundRect(b.x, b.y, b.w, b.h, r, 2.5, acc);
+    const acc = C(t, o.color, t.accent), r = Math.min(12, b.h / 2), sz = o.size || Math.round(b.h * (o.label ? 0.3 : 0.36)), p = Math.round(b.h * 0.25);
+    cv.roundRect(b.x, b.y, b.w, b.h, r, t.panelTop || '#F4F4F2');
+    cv.strokeRoundRect(b.x, b.y, b.w, b.h, r, o.focus ? 2 : 1, o.focus ? acc : (t.panelEdge || '#3A3D44'));
     const al = o.align === 'center' ? 'center' : 'left', ax = al === 'center' ? b.x + b.w / 2 : b.x + p;
     let base = b.y + b.h / 2 + sz * 0.36;
     if (o.label) { const ls = Math.max(16, Math.round(sz * 0.62)); cv.text(o.label, ax, b.y + p * 0.5 + ls, ls, t.dim, { align: al }); base = b.y + b.h - p * 0.7; }

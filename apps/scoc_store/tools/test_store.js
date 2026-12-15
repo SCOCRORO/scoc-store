@@ -50,6 +50,7 @@ const states = [];
 const sent = [];
 const spellerAnswers = [];              // per speller: text (OK), null (Back) or Error
 const spellerTitles = [];
+const spellerPrefills = [];
 
 /* iDrive 8's cells under iDrive 7's names, so one set of checks reads both. */
 const ID7_CELL = { FrequencyText: 'Text2ndCol' };
@@ -105,6 +106,7 @@ function fakeFactory() {
                 interactionState: { getValue: () => Promise.resolve('READY') },
                 start: (args) => {
                     spellerTitles.push(args.startParameters.get(4));
+                    spellerPrefills.push(args.startParameters.get(102) || '');
                     const answer = spellerAnswers.shift();
                     setTimeout(() => {
                         const m = new Map(answer === null ? [[101, 'Hidden']] : [[102, answer], [105, true]]);
@@ -1061,6 +1063,65 @@ function runWidgetsExtra() {
 }
 
 /* The drawn screens: a fake renderer answering, the proxies, presses, touch, BACK, confirm steps, and going away. */
+function testSearchActions(drawn, tap, host) {
+    app._searchQuery = '';
+    const closeKeyboard = () => {
+        app._states[host(2)].emit('focus', { focus: false });
+        app._states[host(2)].emit('visible', { visible: false });
+        app._states[host(1)].emit('focus', { focus: true });
+    };
+    const openKeyboard = () => {
+        app._states[host(1)].emit('focus', { focus: false });
+        app._states[host(2)].emit('visible', { visible: true });
+        app._states[host(2)].emit('focus', { focus: true });
+    };
+    const accept = (query) => {
+        const previousQuery = app._searchQuery;
+        app._act({ do: 'search' });
+        if (HMI === 'ID7') {
+            spellerAnswers.push(query);
+        } else {
+            eq(drawn.top().name, 'type', 'Search opens the native drawn keyboard');
+            eq(drawn.top().text, app._searchQuery, 'Search keyboard is prefilled with the current query');
+            openKeyboard();
+            const priorLength = drawn.top().text.length;
+            for (let i = 0; i < priorLength; i++) tap('Delete');
+            query.split('').forEach((key) => tap(key));
+            tap('Search');
+            closeKeyboard();
+        }
+        return tick().then(() => {
+            eq(app._searchQuery, query, 'Accept stores the Search query');
+            if (HMI === 'ID7' && previousQuery) {
+                eq(spellerPrefills[spellerPrefills.length - 1], previousQuery, 'ID7 HMI speller starts with the existing query');
+            }
+            eq(drawn.items.some((i) => i.label.toLowerCase() === query), true, 'Accept refreshes matching catalog results');
+            eq(drawn.items.some((i) => i.label === (query === 'doom' ? 'Gauges' : 'DOOM')), false,
+                'Accept removes non-matching catalog results');
+        });
+    };
+    const cancel = () => {
+        app._act({ do: 'search' });
+        if (HMI === 'ID7') {
+            spellerAnswers.push(null);
+        } else {
+            eq(drawn.top().name, 'type', 'Search can be cancelled from its keyboard');
+            eq(drawn.top().text, app._searchQuery, 'Cancel starts with the existing query');
+            openKeyboard();
+            app._back();
+            closeKeyboard();
+        }
+        return tick().then(() => {
+            eq(app._searchQuery, 'doom', 'Cancel preserves the previous query');
+            eq(drawn.items.some((i) => i.label === 'DOOM'), true, 'Cancel preserves the previous results');
+        });
+    };
+    return accept('doom').then(cancel).then(() => accept('gauges')).then(() => {
+        app._searchQuery = '';
+        drawn.refresh();
+    });
+}
+
 function runDrawn() {
     const drawn = app._drawn;
     const gpu = drawn.gpu;
@@ -1072,8 +1133,17 @@ function runDrawn() {
     const tap = (label) => {
         const k = drawn.items.find((i) => i.label === label);
         eq(!!k, true, `a key ${label}: ${drawn.items.map((i) => i.label)}`);
-        gpu.emit('touch', 'down', k.x + 5, k.y + 5);
-        gpu.emit('touch', 'up', k.x + 5, k.y + 5);
+        // A list row can be partly clipped by its scrolling box. Tap the
+        // centre of the visible intersection, not the row's possibly
+        // clipped top-left corner (notably ID8's Allow 5 GHz row).
+        const left = Math.max(k.x, k.box ? k.box.x : k.x);
+        const top = Math.max(k.y, k.box ? k.box.y : k.y);
+        const right = Math.min(k.x + k.w, k.box ? k.box.x + k.box.w : k.x + k.w);
+        const bottom = Math.min(k.y + k.h, k.box ? k.box.y + k.box.h : k.y + k.h);
+        eq(right > left && bottom > top, true, `a visible hit area for ${label}`);
+        const x = (left + right) / 2, y = (top + bottom) / 2;
+        gpu.emit('touch', 'down', x, y);
+        gpu.emit('touch', 'up', x, y);
     };
     const st = Object.assign({}, ST, { unit: { hmi: HMI }, busy: null, signin: true, rebooting: false,
         components: [comp({ id: 'doom', title: 'DOOM', version: '1.0.1', installed: '1.0.0', status: 'update' }),
@@ -1115,10 +1185,14 @@ function runDrawn() {
         eq(frames.length > 0 && drawn.items.some((i) => i.label === 'DOOM'), true, 'the Store tab drawn');
         eq(drawn.filter, 'app', 'the Store tab opens on Apps');
         eq(app._drawnModel().version, 'test', 'the Store\'s version, from where this HMI\'s oap-sdk keeps package.json');
-        // SCOC Store: the featured app's card (Gauges, the first app with an update when none waits to be installed) before the tiles
-        eq([lastText(proxy(1, 0)), lastText(proxy(1, 3)), lastText(proxy(1, 4)), lastText(proxy(1, 7)), lastText(proxy(1, 8))],
-            ['Store', 'Settings', 'All', 'Gauges', 'DOOM'], 'proxies in focus order: side menu, filters, the featured card, tiles');
-        eq(last(new RegExp(`^${proxy(1, 12)}\\.Visible`)), `${proxy(1, 12)}.Visible=0`, 'unused proxies hidden');
+        // SCOC Store: Play-style categories, update actions, discovery cards, then persistent destinations.
+        eq([lastText(proxy(1, 0)), lastText(proxy(1, 3)), lastText(proxy(1, 4)), lastText(proxy(1, 5)),
+            lastText(proxy(1, 6)), lastText(proxy(1, 7)), lastText(proxy(1, 8)), lastText(proxy(1, 9)), lastText(proxy(1, 10))],
+        ['For you', 'Tools', 'Updates', 'Update all (1)', 'DOOM', 'Gauges', 'Store', 'Installed', 'Search'],
+        'proxies in focus order: category rail, update actions, landscape cards, bottom navigation');
+        eq(last(new RegExp(`^${proxy(1, 13)}\\.Visible`)), `${proxy(1, 13)}.Visible=0`, 'unused proxies hidden');
+        return testSearchActions(drawn, tap, host);
+    }).then(() => {
         // a drag moves the grid's rows: each move one frame of two cached layers (the page as the drag started,
         // the rows); the release keeps them, and the next drag draws from them
         const many = Object.assign({}, st, { components: st.components.concat(Array.from({ length: 30 }, (_, i) =>
@@ -1264,12 +1338,12 @@ function runDrawn() {
             app._client.emit('state', st);
         });
     }).then(() => {
-        // focus moves with the HMI's
-        app._components[proxy(1, 9)].emit('focus', { value: true });
-        eq(drawn.focus, 9);
-        // a tile press opens its page at depth 2 (SCOC Store: the first press-able after the filters is the featured card, Gauges)
+        // focus moves with the HMI's proxies: first catalogue item is DOOM
+        app._components[proxy(1, 6)].emit('focus', { value: true });
+        eq(drawn.focus, 6);
+        // a tile press opens its page at depth 2
         reset();
-        app._components[proxy(1, 8)].emit('action', {});
+        app._components[proxy(1, 6)].emit('action', {});
         return tick();
     }).then(() => {
         eq(states, [`open ${host(2)}`], 'the app page is the next host state');
@@ -1311,7 +1385,13 @@ function runDrawn() {
     }).then(() => {
         eq(drawn.stack.length, 1, 'BACK leaves the page');
         eq(gpu.visible, true, 'and the tabs show');
-        eq(drawn.focus, 8, 'the focus back on the tile the page opened from');
+        eq(drawn.focus, 6, 'the focus back on the card the page opened from');
+        app._act({ do: 'filter', filter: 'new' });
+        eq(drawn.items.filter((i) => i.box).map((i) => i.label), ['Gauges', 'Renderer'],
+            'New shows only available catalogue packages');
+        app._act({ do: 'filter', filter: 'updates' });
+        eq(drawn.items.filter((i) => i.box).map((i) => i.label), ['DOOM'],
+            'Updates shows packages with an available update');
         // touch: under Tools, a tap on Renderer's tile opens it; Install installs it beside the other renderer
         app._act({ do: 'filter', filter: 'tool' });
         reset();
@@ -1733,37 +1813,38 @@ function runDrawn() {
             drawn.embedProxies = false;
             drawn.setTab('store');
             ccu(65534);
-            drawn.focus = 5;
+            drawn.focus = 7;
             ccu(1);
-            eq(drawn.focus, 8, 'three detents over the counter\'s wrap');
+            eq(drawn.focus, 10, 'three detents over the counter\'s wrap');
             ccu(65535);
             ccu(0);
-            eq(drawn.focus, 7, 'an invalid counter keeps the last valid one');
+            eq(drawn.focus, 9, 'an invalid counter keeps the last valid one');
             ccu(100);
-            eq(drawn.focus, 7, 'a jump past 24 detents is ignored');
+            eq(drawn.focus, 9, 'a jump past 24 detents is ignored');
             ccu(99);
-            eq(drawn.focus, 6);
+            eq(drawn.focus, 8);
             drawn.focusLost = true;
             ccu(100);
-            eq(drawn.focus, 6, 'nothing while an HMI popup has the focus');
+            eq(drawn.focus, 8, 'nothing while an HMI popup has the focus');
             drawn.focusLost = false;
             ccu(101);
-            eq(drawn.focus, 7);
+            eq(drawn.focus, 9);
             reset();
+            drawn.focus = 6;
             ccu(101, 'DREHGEBER_KURZ_GEDRUECKT');
             ccu(101, 'DREHGEBER_KURZ_GEDRUECKT');
             ccu(101, 'SIGNAL_UNGUELTIG', 5);
             ccu(101, 'DREHGEBER_KURZ_GEDRUECKT');
-            // (SCOC Store: the item in focus is the featured card, Gauges)
-            eq({ name: drawn.top().name, id: drawn.top().id }, { name: 'app', id: 'gauges' }, 'a push presses the focused item (the featured card, Gauges)');
+            // The first catalogue item in focus is DOOM.
+            eq({ name: drawn.top().name, id: drawn.top().id }, { name: 'app', id: 'doom' }, 'a push presses the focused catalogue item');
             eq(states.length, 1, 'once while held, an invalid sample in between');
             ccu(101);
             drawn.pop();
-            drawn.focus = 7;
+            drawn.focus = 6;
             reset();
             ccu(101, 'DREHGEBER_KURZ_GEDRUECKT', 1);
             drawn.pop();
-            drawn.focus = 7;
+            drawn.focus = 6;
             ccu(101, 'DREHGEBER_KURZ_GEDRUECKT', 2);
             eq(states.filter((x) => x.indexOf('open') === 0).length, 2, 'a new sequence number while pushed is a new push');
             ccu(101);
@@ -1790,11 +1871,9 @@ function runDrawn() {
             gpu.emit('ccu', { seq: 0, knob: 7, press: 0, tilt: 15 });
             tilt(10);
             eq(label(), tiles[0].label, 'tilted left: back to the first tile, once while held, an invalid sample in between');
-            // SCOC Store: the menu is the tab bar at the bottom: nothing left of the first tile, the bar below the tiles
+            // Categories sit above the cards, not in a side rail; a west tilt has no adjacent target.
             tilt(11);
-            eq([label(), drawn.stack.length], [tiles[0].label, 1], 'left of the first tile on the tabs: nothing');
-            for (let k = 0; k < 8 && drawn.items.slice(0, 4).map((i) => i.label).indexOf(label()) < 0; k++) tilt(7);
-            eq(drawn.items.slice(0, 4).map((i) => i.label).indexOf(label()) >= 0, true, 'below the tiles: the tab bar (' + label() + ')');
+            eq([label(), drawn.stack.length], ['DOOM', 1], 'west of the first card: no side-rail destination');
             drawn.focus = first;
             drawn.host.act(drawn.items[first].act);
             eq(drawn.stack.length, 2, 'a tile\'s page');
@@ -1815,14 +1894,13 @@ function runDrawn() {
                 fccu('OST_KURZ_GEDRUECKT');
                 eq(label(), tiles[1].label, 'held: once, an invalid sample in between');
                 fccu('MITTELSTELLUNG');
-                // SCOC Store: the menu is the tab bar at the bottom: east is the next tab; south from a tile reaches the bar
+                // The horizontal discovery categories are adjacent controller targets.
                 drawn.focus = 0;
                 fccu(4);
-                eq(label(), drawn.items[1].label, 'FrontCCU tilted east (as an ordinal): the next tab of the tab bar');
+                eq(label(), 'New', 'FrontCCU tilted east (as an ordinal): to the next discovery category');
                 fccu('MITTELSTELLUNG');
                 drawn.focus = first;
-                for (let k = 0; k < 8 && drawn.focus >= 4; k++) { fccu(7); fccu(0); }
-                eq(drawn.focus < 4, true, 'FrontCCU tilted south from the tiles: the tab bar (' + label() + ')');
+                // FrontCCU west/north remain HMI BACK gestures.
                 const at = drawn.focus;
                 ['WEST_KURZ_GEDRUECKT', 'NORD_KURZ_GEDRUECKT', 10, 1].forEach((d) => { fccu(0); fccu(d); });
                 fccu(0);
@@ -1833,10 +1911,12 @@ function runDrawn() {
         drawn.setTab('store');
         const safe = Object.assign({}, st, { safeMode: { at: '2026-11-09T10:00:00Z', reason: 'test' } });
         app._client.emit('state', safe);
-        eq([drawn.items[4].label, lastText(proxy(1, 4)), drawn.items.some((i) => i.label === 'Restart now')], ['Leave safe mode', 'Leave safe mode', false],
-            'safe mode: Leave safe mode after the side menu, in Restart now\'s place');
+        eq([drawn.items[4].label, drawn.items[5].label, lastText(proxy(1, 5)), drawn.items.some((i) => i.label === 'Search'),
+            drawn.items.some((i) => i.label === 'Restart now')],
+            ['Updates', 'Leave safe mode', 'Leave safe mode', true, false],
+            'safe mode: Search stays in bottom navigation; Leave safe mode takes Restart now\'s action place');
         reset();
-        drawn.proxyPress(1, 4);
+        drawn.proxyPress(1, 5);
         eq(sent.map(secretless), [{ op: 'safe-mode-off' }], 'safe mode: Leave safe mode sends safe-mode-off');
         eq(sent[0].secret, 'deadbeef', 'with the secret');
         app._client.emit('state', Object.assign({}, safe, { busy: { id: 'doom', op: 'install', phase: 'download' } }));
@@ -1855,7 +1935,7 @@ function runDrawn() {
         drawn.focus = 0;
         app._client.emit('state', inst({}));
         eq(rows(), ['DOOM', 'Alpha', 'Beta'], 'a restart pending first');
-        eq(drawn.items.map((i) => i.label).slice(4, 5), ['Restart now'], 'a restart pending: Restart now');
+        eq(drawn.items.map((i) => i.label).slice(5, 6), ['Restart now'], 'a restart pending: Restart now');
         app._client.emit('state', inst(done));
         eq([rows(), focused()], [['Alpha', 'Beta', 'DOOM'], 'Store'], 'the focus on the side menu: restarted, DOOM last');
         eq(drawn.items.some((i) => i.label === 'Restart now'), false, 'the focus on the side menu: restarted, no Restart now');

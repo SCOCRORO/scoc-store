@@ -29,21 +29,21 @@ const ELEMENTS = {
         F('sub', 'text', 'USB · 128 GB'), F('min', 'num', 0), F('max', 'num', 100), F('value', 'num', 36),
         F('percent', 'bool', true), SIZE, F('color', 'color', '')] },
     appIcon: { fields: [F('icon', 'text', ''), F('vicon', 'vicon', 'gauge'), F('letter', 'text', ''),
-        F('kind', 'select', 'app'), F('colors', 'text', '#ff4b55,#a8101c'), F('badge', 'select', ''), F('progress', 'num', -1)] },
+        F('kind', 'select', 'app'), F('colors', 'text', '#E4002B,#700016'), F('badge', 'select', ''), F('progress', 'num', -1)] },
     appGrid: { fields: [F('items', 'lines',
-        'Car Data, Update 1.1.4, gauge, #ff4b55\nFault Codes, Installed, wrench, #ffc24d\nDrag Timer, 1.1.2 · 0.9 MB, stopwatch, #5fb4ff'),
+        'Car Data, Update 1.1.4, gauge, #E4002B\nFault Codes, Installed, wrench, #E2A33A\nDrag Timer, 1.1.2 · 0.9 MB, stopwatch, #00A0E9'),
     F('cols', 'int', 5), F('tileH', 'int', 274), F('top', 'int', 0), F('empty', 'text', 'No apps'),
     // SCOC Store: style 'rows' draws each cell as a store chart row (rank, icon, name, author, state pill)
     F('style', 'select', 'tiles'), F('rank', 'bool', false)] },
     // SCOC Store: the featured app, a wide card (eyebrow, title, tagline, its state pill, its icon large on a glow)
     hero: { fields: [F('title', 'text', 'SCOC Garage'), F('tagline', 'text', 'Live engine data, read only.'), F('eyebrow', 'text', 'SCOCRORO'),
-        F('icon', 'text', ''), F('letter', 'text', 'S'), F('colors', 'text', '#5e5ce6,#2c2a96'), F('sub', 'text', '1.0.0 · 300 KB'),
+        F('icon', 'text', ''), F('letter', 'text', 'S'), F('colors', 'text', '#0066B1,#00365E'), F('sub', 'text', '1.0.0 · 300 KB'),
         F('subColor', 'color', 'dim'), F('badge', 'select', ''), F('progress', 'num', -1)] },
     appList: { fields: [F('items', 'lines',
         'Car Data, 1.1.3 → 1.1.4, chip:Update, gauge\nFault Codes, 1.1.1, chevron, wrench'),
     F('rowH', 'int', 120), F('top', 'int', 0), F('empty', 'text', 'Nothing here')] },
-    chips: { fields: [F('items', 'text', 'Version 1.1.4|text; 0.9 MB|text; App|#3d9bff'), F('align', 'select', 'left')] },
-    // SCOC Store: the SCOC wordmark, as on scoc.ro
+    chips: { fields: [F('items', 'text', 'Version 1.1.4|text; 0.9 MB|text; App|#0066B1'), F('align', 'select', 'left')] },
+    // SCOC Store: official SCOC gauge mark plus native SCOC text label.
     logo: { fields: [F('color', 'color', '')] },
     sideNav: { fields: [F('items', 'lines', 'Store, grid\nInstalled, check, 2\nUSB, usb\nSettings, gear'), F('sel', 'int', 0)] },
     vbutton: { fields: [F('text', 'text', 'Install'), F('vicon', 'vicon', 'arrowDown'), F('style', 'select', 'primary'),

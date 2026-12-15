@@ -18,12 +18,17 @@ const Q = require('./store_elements.js');
 const DRAW = Object.assign({
     text: (cv, t, b, o) => {
         const c = t[o.color] || o.color || t.text;
-        if (!o.wrap) return cv.text(W.fit(cv, o.text, b.w, o.size, o.font), o.align === 'center' ? b.x + b.w / 2 : o.align === 'right' ? b.x + b.w : b.x,
-            b.y + o.size * 0.8, o.size, c, { font: o.font, align: o.align });
+        const s = String(o.text || ''), sp = o.spacing != null ? o.spacing
+            : o.font === 'bold' && o.size >= 34 ? -o.size * 0.022 : 0;
+        if (!o.wrap) {
+            const size = W.shrink(cv, s, b.w, o.size, o.font, 0.68);
+            return cv.text(W.fit(cv, s, b.w, size, o.font), o.align === 'center' ? b.x + b.w / 2 : o.align === 'right' ? b.x + b.w : b.x,
+                b.y + size * 0.8, size, c, { font: o.font, align: o.align, spacing: sp });
+        }
         // wrapped (left aligned): each line of the text a paragraph, as many lines as the box holds; o.lead a first
         // paragraph in o.leadColor
         let y = b.y;
-        const paras = String(o.text).split('\n').map((p) => [p, c]);
+        const paras = s.split('\n').map((p) => [p, c]);
         if (o.lead) paras.unshift([o.lead, t[o.leadColor] || o.leadColor || c]);
         for (const [para, pc] of paras) {
             const room = Math.floor((b.y + b.h - y) / (o.size * 1.25));
@@ -32,24 +37,18 @@ const DRAW = Object.assign({
         }
     },
     rect: (cv, t, b, o) => {
-        const r = Math.min(o.radius || 0, b.w / 2, b.h / 2);
-        if (!o.glass) return cv.roundRect(b.x, b.y, b.w, b.h, r, t[o.color] || o.color || t.panelTop);
-        if (o.accent === 'scoc') {
-            cv.rampRect(b.x, b.y, b.w, b.h, r, ['#161820', '#0b0d12'], b.x, b.w);
-            const sw = Math.max(12, Math.round(b.h * 0.19)), lean = b.h * Math.tan(14 * Math.PI / 180);
-            const sx = b.x + b.w - r - sw * 3 - lean - 6;
-            cv.clip(b.x, b.y, b.w, b.h);
-            ['#0066b1', '#00a0e9', '#e4002b'].forEach((c, i) => {
-                const x0 = sx + i * sw;
-                cv.quad([[x0 + lean, b.y], [x0 + lean + sw, b.y], [x0 + sw, b.y + b.h], [x0, b.y + b.h]], withAlpha(c, 0.55));
-            });
-            cv.noclip();
-            cv.card(b.x, b.y, b.w, b.h, r, [[0, withAlpha('#000000', 0)], [1, withAlpha('#000000', 0.32)]]);
-        } else {
-            cv.card(b.x, b.y, b.w, b.h, r, [[0, withAlpha('#ffffff', 0.075)], [0.45, withAlpha('#ffffff', 0.038)], [1, withAlpha('#ffffff', 0.02)]]);
+        const r = Math.min(o.radius || 0, b.w / 2, b.h / 2, 16);
+        if (!o.glass) {
+            if (o.color === 'none' || o.color === '#00000000') return;
+            return cv.roundRect(b.x, b.y, b.w, b.h, r, t[o.color] || o.color || t.panelTop);
         }
-        cv.line(b.x + r, b.y + 1, b.x + b.w - r, b.y + 1, 1, withAlpha('#ffffff', 0.22));
-        cv.strokeRoundRect(b.x, b.y, b.w, b.h, r, 1.5, t[o.edge] || o.edge || withAlpha('#ffffff', 0.13));
+        if (o.accent === 'scoc') {
+            cv.roundRect(b.x, b.y, b.w, b.h, r, t.panelTop || '#171A21');
+            cv.fillRect(b.x + b.w - Math.max(5, Math.round(b.h * 0.045)), b.y + r, Math.max(5, Math.round(b.h * 0.045)), Math.max(1, b.h - r * 2), t.accent || '#0066B1');
+        } else {
+            cv.roundRect(b.x, b.y, b.w, b.h, r, t.panelBottom || '#1B1D22');
+        }
+        cv.strokeRoundRect(b.x, b.y, b.w, b.h, r, 1, t[o.edge] || o.edge || t.panelEdge || '#3A3D44');
     },
 }, W.DRAW, S.DRAW, Q.DRAW);
 
@@ -73,15 +72,25 @@ function record(st, opts = {}) {
     if (st.bg !== 'none') {
         const a = st.bgArea === 'app' ? area : { x: 0, y: 0, w: tg.w, h: tg.h };
         rec.fillRect(a.x, a.y, a.w, a.h, st.bg && st.bg !== 'theme' ? st.bg : t.bg);
-        // SCOC Store: the page lit by two soft glows of the brand's colours, top left and bottom right
-        if (t.glow && (!st.bg || st.bg === 'theme')) {
-            rec.clip(a.x, a.y, a.w, a.h);
-            [[0.16, 0.0, 0.62, t.glow[0]], [0.92, 1.05, 0.55, t.glow[1]]].forEach(([fx, fy, fr, c]) => {
-                const cx = a.x + a.w * fx, cy = a.y + a.h * fy, r = a.h * fr;
-                // many faint discs, each smaller: a smooth falloff, no rings
-                for (let i = 0; i < 16; i++) rec.circle(cx, cy, r * (1 - i / 16), withAlpha(c, 0.011));
-            });
-            rec.noclip();
+        const navC = (st.components || []).find((c) => (c.name === 'nav' || c.name === 'spine') && !(c.opts && c.opts.hidden));
+        if (navC && (!st.bg || st.bg === 'theme')) {
+            const secs = t.sections || ['#0066B1', '#0066B1', '#0066B1', '#0066B1'];
+            const hue = secs[(navC.opts && navC.opts.sel | 0) % secs.length] || t.accent;
+            if (navC.w > navC.h) {
+                const sx = a.x + 8, sy = a.y + 6, sw = a.w - 16, sh = Math.max(40, navC.y - sy);
+                rec.roundRect(sx, sy, sw, sh, 14, t.sheet || '#111317');
+                rec.strokeRoundRect(sx, sy, sw, sh, 14, 1, t.panelEdge || '#3A3D44');
+                rec.fillRect(sx + 14, sy + sh - 3, sw - 28, 3, hue);
+            } else {
+                // Compact ID7 pages have a shorter toolbar than Store's readiness strip.
+                // Start their reading leaf below the title/actions, not through the section heading.
+                const compact = navC.opts && navC.opts.style === 'stepped';
+                const sx = navC.x + navC.w - 16, sy = compact && st.name !== 'store' ? 78 : 102;
+                const sw = 2856 - sx, sh = compact ? Math.max(40, tg.h - sy - 14) : 750;
+                rec.roundRect(sx, sy, sw, sh, 16, t.sheet || '#111317');
+                rec.strokeRoundRect(sx, sy, sw, sh, 16, 1, t.panelEdge || '#3A3D44');
+                rec.fillRect(sx, sy + 16, 4, sh - 32, hue);
+            }
         }
     }
     (st.components || []).forEach((c) => {
@@ -95,8 +104,8 @@ function record(st, opts = {}) {
         const b = { x: c.x || 0, y: c.y || 0, w: c.w || 0, h: c.h || 0 };
         try { DRAW[c.gpu](rec, t, b, o); } catch (e) {
             rec.errors = (rec.errors || []).concat(`${c.name}: ${e.message}`);
-            rec.strokeRoundRect(b.x, b.y, Math.max(b.w, 40), Math.max(b.h, 40), 4, 3, '#ff3030');
-            rec.text(`${c.name}: ${e.message}`, b.x + 8, b.y + 30, 22, '#ff3030');
+            rec.strokeRoundRect(b.x, b.y, Math.max(b.w, 40), Math.max(b.h, 40), 4, 3, '#E4002B');
+            rec.text(`${c.name}: ${e.message}`, b.x + 8, b.y + 30, 22, '#E4002B');
         }
     });
     return rec;

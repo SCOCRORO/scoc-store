@@ -20,6 +20,7 @@
     "src/am_elements.js",
     "src/am_widgets.js",
     "src/am_store_widgets.js",
+    "src/scoc_brand.js",
     "src/kit_record.js",
     "src/kit_canvas.js",
     "src/i18n.js",
