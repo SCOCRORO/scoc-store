@@ -606,7 +606,7 @@ function sourceView(m, id) {
     if (!s) {
         return { name: { text: tr("Not listed") }, state: { text: '' }, facts: { items: [] }, desc: { text: '' }, appLabel: { text: '' },
             appQr: { text: '' }, appUrl: { text: '' }, remove: hidden, sourceStatusPanel: hidden, sourceDiagPanel: hidden,
-            sourceDiagLabel: hidden, sourceDetailsPanel: hidden, sourceDetailsLabel: hidden };
+            sourceDiagLabel: hidden, sourceDetailsPanel: hidden };
     }
     const r = sourceRow(s);
     const app = m.st && m.st.signinApp;
@@ -622,7 +622,6 @@ function sourceView(m, id) {
         desc: { text: s.error ? String(s.error) : '' },
         sourceDiagLabel: { hidden: !s.error },
         sourceDiagPanel: { hidden: !s.error },
-        sourceDetailsLabel: { hidden: !!s.error },
         sourceDetailsPanel: { hidden: !!s.error },
         sourceDetailsMeta: { text: [tr("Source") + '  ' + s.id,
             tr("Account") + '  ' + (sourceAccount(s) || String(s.type || 'unknown').toUpperCase()),

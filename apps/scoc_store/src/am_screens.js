@@ -1180,22 +1180,6 @@ module.exports = {
      }
     },
     {
-     "name": "systemEyebrow",
-     "rtype": "gpu",
-     "gpu": "text",
-     "x": 484,
-     "y": 226,
-     "w": 900,
-     "h": 26,
-     "opts": {
-      "text": "Settings",
-      "size": 18,
-      "font": "bold",
-      "align": "left",
-      "color": "#0066B1"
-     }
-    },
-    {
      "name": "reposLabel",
      "rtype": "gpu",
      "gpu": "text",
@@ -1456,22 +1440,6 @@ module.exports = {
      }
     },
     {
-     "name": "sourceEyebrow",
-     "rtype": "gpu",
-     "gpu": "text",
-     "x": 900,
-     "y": 124,
-     "w": 1100,
-     "h": 30,
-     "opts": {
-      "text": "Source",
-      "size": 23,
-      "font": "bold",
-      "align": "left",
-      "color": "#0066B1"
-     }
-    },
-    {
      "name": "name",
      "rtype": "gpu",
      "gpu": "text",
@@ -1530,22 +1498,6 @@ module.exports = {
       "align": "left",
       "color": "#E2A33A",
       "hidden": true
-     }
-    },
-    {
-     "name": "sourceDetailsLabel",
-     "rtype": "gpu",
-     "gpu": "text",
-     "x": 490,
-     "y": 430,
-     "w": 900,
-     "h": 30,
-     "opts": {
-      "text": "SOURCES",
-      "size": 24,
-      "font": "bold",
-      "align": "left",
-      "color": "#92969E"
      }
     },
     {
@@ -1620,22 +1572,6 @@ module.exports = {
      "opts": {
       "glass": true,
       "radius": 30
-     }
-    },
-    {
-     "name": "sourceStatusLabel",
-     "rtype": "gpu",
-     "gpu": "text",
-     "x": 2140,
-     "y": 184,
-     "w": 660,
-     "h": 42,
-     "opts": {
-      "text": "Source",
-      "size": 28,
-      "font": "bold",
-      "align": "left",
-      "color": "#92969E"
      }
     },
     {

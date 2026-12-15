@@ -471,10 +471,19 @@ function appCards(cv, t, b, o) {
         if (it.sub) {
             const meta = String(it.sub).split(' · ').filter(Boolean);
             const metaText = slash > 0 && meta.length > 1 ? `${meta[0]} · ${meta.slice(1).join(' · ')}` : meta.join(' · ');
-            const metaRoom = Math.max(32, x + w - tx - rightReserve - 14);
-            const metaSize = W.shrink(cv, metaText, metaRoom, Math.round(ss * (compactCard ? 0.64 : 0.78)), undefined, 0.34);
-            cv.text(W.fit(cv, metaText, metaRoom, metaSize), tx, y + (compactCard ? h * 0.72 : h * 0.62),
-                metaSize, t.dim);
+            // the status sits on the row below, except on a compact card
+            const metaRoom = Math.max(32, x + w - tx - (compactCard ? rightReserve : 0) - 14);
+            const size = Math.round(ss * (compactCard ? 0.64 : 0.78)), metaY = y + (compactCard ? h * 0.72 : h * 0.62);
+            if (!compactCard && meta.length > 1 && cv.textWidth(metaText, size) > metaRoom) {
+                // too long for its row on a narrow card: one part a line, each at its size if it fits
+                [meta[0], meta.slice(1).join(' · ')].forEach((line, i) => {
+                    const ls = W.shrink(cv, line, metaRoom, size, undefined, 0.34);
+                    cv.text(W.fit(cv, line, metaRoom, ls), tx, metaY - size * 0.5 + i * size * 1.25, ls, t.dim);
+                });
+            } else {
+                const metaSize = W.shrink(cv, metaText, metaRoom, size, undefined, 0.34);
+                cv.text(W.fit(cv, metaText, metaRoom, metaSize), tx, metaY, metaSize, t.dim);
+            }
         }
 
         // Status lives in a restrained lower-right rail. Installed items get a
