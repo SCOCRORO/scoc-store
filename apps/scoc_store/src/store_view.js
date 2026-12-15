@@ -350,6 +350,8 @@ function statusLine(st, connected, secret) {
 /* ---- sources ---- */
 
 const SOURCE_STATE = { checking: 'Checking', error: 'Error', 'auth-needed': 'Sign in', offline: 'Offline' };
+// why an errored source's catalog was refused (its trust, go/signing.go)
+const TRUST_STATE = { unsigned: 'Not signed', expired: 'Catalog expired', replayed: 'Old catalog', untrusted: 'Not trusted' };
 
 function repositories(sources) {
     const seen = new Set();
@@ -366,10 +368,11 @@ function sourceLabel(src) {
     return src.label || src.id;
 }
 
-/* The second column of a source's row: what needs the owner, else the
- * account that reads it. */
+/* The second column of a source's row: what needs the owner (a refused
+ * catalog by why), else the account that reads it. */
 function sourceState(src) {
-    return (SOURCE_STATE[src.status] && tr(SOURCE_STATE[src.status])) || (src.usb ? 'USB' : sourceAccount(src) || 'OK');
+    const why = src.status === 'error' && TRUST_STATE[src.trust] || SOURCE_STATE[src.status];
+    return (why && tr(why)) || (src.usb ? 'USB' : sourceAccount(src) || 'OK');
 }
 
 /* The second column of the start screen's Sources row: what needs the

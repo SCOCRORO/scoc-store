@@ -98,6 +98,7 @@ type runtime struct {
 	reader        reader
 	status        string
 	err           any
+	trust         any // why its catalog was refused (trustRefusal.kind), else nil
 	checkedAt     any
 	channel       any
 	mode          any
@@ -1461,7 +1462,7 @@ func (u *updater) sourceState(def O) O {
 		codesState = list
 	}
 	return O{"id": def["id"], "type": def["type"], "label": sourceLabel(def), "builtin": truthy(def["builtin"]), "usb": def["type"] == "usb",
-		"channel": channel, "status": rt.status, "error": rt.err, "auth": auth, "checkedAt": rt.checkedAt, "components": len(rt.components),
+		"channel": channel, "status": rt.status, "error": rt.err, "trust": rt.trust, "auth": auth, "checkedAt": rt.checkedAt, "components": len(rt.components),
 		"codes": codesState}
 }
 

@@ -6,7 +6,8 @@
   gets the secret. Every catalog must be signed: the updater checks it against the root keys it ships, the online
   catalog key they delegate to, its expiry and that it is not older than the last one, takes recalled versions off,
   and lists nothing from a source whose catalog fails (`trust_keys`, `require_signed`, `root_threshold`,
-  `clock_grace_s`, `trust_state` in updater.conf).
+  `clock_grace_s`, `trust_state` in updater.conf). A source's `trust` says why its catalog was refused: `unsigned`,
+  `expired`, `replayed` or `untrusted`.
 - Needs the deploy tool that takes the Store app from updater.conf.
 
 ## 0.8.86

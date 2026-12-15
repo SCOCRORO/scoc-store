@@ -10,6 +10,7 @@
 - Settings: DNS (the network's, Google, Cloudflare, Quad9 or your own, with Test connection) and Storage (space, file
   slots and app IDs); the Store's status line warns when the head unit runs low.
 - Adding a GitHub source on a branch: Branch opens its branches, three at a time, with Find branch.
+- A source whose catalog is refused says why: Not signed, Catalog expired, Old catalog or Not trusted.
 - Starts faster: each screen's starting values as it first opens, pictures decoded by the renderer where it can.
 
 ## 1.4.0

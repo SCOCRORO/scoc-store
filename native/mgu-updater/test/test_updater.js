@@ -3562,7 +3562,8 @@ function testCrossSource(certs) {
 
 /* Signed catalogs (go/signing.go, updater.conf require_signed = all): a source's listing is taken only when its
  * catalog is signed under the root keys the updater ships, whatever the reader; an unsigned source lists nothing
- * and says why; a signed app installs; a source whose catalog stops holding lists nothing it listed before. (An
+ * and says why (its trust: unsigned, untrusted, expired); a signed app installs; a source whose catalog stops holding
+ * lists nothing it listed before. (An
  * updater in this process, against catalogs in folders, signed by js/signing.js as release/sign.js signs.) */
 function testSigned() {
     const { Updater } = require('./native');
@@ -3608,9 +3609,9 @@ function testSigned() {
     return u.serve()
         .then(() => u.check())
         .then(() => {
-            ok('signed: the signed catalog is listed', !!comp('scoc_signed_app') && src('mgu-store').status === 'ok', JSON.stringify(st().sources));
+            ok('signed: the signed catalog is listed', !!comp('scoc_signed_app') && src('mgu-store').status === 'ok' && src('mgu-store').trust === null, JSON.stringify(st().sources));
             ok('signed: an unsigned source lists nothing and says why', !comp('unsigned_app') && src('other-repo').status === 'error' &&
-                /not signed/.test(src('other-repo').error), JSON.stringify(src('other-repo')));
+                /not signed/.test(src('other-repo').error) && src('other-repo').trust === 'unsigned', JSON.stringify(src('other-repo')));
             return ask(conf.socket, { op: 'install', id: 'scoc_signed_app' });
         })
         .then((err) => until(st, () => !st().busy && (comp('scoc_signed_app') || {}).status === 'installed', 60000, 'the signed app installed').then(() => err))
@@ -3625,8 +3626,17 @@ function testSigned() {
         })
         .then(() => {
             ok('signed: a catalog changed after signing is refused, and nothing it listed is installable any more',
-                src('mgu-store').status === 'error' && /does not match/.test(src('mgu-store').error) && !comp('slipped_app') &&
-                (!comp('scoc_signed_app') || comp('scoc_signed_app').status === 'installed'), JSON.stringify(src('mgu-store')));
+                src('mgu-store').status === 'error' && /does not match/.test(src('mgu-store').error) && src('mgu-store').trust === 'untrusted' &&
+                !comp('slipped_app') && (!comp('scoc_signed_app') || comp('scoc_signed_app').status === 'installed'), JSON.stringify(src('mgu-store')));
+            // signed a month ago for a week: past its expiry and the clock grace
+            const stale = signing.signCatalog({ schema: 2, commit: 'test', components: signed.components },
+                fs.readFileSync(path.join(FIX, 'test-key.key'), 'utf8'), 'test-key', { issued: new Date(Date.now() - 30 * 86400000).toISOString() });
+            fs.writeFileSync(path.join(store, 'catalog.json'), JSON.stringify(stale, null, 2));
+            return u.check();
+        })
+        .then(() => {
+            ok('signed: an expired catalog is refused as expired', src('mgu-store').status === 'error' && /expired/.test(src('mgu-store').error) &&
+                src('mgu-store').trust === 'expired', JSON.stringify(src('mgu-store')));
             u.server.close();
         });
 }

@@ -54,7 +54,7 @@ const mapValues = (src, name) => {
     return m[1].match(/'[^']*'/g).map((q) => q.slice(1, -1));
 };
 Object.values(require(path.join(SRC, 'store_view.js')).PHASE).concat(['Installing']).forEach((w) => used.add(w));
-mapValues(view, 'SOURCE_STATE').filter((w) => !/^[a-z-]+$/.test(w)).forEach((w) => used.add(w));
+['SOURCE_STATE', 'TRUST_STATE'].forEach((n) => mapValues(view, n).filter((w) => !/^[a-z-]+$/.test(w)).forEach((w) => used.add(w)));
 (/const GROUPS = (\[.*\]);/.exec(ui)[1].match(/\['[a-z]*', '[^']+', \[/g) || []).forEach((g) => used.add(/, '([^']+)', \[$/.exec(g)[1]));
 (ui.match(/plural\([^,]+, '([a-z]+)'\)/g) || []).forEach((p) => {
     const word = /'([a-z]+)'/.exec(p)[1];

@@ -218,6 +218,12 @@ func parseISO(v any) (float64, bool) {
 	return 0, false
 }
 
+// trustRefusal: why a source's catalog is refused; kind is what the Store shows
+// for it: "unsigned", "expired", "replayed" or "untrusted".
+type trustRefusal struct{ kind, msg string }
+
+func (r *trustRefusal) Error() string { return r.msg }
+
 type verified struct {
 	keyID  string
 	serial float64
@@ -227,7 +233,7 @@ type verified struct {
 func (p *trustPolicy) verify(cat ordObj) (*verified, error) {
 	sigs, _ := cat.get("signatures")
 	if len(arrOf(sigs)) == 0 {
-		return nil, errors.New("the catalog is not signed")
+		return nil, &trustRefusal{"unsigned", "the catalog is not signed"}
 	}
 	issuedV, _ := cat.get("issued")
 	expiresV, _ := cat.get("expires")
@@ -253,7 +259,7 @@ func (p *trustPolicy) verify(cat ordObj) (*verified, error) {
 			return nil, fmt.Errorf("the catalog key %s is vouched for by %d of the %d root keys needed", keyID, len(roots), p.threshold)
 		}
 		if now > dExp+p.graceMs {
-			return nil, fmt.Errorf("the catalog key %s expired %s", keyID, jsStr(dExpV))
+			return nil, &trustRefusal{"expired", fmt.Sprintf("the catalog key %s expired %s", keyID, jsStr(dExpV))}
 		}
 		if serial < p.state.Serial {
 			return nil, fmt.Errorf("the catalog key %s (serial %s) was replaced by serial %s", keyID, jsNum(serial), jsNum(p.state.Serial))
@@ -282,7 +288,7 @@ func (p *trustPolicy) verify(cat ordObj) (*verified, error) {
 		out.keyID = strings.Join(roots, "+")
 	}
 	if now > expires+p.graceMs {
-		return nil, fmt.Errorf("the catalog expired %s: the source serves a stale catalog", jsStr(expiresV))
+		return nil, &trustRefusal{"expired", fmt.Sprintf("the catalog expired %s: the source serves a stale catalog", jsStr(expiresV))}
 	}
 	return out, nil
 }
@@ -297,7 +303,7 @@ func revokedOf(cat ordObj) ([]recall, error) {
 	}
 	list, ok := v.([]any)
 	if !ok {
-		return nil, errors.New("refused: the catalog's revoked list is malformed")
+		return nil, &trustRefusal{"untrusted", "refused: the catalog's revoked list is malformed"}
 	}
 	var out []recall
 	for _, x := range list {
@@ -307,7 +313,7 @@ func revokedOf(cat ordObj) ([]recall, error) {
 		reasonV, hasReason := r.get("reason")
 		reason, okReason := reasonV.(string)
 		if r == nil || !okID || !isSemver(ver) || (hasReason && !okReason) {
-			return nil, errors.New("refused: the catalog's revoked list is malformed")
+			return nil, &trustRefusal{"untrusted", "refused: the catalog's revoked list is malformed"}
 		}
 		if reason == "" {
 			reason = "recalled"
@@ -338,24 +344,29 @@ func (p *trustPolicy) check(l *listing, sourceID string) error {
 		return nil
 	}
 	if l == nil || l.Mode != "catalog" {
-		return errors.New("SCOC Store installs only from signed catalogs: this source has no catalog.json")
+		return &trustRefusal{"unsigned", "SCOC Store installs only from signed catalogs: this source has no catalog.json"}
 	}
 	if l.Signed == nil {
-		return errors.New("refused: the catalog is not signed")
+		return &trustRefusal{"unsigned", "refused: the catalog is not signed"}
 	}
 	v, err := parseOrdered(l.Signed)
 	cat, ok := v.(ordObj)
 	if err != nil || !ok {
-		return errors.New("refused: the catalog is not signed")
+		return &trustRefusal{"unsigned", "refused: the catalog is not signed"}
 	}
 	got, err := p.verify(cat)
 	if err != nil {
-		return errors.New("refused: " + err.Error())
+		kind := "untrusted"
+		var r *trustRefusal
+		if errors.As(err, &r) {
+			kind = r.kind
+		}
+		return &trustRefusal{kind, "refused: " + err.Error()}
 	}
 	issued, _ := ordStr(cat, "issued")
 	at, _ := parseISO(issued)
 	if last, ok := parseISO(p.state.Sources[sourceID].Issued); ok && at < last {
-		return fmt.Errorf("refused: the catalog was issued %s, before the one already accepted (%s)", issued, p.state.Sources[sourceID].Issued)
+		return &trustRefusal{"replayed", fmt.Sprintf("refused: the catalog was issued %s, before the one already accepted (%s)", issued, p.state.Sources[sourceID].Issued)}
 	}
 	revoked, err := revokedOf(cat)
 	if err != nil {

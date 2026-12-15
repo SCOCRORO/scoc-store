@@ -417,13 +417,13 @@ const SQUIRCLE = '#171A21,#111317';
 
 function sourceRow(s) {
     const status = sourceState(s);
-    const bad = [tr("Sign in"), tr("Error"), tr("Offline")].indexOf(status) >= 0;
-    const checking = status === tr("Checking");
+    const bad = ['auth-needed', 'error', 'offline'].indexOf(s.status) >= 0;
+    const checking = s.status === 'checking';
     // The owner is already part of the repository title; keep the compact card metadata to channel + package count.
     const line = [sourceChannel(s), typeof s.components === 'number' ? plural(s.components, 'component') : '']
         .filter(Boolean).join(' · ');
     const glyphColor = bad ? AMBER : checking ? SCOC_BLUE : s.usb ? '#00A0E9' : s.auth ? GREEN : SCOC_BLUE;
-    const cardStateColor = bad ? (status === tr("Error") ? RED : AMBER) : checking ? SCOC_BLUE : s.usb ? '#00A0E9' : GREEN;
+    const cardStateColor = bad ? (s.status === 'error' ? RED : AMBER) : checking ? SCOC_BLUE : s.usb ? '#00A0E9' : GREEN;
     return { id: s.id, title: sourceLabel(s), sub: line || (bad || checking ? '' : status),
         subColor: DIM,
         vicon: bad ? 'warning' : s.usb ? 'usb' : s.auth ? 'lock' : 'globe',

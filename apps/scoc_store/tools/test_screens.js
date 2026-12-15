@@ -647,6 +647,12 @@ f = screen('source-failed');
 eq([f.values.sourceDiagPanel.hidden, f.values.sourceDiagLabel.hidden, f.values.sourceStatusPanel.hidden,
     f.values.sourceDetailsPanel.hidden, f.values.sourceStatus.color], [false, false, false, true, '#E4002B'],
     'a source failure gets a diagnostic panel and error state while retaining its status summary');
+f = screen('source-expired');
+eq([f.values.state.text, f.values.sourceStatus.text, f.values.sourceDiagPanel.hidden, f.values.desc.text],
+    ['Catalog expired', 'Catalog expired', false, 'refused: the catalog expired 2026-12-01T00:00:00.000Z: the source serves a stale catalog'],
+    'an expired catalog is named as such, its refusal in full below');
+f = screen('settings-expired').values.repos.items.find((r) => r.id === 'car-apps');
+eq([f.cardState, f.cardStateColor, f.vicon], ['Catalog expired', '#E4002B', 'warning'], 'its Settings row says the catalog expired');
 eq(screen('source-install-app', {}, { signinApp: null }).values.appQr.text, '', 'none without the App');
 eq(screen('source-install-app', {}, { tokens: [] }).values.appQr.text, '', 'none before a sign-in');
 

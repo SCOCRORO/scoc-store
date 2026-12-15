@@ -190,7 +190,7 @@ func (u *updater) checkSource(id string, read *readWith) *future {
 	rt.checking = f
 	go u.locked(func() {
 		defer u.recovered("source "+id, func(why string) {
-			rt.checking, rt.status, rt.failed, rt.err = nil, "error", true, why
+			rt.checking, rt.status, rt.failed, rt.err, rt.trust = nil, "error", true, why, nil
 			u.changed()
 			f.resolve()
 		})
@@ -226,6 +226,11 @@ func (u *updater) checkSource(id string, read *readWith) *future {
 			}
 			rt.failed = true
 			rt.err = err.Error()
+			rt.trust = nil
+			var r *trustRefusal
+			if errors.As(err, &r) {
+				rt.trust = r.kind
+			}
 			rt.answered = fe.status != 0 || fe.auth
 			extra := ""
 			var ae *apiErr
@@ -276,7 +281,7 @@ func (u *updater) sourceRead(id string, rt *runtime, cat *listing, used string) 
 		rt.memo = &memo{key: cat.MemoKey, cat: cat.clone()}
 	}
 	rt.status = "ok"
-	rt.err = nil
+	rt.err, rt.trust = nil, nil
 	if len(cat.Skipped) > 0 {
 		rt.err = "left out: " + strings.Join(cat.Skipped, "; ")
 	}

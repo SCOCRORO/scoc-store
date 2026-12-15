@@ -602,7 +602,7 @@ whenever it changes (at most every
   "providers": { "renderer": { "id": "mgu-render", "version": "0.2.0" } },
   "catalog": { "commit": "…", "checkedAt": 1792620000000, "checking": false, "error": null },
   "sources": [ { "id": "idrive7-apps", "type": "github", "label": "cauliflowermossgrape/idrive7-apps",
-    "builtin": false, "usb": false, "channel": "branch:main", "status": "ok", "error": null,
+    "builtin": false, "usb": false, "channel": "branch:main", "status": "ok", "error": null, "trust": null,
     "auth": { "kind": "github", "token": "3f9a01c2", "login": "someone" }, "checkedAt": 1792620000000, "components": 7 } ],
   "tokens": [ { "id": "3f9a01c2", "kind": "github", "label": "someone", "login": "someone",
     "addedAt": 1792610000000, "rejected": false, "usedBy": ["mgu-store", "idrive7-apps"] } ],
@@ -670,6 +670,8 @@ whenever it changes (at most every
   `checking`, `error`, `auth-needed` or `offline`; `channel` a GitHub
   source's channel in use; `auth` the token that reads it (null: none);
   `error` of an `ok` source names the components and offers it left out;
+  `trust` of an `error` source whose catalog was refused says why
+  (`unsigned`, `expired`, `replayed` or `untrusted`; go/signing.go), else null;
   `codes` an https source's codes (`[{ "id", "last4", "ok", "status" }]`:
   `ok` the source's last answer for it: true, or false when it refused it
   or answered `codes` without it), null for other sources.
