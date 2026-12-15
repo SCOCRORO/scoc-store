@@ -222,7 +222,7 @@ function screenOf(v, scroll, layout) {
         if (rootTabs.indexOf(def.name) >= 0 && c.name === 'nav') opts.hidden = true;
         if (c.gpu === 'appGrid') {
             opts.cols = 3;
-            if (def.name === 'store') { opts.tileH = layout ? 260 : 420; opts.style = 'play'; }
+            if (def.name === 'store') { opts.tileH = layout ? 260 : 210; opts.style = 'play'; }
         }
         if (layout) {
             SIZES.filter((k) => c.opts[k] !== undefined).forEach((k) => { opts[k] = c.opts[k]; });
