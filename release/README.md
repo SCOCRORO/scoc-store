@@ -4,7 +4,7 @@ Everything the head unit installs from the catalog is a **component**: an
 app (`apps/<id>/`) or a root tool (`native/<id>/`, `deploy/`). Each has one
 semantic version, one artifact `<id>@<version>.tgz`, and an entry in the
 published `catalog.json`. The updater on the unit (`native/mgu-updater`)
-reads that catalog, and the Store app (`apps/robertn_store`) shows it.
+reads that catalog, and the Store app (`apps/scoc_store`) shows it.
 Publishing for other repositories, and the layouts the updater reads
 besides this one: [`docs/PUBLISHING.md`](../docs/PUBLISHING.md).
 
@@ -15,6 +15,7 @@ node release/release.js check [<id>...]         # build twice, compare the artif
 node release/release.js versions <base>         # a pull request's version checks against its base
 node release/release.js stamp [<id>...]         # (the Release workflow) next versions, the release commit
 node release/release.js publish --stamped [--dry-run]  # (the Release workflow) upload the new versions, then the catalog
+node release/release.js resign                  # (the Re-sign workflow) the published catalog signed again
 ```
 
 Contributors: [`CONTRIBUTING.md`](../CONTRIBUTING.md).
@@ -28,11 +29,11 @@ Contributors: [`CONTRIBUTING.md`](../CONTRIBUTING.md).
 | tool | `deploy/component.json` (`mgu-deploy`, the deploy tool itself) | `component.json` `version` | the same, from `deploy/unit/` (`deploy/hu artifact deploy`) |
 
 **Adding an app** to the catalog is one file, `apps/<id>/release.json`. An
-app's id (its folder and `package.json` name) starts with
-`robertn_`: the head unit's provisioning knows apps by id, and its own section
-for an id we also use (BMW has one named `store`) wins over the provisioning
-fallback and can hide our tile. `release.js` refuses an id without the
-prefix.
+app's id (its folder and `package.json` name) starts with `scoc_`
+(mgu-store's apps keep `robertn_`): the head unit's provisioning knows
+apps by id, and its own section for an id we also use (BMW has one named
+`store`) wins over the provisioning fallback and can hide our tile.
+`release.js` refuses an id without the prefix.
 
 ```json
 { "build": "node tools/build.js && node tools/test_view.js", "requires": { "mgu-deploy": "0.2.0" } }
@@ -60,7 +61,7 @@ catalog fields `requires`, `optional`, `uninstallable`, `mguHmi`, `mguProvides`.
 
 ## Gated components
 
-`mgu-render`, `robertn_store`, `mgu-updater` and `mgu-deploy` publish a new
+`mgu-render`, `scoc_store`, `mgu-updater` and `mgu-deploy` publish a new
 version to GitHub only when
 the component's source commit has a successful commit status
 `release-check/<id>`. `release.js publish` reads it through the GitHub API
@@ -195,8 +196,8 @@ its staged tree's `rhmiData/application.json` (what the car's app list
 shows), published beside `catalog.json` as `<id>.png` with its
 `iconSha256`, by the publish of that version; the Store shows it while
 the app is not installed. The updater checks
-`size` and `sha256` before anything is installed. The catalog is not
-signed: the unit trusts a source over HTTPS.
+`size` and `sha256` before anything is installed, and takes the catalog
+only when it is signed (Signing, below).
 
 The other fields (`build`, `requires`, `optional`, `uninstallable`,
 `mguHmi`, `mguProvides`) are described in docs/PUBLISHING.md, "2. Catalog".
@@ -229,7 +230,7 @@ checkout: run the workflow again. No other token, and no developer machine,
 is involved. `publish` to GitHub refuses to run outside Actions;
 `--dry-run` runs anywhere. Every action is pinned to a commit.
 
-The releases are GitHub Releases of `robertnisipeanu/mgu-store`, which
+The releases are GitHub Releases of `SCOCRORO/scoc-store`, which
 the car reads like any public repository.
 
 | Target (`MGU_PUBLISH`) | Layout | The unit reads it with |
@@ -248,6 +249,31 @@ always install a component's requirements first.
 An interrupted run can be run again: a release left behind is completed,
 its asset checked against the new artifact's sha256.
 `MGU_PUBLISH=dir:release/published` (git-ignored) writes a local catalog.
+
+## Signing
+
+SCOC's updater takes only signed catalogs (`require_signed = all`,
+native/mgu-updater/go/signing.go): `publish` signs `catalog.json` with
+the online catalog key, which the root keys the updater ships delegate
+to (SCOC_STORE.md, "Keys and the release ceremony"). It comes from the
+`catalog` environment's secrets, which only `main` reaches:
+
+| Secret | What |
+|---|---|
+| `SCOC_CATALOG_KEY` | the catalog key's private PEM (`release/sign.js keygen`) |
+| `SCOC_CATALOG_KEY_ID` | its key id |
+| `SCOC_DELEGATION` | the root-signed delegation to it (`release/sign.js delegate`, then `root-sign`), JSON |
+
+A signed catalog is issued at the publish and expires 7 days later; its
+`revoked` list carries over. It is checked as the updater checks it, with
+`native/mgu-updater/keys/` and `root_threshold`, before anything is
+uploaded with it, and a version it recalls is not published again.
+Without the secrets `publish` refuses to run (a dry run needs none);
+from 14 days before the delegation expires it warns that the next one is
+due. The Re-sign workflow (`.github/workflows/resign.yml`) runs
+`release.js resign` every day, so the published catalog never reaches its
+expiry on cars while nothing is released. A `dir:` publish for a head-unit
+test is signed the same way: give it the same three variables.
 
 The entries of the published catalog carry over into the next one;
 `publish` refuses a published catalog it cannot read (not schema 1 or 2,

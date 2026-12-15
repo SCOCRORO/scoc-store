@@ -14,6 +14,7 @@
  *   node release/release.js stamp [<id>...]           next versions into the tree, the release commit
  *   node release/release.js publish [<id>...|--stamped] [--dry-run]
  *                                                     upload new versions, then the catalog
+ *   node release/release.js resign                    the published catalog signed again (the Re-sign workflow)
  *
  * A component in GATED publishes a new version to GitHub only when its
  * source commit has a successful commit status release-check/<id>.
@@ -49,6 +50,7 @@ const DEPLOY = path.join('deploy', 'hu');
 const publishTarget = require('./publish');
 const { compareVersions, hmiList, textsOf, SEMVER } = require('../native/mgu-updater/js/catalog.js');
 const { entryIcons, isIcon } = require('../native/mgu-updater/js/sources.js');
+const signing = require('../native/mgu-updater/js/signing.js');
 
 function readJson(file) {
     return JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -613,15 +615,99 @@ function build(ids, outDir, failed) {
     }
 }
 
-function writeCatalog(entries, dir) {
+function writeCatalog(entries, dir, revoked, signer) {
     const catalog = {
         schema: 2,
         commit: git(['rev-parse', 'HEAD']),
         components: entries.slice().sort((a, b) => a.id.localeCompare(b.id))
     };
+    if (revoked && revoked.length) {
+        catalog.revoked = revoked;
+    }
     const file = path.join(dir, 'catalog.json');
-    fs.writeFileSync(file, JSON.stringify(catalog, null, 2) + '\n');
+    fs.writeFileSync(file, JSON.stringify(signer ? signer.sign(catalog) : catalog, null, 2) + '\n');
     return file;
+}
+
+const UPDATER_DIR = path.join(REPO, 'native', 'mgu-updater');
+const CATALOG_DAYS = 7;
+
+/* SCOC Store: what signs the catalog cars read (native/mgu-updater/go/signing.go), or null when the updater
+ * takes unsigned ones. The online catalog key and the root-signed delegation to it come from the environment
+ * (the Release and Re-sign workflows' secrets): SCOC_CATALOG_KEY (its private PEM), SCOC_CATALOG_KEY_ID and
+ * SCOC_DELEGATION (JSON, release/sign.js delegate and root-sign). sign(catalog): issued now, expiring in
+ * CATALOG_DAYS, checked as the updater checks it, with its root keys and threshold, before it is used. */
+function catalogSigner(env, root) {
+    const dir = root ? path.join(root, 'native', 'mgu-updater') : UPDATER_DIR;
+    const confFile = path.join(dir, 'updater.conf');
+    const conf = fs.existsSync(confFile) ? fs.readFileSync(confFile, 'utf8') : '';
+    const key = env.SCOC_CATALOG_KEY, keyId = env.SCOC_CATALOG_KEY_ID, del = env.SCOC_DELEGATION;
+    if (!key && !keyId && !del) {
+        if (/^\s*require_signed\s*=\s*all\s*$/m.test(conf)) {
+            throw new Error('the updater takes only signed catalogs: set SCOC_CATALOG_KEY, SCOC_CATALOG_KEY_ID and SCOC_DELEGATION');
+        }
+        return null;
+    }
+    if (!key || !keyId || !del) {
+        throw new Error('signing needs all of SCOC_CATALOG_KEY, SCOC_CATALOG_KEY_ID and SCOC_DELEGATION');
+    }
+    const delegation = JSON.parse(del);
+    if (delegation.keyId !== keyId) {
+        throw new Error(`SCOC_DELEGATION delegates to ${delegation.keyId}, not SCOC_CATALOG_KEY_ID ${keyId}`);
+    }
+    const m = /^\s*root_threshold\s*=\s*(\d+)\s*$/m.exec(conf);
+    const keys = signing.loadKeys(path.join(dir, 'keys'));
+    const threshold = m ? Number(m[1]) : 1;
+    return {
+        delegation,
+        sign(catalog, now) {
+            const at = now || Date.now();
+            const c = Object.assign({}, catalog);
+            ['signatures', 'issued', 'expires', 'delegation'].forEach((k) => delete c[k]);
+            const signed = signing.signCatalog(c, key, keyId, { delegation, issued: new Date(at).toISOString(), days: CATALOG_DAYS });
+            const v = signing.verify(signed, keys, at, { threshold });
+            if (!v.ok) {
+                throw new Error(`the signed catalog would be refused by cars: ${v.reason}`);
+            }
+            return signed;
+        }
+    };
+}
+
+/* Days until the delegation to the catalog key expires, said as a warning from 14 on: time for the next
+ * one (SCOC_STORE.md, "Keys and the release ceremony"). */
+function warnDelegation(signer, now) {
+    const days = Math.floor((Date.parse(signer.delegation.expires) - (now || Date.now())) / 86400000);
+    if (days <= 14) {
+        console.log(`::warning::the catalog key ${signer.delegation.keyId}'s delegation expires in ${days} days: root-sign the next one`);
+    }
+    return days;
+}
+
+/* The published catalog signed again, as it is: run more often than CATALOG_DAYS (the Re-sign workflow), so
+ * cars never see it expire. */
+function cmdResign() {
+    publishTarget.preflight(false);
+    const signer = catalogSigner(process.env);
+    if (!signer) {
+        console.log('the updater takes unsigned catalogs: nothing to sign');
+        return;
+    }
+    warnDelegation(signer);
+    const published = publishTarget.published();
+    if (!published) {
+        throw new Error(`no published catalog at ${publishTarget.describe()}`);
+    }
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mgu-resign-'));
+    try {
+        const file = path.join(dir, 'catalog.json');
+        const signed = signer.sign(published);
+        fs.writeFileSync(file, JSON.stringify(signed, null, 2) + '\n');
+        publishTarget.uploadCatalog(file);
+        console.log(`catalog signed again: issued ${signed.issued}, expires ${signed.expires}, at ${publishTarget.describe()}`);
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
 }
 
 function warnDirty() {
@@ -1074,9 +1160,14 @@ function cmdPublish(ids, dryRun, stamped) {
     if (git(['status', '--porcelain', '--untracked-files=no'])) {
         throw new Error('commit first: publish builds HEAD and records its commit in the catalog');
     }
-    // before anything is built or uploaded: publishing to GitHub runs in Actions
+    // before anything is built or uploaded: publishing to GitHub runs in Actions, and the catalog can be signed
     publishTarget.preflight(dryRun);
+    const signer = dryRun ? null : catalogSigner(process.env);
+    if (signer) {
+        warnDelegation(signer);
+    }
     const published = publishTarget.published() || { components: [] };
+    const revoked = Array.isArray(published.revoked) ? published.revoked : [];
     // a run from a commit older than the published catalog's (a re-run of an
     // old tag) would take back what later commits published
     if (published.commit && cp.spawnSync('git', ['merge-base', '--is-ancestor', published.commit, 'HEAD'],
@@ -1182,6 +1273,11 @@ function cmdPublish(ids, dryRun, stamped) {
         retexted.forEach((e) => console.log(`${dryRun ? 'would list' : 'listing'} ${e.id}@${e.version} with its texts`));
         rehigh.forEach((e) => console.log(`${dryRun ? 'would list' : 'listing'} ${e.id}@${e.version} as published up to ${e.highest}`));
         uploads.forEach((e) => console.log(`${dryRun ? 'would publish' : 'publishing'} ${e.id}@${e.version}`));
+        // a recall is fixed forward (release/sign.js revoke): never listed again
+        const recalled = uploads.filter((e) => revoked.some((r) => r.id === e.id && r.version === e.version));
+        if (recalled.length) {
+            throw new Error(`${recalled.map((e) => `${e.id}@${e.version}`).join(', ')}: recalled in the published catalog: publish a newer version`);
+        }
         if (dryRun) {
             return;
         }
@@ -1191,7 +1287,7 @@ function cmdPublish(ids, dryRun, stamped) {
         });
         // the icons before the catalog that names them
         uploads.filter((e) => e.icon).forEach((e) => publishTarget.uploadCatalogAsset(path.join(staging, e.icon)));
-        const catalogFile = writeCatalog([...current.values()], staging);
+        const catalogFile = writeCatalog([...current.values()], staging, revoked, signer);
         publishTarget.uploadCatalog(catalogFile);
         console.log(`catalog published to ${publishTarget.describe()}`);
     } finally {
@@ -1213,6 +1309,7 @@ function main(argv) {
     case 'versions': return cmdVersions(args[0]);
     case 'stamp': return cmdStamp(args);
     case 'publish': return cmdPublish(args, flags.includes('--dry-run'), flags.includes('--stamped'));
+    case 'resign': return cmdResign();
     default:
         const head = fs.readFileSync(__filename, 'utf8').split('*/')[0].split('\n').slice(2);
         process.stdout.write(head.slice(0, head.indexOf(' *', head.findIndex((l) => /release\.js list/.test(l))))
@@ -1231,5 +1328,5 @@ if (require.main === module) {
     }
 }
 
-module.exports = { buildIn, build, components, catalogTexts, catalogEntry, compareVersions, unmetRequires, sourceCommit, gateProblem, GATED, bumpVersion,
+module.exports = { catalogSigner, warnDelegation, buildIn, build, components, catalogTexts, catalogEntry, compareVersions, unmetRequires, sourceCommit, gateProblem, GATED, bumpVersion,
     releaseChangelog, plan, writePlan, prLabels, highWater, regression, setHighest };

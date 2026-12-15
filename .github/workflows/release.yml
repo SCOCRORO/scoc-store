@@ -35,6 +35,8 @@ jobs:
     # main only: the release commit goes on top of it
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
+    # the catalog key's secrets, for main only (release/README.md, "Signing")
+    environment: catalog
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -113,6 +115,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           MGU_PUBLISH: github:${{ github.repository }}
           DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
+          SCOC_CATALOG_KEY: ${{ secrets.SCOC_CATALOG_KEY }}
+          SCOC_CATALOG_KEY_ID: ${{ secrets.SCOC_CATALOG_KEY_ID }}
+          SCOC_DELEGATION: ${{ secrets.SCOC_DELEGATION }}
         # the stamped and selected components, and any a stopped run left unlisted
         run: node release/release.js publish --stamped $DRY_RUN
 

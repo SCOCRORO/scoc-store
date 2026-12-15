@@ -832,6 +832,59 @@ function testReleaseKeys() {
     check('release keys: a real root key: published', tree({ 'root-a.pem': real }).keyless === null);
 }
 
+/* release.js publish and resign: the catalog is signed by the delegated catalog key from the environment, checked
+ * as the updater checks it; without that environment, refused while the updater takes only signed catalogs. */
+function testReleaseSigning() {
+    const { catalogSigner, warnDelegation } = require(path.join(__dirname, '..', '..', 'release', 'release.js'));
+    const signing = require(path.join(REPO, 'native', 'mgu-updater', 'js', 'signing.js'));
+    const os = require('os');
+    const fixtures = path.join(REPO, 'native', 'mgu-updater', 'test', 'fixtures', 'signing');
+    const read = (f) => fs.readFileSync(path.join(fixtures, f), 'utf8');
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mgu-sign-'));
+    ['native', 'native/mgu-updater', 'native/mgu-updater/keys'].forEach((d) => fs.mkdirSync(path.join(root, d)));
+    const conf = (text) => fs.writeFileSync(path.join(root, 'native', 'mgu-updater', 'updater.conf'), text);
+    conf('require_signed = all\nroot_threshold = 1\n');
+    fs.writeFileSync(path.join(root, 'native', 'mgu-updater', 'keys', 'test-key.pem'), read('test-key.pem'));
+    const now = Date.parse('2026-12-16T00:00:00Z');
+    const delegationFor = (days, keyId) => signing.addSignature(signing.delegation(keyId || 'catalog-key', read('online/catalog-key.pem'), 1,
+        new Date(now + days * 86400000).toISOString()), read('test-key.key'), 'test-key');
+    const env = (o) => Object.assign({ SCOC_CATALOG_KEY: read('online/catalog-key.key'), SCOC_CATALOG_KEY_ID: 'catalog-key',
+        SCOC_DELEGATION: JSON.stringify(delegationFor(90)) }, o);
+    const threw = (f) => { try { f(); return ''; } catch (e) { return e.message; } };
+    const catalog = { schema: 2, commit: 'abc', components: [], revoked: [{ id: 'a', version: '1.0.0', reason: 'recalled' }] };
+
+    const signer = catalogSigner(env(), root);
+    const signed = signer.sign(catalog, now);
+    const v = signing.verify(signed, { 'test-key': read('test-key.pem') }, now, { threshold: 1 });
+    check('release signing: signed by the delegated catalog key, as cars check it', v.ok && v.keyId === 'catalog-key', JSON.stringify(v));
+    check('release signing: issued now, expiring in 7 days, the recalls kept',
+        signed.issued === '2026-12-16T00:00:00.000Z' && signed.expires === '2026-12-23T00:00:00.000Z' && signed.revoked.length === 1);
+    const again = signer.sign(signed, now + 86400000);
+    check('release signing: a signed catalog signs again with a later issue, one signature',
+        again.issued === '2026-12-17T00:00:00.000Z' && again.signatures.length === 1 &&
+        signing.verify(again, { 'test-key': read('test-key.pem') }, now + 86400000, { threshold: 1 }).ok);
+    check('release signing: none while the updater takes only signed catalogs: refused',
+        /takes only signed catalogs/.test(threw(() => catalogSigner({}, root))));
+    check('release signing: part of it: refused', /needs all of/.test(threw(() => catalogSigner(env({ SCOC_DELEGATION: '' }), root))));
+    check('release signing: a delegation to another key: refused',
+        /delegates to other-key/.test(threw(() => catalogSigner(env({ SCOC_DELEGATION: JSON.stringify(delegationFor(90, 'other-key')) }), root))));
+    check('release signing: an expired delegation: refused before it is published',
+        /would be refused by cars/.test(threw(() => catalogSigner(env({ SCOC_DELEGATION: JSON.stringify(delegationFor(-5)) }), root).sign(catalog, now))));
+    const log = console.log;
+    let said = '';
+    console.log = (t) => { said += t; };
+    try {
+        warnDelegation(catalogSigner(env({ SCOC_DELEGATION: JSON.stringify(delegationFor(10)) }), root), now);
+        warnDelegation(signer, now);
+    } finally {
+        console.log = log;
+    }
+    check('release signing: a delegation that expires within 14 days is warned of, a later one not',
+        /delegation expires in 10 days/.test(said) && !/90/.test(said), said);
+    conf('require_signed = off\n');
+    check('release signing: an updater that takes unsigned catalogs: unsigned', catalogSigner({}, root) === null);
+}
+
 /* release.js publish: a gated component needs a successful release-check/<id>
  * status on its source commit. */
 function testReleaseGate() {
@@ -1103,6 +1156,7 @@ try {
     testReleaseTexts();
     testReleaseIcons();
     testReleaseKeys();
+    testReleaseSigning();
     testReleaseGate();
     testReleaseVersions();
     testUntar();

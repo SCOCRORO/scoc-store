@@ -1,0 +1,43 @@
+# Signs the published catalog.json again every day (release/README.md,
+# "Signing"): a signed catalog expires 7 days after it is issued, and cars
+# refuse an expired one, so it is signed again long before then, also
+# while nothing is released. Run it by hand (Actions, Re-sign) after a
+# new delegation.
+name: Re-sign
+
+on:
+  schedule:
+    - cron: '23 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# not while a release publishes the catalog
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+# Actions are pinned to commits.
+jobs:
+  resign:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: catalog
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22.12.0
+
+      - name: Sign the published catalog again
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MGU_PUBLISH: github:${{ github.repository }}
+          SCOC_CATALOG_KEY: ${{ secrets.SCOC_CATALOG_KEY }}
+          SCOC_CATALOG_KEY_ID: ${{ secrets.SCOC_CATALOG_KEY_ID }}
+          SCOC_DELEGATION: ${{ secrets.SCOC_DELEGATION }}
+        run: node release/release.js resign
