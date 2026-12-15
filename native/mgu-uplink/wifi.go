@@ -40,6 +40,7 @@ import (
 	"time"
 
 	"github.com/vishvananda/netlink"
+	"golang.org/x/sys/unix"
 )
 
 const (
@@ -130,6 +131,7 @@ type wifiBackend interface {
 	limited() map[string]bool                 // the saved networks on 2.4 GHz only
 	limit(ssid string, on bool) (bool, error) // a saved network on 2.4 GHz only or on every band; true: on 2.4 GHz only
 	joined() error
+	failure() string // why join's network has not joined, as the supplicant showed it; "" it showed nothing
 	reload() error
 	forget(ssid string) error
 	hold(h scanHold) bool // limits the supplicant's own scans; true: none
@@ -139,14 +141,16 @@ type wifiBackend interface {
 // scanHold is what the provider tells the supplicant's own (automatic)
 // scans: idle, it only searches (no join or association under way, no scan
 // request showing), so its scans may stop; other, the uplink is online on a
-// device that outranks Wi-Fi; session, a wireless CarPlay or Android Auto
-// session (projection.go) is up, with the phone on band (2: 2.4 GHz, 5:
-// 5 GHz, 0: not known); same, with Allow 5 GHz, the frequencies of the
-// phone's groups, which the scans cover too: a station on the group's own
-// channel shares it without taking the radio off it.
+// device that outranks Wi-Fi; inUse, the car's Wi-Fi on this radio is in use
+// (projection.go), with the groups in use on band (2: 2.4 GHz, 5: 5 GHz,
+// 0: not known); session, the wireless CarPlay or Android Auto session on
+// it ("" none); same, with Allow 5 GHz, the frequencies of the groups in
+// use, which the scans of a joined network cover too: a station on the
+// group's own channel shares it without taking the radio off it.
 type scanHold struct {
 	idle    bool
 	other   bool
+	inUse   bool
 	session string
 	band    int
 	same    []int
@@ -185,10 +189,12 @@ type wifiProvider struct {
 	connmanConf string
 	proj        *projection
 	groupFreq   func(ifname string) (int, error)
-	freqs       map[string]int // the session's P2P interfaces' frequencies, read once a session (reqMu)
-	sessKind    string         // the session the last tick found (reqMu)
-	sessApart   string         // the session found on another radio, logged (reqMu)
-	joinedOn    string         // the network and frequency last logged (reqMu)
+	freqs       map[string]int    // the P2P interfaces in use: their frequencies, read once while in use (reqMu)
+	groupPhy    map[string]string // the P2P interfaces in use: their radios, kept for one gone since (reqMu)
+	sessKind    string            // the session the last tick found (reqMu)
+	inUse       bool              // the last tick found the car's Wi-Fi in use (reqMu)
+	sessApart   string            // the car's Wi-Fi in use found on another radio, logged (reqMu)
+	joinedOn    string            // the network and frequency last logged (reqMu)
 	// the band joins use (wifiband.go), with reqMu held
 	bands      map[string]int  // each name's bands in the latest scan
 	dropped    map[string]bool // on every band after a join on 2.4 GHz did not work
@@ -202,6 +208,9 @@ type wifiProvider struct {
 	reqMu sync.Mutex // one request or tick talks to the supplicant at a time
 
 	// with reqMu held
+	stateDir  string
+	sleepDir  string
+	sleeping  bool
 	used      string // why the stock system uses the interface, "" free
 	usedSure  bool   // used is a finding, not a check that failed
 	usedAt    time.Time
@@ -246,8 +255,9 @@ func newWiFiProvider(c config, bin string) *wifiProvider {
 	mgu := &supplicant{bin: bin, iface: c.WiFiIf, conf: c.wpaConf(), ctrl: c.wpaCtrl(), local: c.wpaLocal()}
 	car := newCarSupplicant(carIfname, c.wpaConf(), c.wpaCtrl())
 	return &wifiProvider{
+		stateDir: c.StateDir, sleepDir: c.RunDir + "-sleep",
 		ownIf: c.WiFiIf, carIf: carIfname, bcmdhd: "/sys/module/bcmdhd",
-		proj: newProjection(), groupFreq: car.groupFreq, freqs: map[string]int{},
+		proj: newProjection(), groupFreq: car.groupFreq, freqs: map[string]int{}, groupPhy: map[string]string{},
 		bands: map[string]int{}, dropped: map[string]bool{},
 		auto:  newAutoScan(c.wifiFreqsFile()),
 		iface: c.WiFiIf, sys: sysClassNet, proc: "/proc", record: c.wifiFile(), linkUp: wifiLinkUp, linkKeep: wifiLinkKeep,
@@ -327,6 +337,30 @@ func (p *wifiProvider) loop() {
 	}
 }
 
+// An up station holds a reference to moal even without an association.
+// systemd owns sleepDir across the driver's unload and reload, including
+// when the uplink starts during suspend. With reqMu held.
+func (p *wifiProvider) pauseForSleep(st wifiStatus) bool {
+	if p.wpa != wifiBackend(p.mgu) || !exists(p.sleepDir) {
+		return false
+	}
+	if !st.Enabled && !p.guarding() {
+		return false
+	}
+	p.sleeping = true
+	why := "preparing for sleep"
+	p.unavailable(&st, why)
+	p.publish(st)
+	p.release(errors.New(why), false)
+	return true
+}
+
+func (p *wifiProvider) initialStatus() wifiStatus {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return wifiStatus{Enabled: p.enabled, Allow5: p.allow5, Networks: []wifiNetwork{}, Saved: []string{}}
+}
+
 func (p *wifiProvider) tick() {
 	p.reqMu.Lock()
 	defer p.reqMu.Unlock()
@@ -336,10 +370,16 @@ func (p *wifiProvider) tick() {
 			logf("wifi: %v", r)
 		}
 	}()
-	p.mu.Lock()
-	st := wifiStatus{Enabled: p.enabled, Allow5: p.allow5, Networks: []wifiNetwork{}, Saved: []string{}}
-	p.mu.Unlock()
-	if p.auto.tick() {
+	st := p.initialStatus()
+	if p.pauseForSleep(st) {
+		return
+	}
+	if p.sleeping && st.Enabled && errors.Is(unix.Access(p.stateDir, unix.W_OK), unix.EROFS) {
+		// The driver is back before /var/opt is writable for the supplicant.
+		return
+	}
+	if p.auto.tick() || p.sleeping {
+		p.sleeping = false
 		p.woke()
 	}
 	switch {
@@ -369,7 +409,7 @@ func (p *wifiProvider) up(st *wifiStatus) {
 	p.mu.Unlock()
 	if switched {
 		p.retakeAt, p.givebacks = time.Time{}, 0
-		p.auto.restart(p.auto.key)
+		p.auto.restart()
 	}
 	// failed, or waiting to try again: nothing is looked at until the next try
 	if fails >= wifiMaxFails || fails > 0 && time.Now().Before(retryAt) {
@@ -458,13 +498,13 @@ func (p *wifiProvider) up(st *wifiStatus) {
 	}
 	p.scanOnce()
 	sess := p.session()
-	// a session on another radio leaves this one free: no scan is held back
-	// for it
-	if sess.kind != "" && !sharesRadio(p.sys, p.iface, sess.ifaces) {
-		if p.sessApart != sess.kind {
-			logf("wifi: wireless %s is on another radio than %s", projectionName(sess.kind), p.iface)
+	// the car's Wi-Fi in use on another radio leaves this one free: no scan
+	// is held back for it
+	if sess.inUse() && !sharesRadio(p.sys, p.iface, sess.ifaces, p.groupPhy) {
+		if apart := "in use " + sess.kind; p.sessApart != apart {
+			logf("wifi: %v (%s) on another radio than %s", sess.ifaces, projectionName(sess.kind), p.iface)
+			p.sessApart = apart
 		}
-		p.sessApart = sess.kind
 		sess = projSession{}
 	} else {
 		p.sessApart = ""
@@ -494,13 +534,20 @@ func (p *wifiProvider) up(st *wifiStatus) {
 			p.mu.Unlock()
 			st.Link, st.SSID = "connecting", joining
 		case now.Sub(joinedAt) > joinTimeout:
+			why := p.wpa.failure()
+			if why == "" {
+				why = "timed out"
+				if _, seen := p.bands[joining]; !seen { // the latest scan has no row of it
+					why = "not found"
+				}
+			}
 			p.wpa.reload()
 			if !joinAuto {
 				p.mu.Lock()
-				p.err = fmt.Sprintf("could not join %s (wrong password, or out of range)", joining)
+				p.err = fmt.Sprintf("could not join %s (%s)", joining, why)
 				p.mu.Unlock()
 			}
-			logf("wifi: could not join %q", joining)
+			logf("wifi: could not join %q: %s", joining, why)
 			joining = ""
 		default:
 			if st.Link != "connected" {
@@ -517,19 +564,21 @@ func (p *wifiProvider) up(st *wifiStatus) {
 		p.mu.Unlock()
 	}
 	// The supplicant's station scans take the shared radio off the channel
-	// of wireless CarPlay and Android Auto. While the uplink is online on a
-	// device Wi-Fi can't take over from, and during a wireless session, the
-	// supplicant's own scans stop or keep to the band the phone is not on
-	// (with Allow 5 GHz, and the phone's own channel; scanHold); they go on
-	// as usual as soon as neither is so, for a scan request, and never under
-	// a join the owner asked for.
+	// of wireless CarPlay, Android Auto and the car's hotspot. While the
+	// uplink is online on a device Wi-Fi can't take over from, and while the
+	// car's Wi-Fi is in use (a wireless session, a phone joining it, a
+	// device on the hotspot), the supplicant's own scans stop while it only
+	// searches (scanHold); the search (autoscan.go) then makes only short
+	// scans off the groups' band.
+	// They go on as usual as soon as neither is so, for a scan request, and
+	// never under a join the owner asked for.
 	if joining == "" {
 		p.mu.Lock()
 		other := p.other
 		p.mu.Unlock()
 		idle := ws["wpa_state"] == "SCANNING" || ws["wpa_state"] == "INACTIVE" || ws["wpa_state"] == "DISCONNECTED"
-		h := scanHold{idle: idle && !st.Scanning, other: other != "" && (p.outranks == nil || p.outranks(other)), session: sess.kind}
-		if h.session != "" && p.wpa == wifiBackend(p.car) {
+		h := scanHold{idle: idle && !st.Scanning, other: other != "" && (p.outranks == nil || p.outranks(other)), session: sess.kind, inUse: sess.inUse()}
+		if h.inUse && p.wpa == wifiBackend(p.car) {
 			h.band = p.phoneBand(sess)
 			p.mu.Lock()
 			allow5 := p.allow5
@@ -617,10 +666,19 @@ func (p *wifiProvider) logBand(st *wifiStatus) {
 	p.joinedOn = on
 }
 
-// session is the wireless CarPlay or Android Auto session now, logged as
-// it starts and ends. With reqMu held.
+// session is the car's Wi-Fi in use now and the wireless CarPlay or
+// Android Auto session on it, logged as each starts and ends. With reqMu
+// held.
 func (p *wifiProvider) session() projSession {
 	s := p.proj.look(p.proc, time.Now())
+	if s.inUse() != p.inUse {
+		if s.inUse() {
+			logf("wifi: the car's Wi-Fi in use on %v", s.ifaces)
+		} else {
+			logf("wifi: the car's Wi-Fi no longer in use")
+		}
+		p.inUse = s.inUse()
+	}
 	if s.kind != p.sessKind {
 		if s.kind != "" {
 			logf("wifi: wireless %s on %v", projectionName(s.kind), s.ifaces)
@@ -629,16 +687,24 @@ func (p *wifiProvider) session() projSession {
 		}
 		p.sessKind = s.kind
 	}
-	if s.kind == "" {
+	if !s.inUse() {
 		clear(p.freqs)
+		clear(p.groupPhy)
+	}
+	// a group the car took down is read again when it is back: it may be on
+	// another band
+	for name, f := range p.freqs {
+		if f != 0 && !exists(filepath.Join(p.sys, name)) {
+			delete(p.freqs, name)
+		}
 	}
 	return s
 }
 
-// phoneBand is the band of the P2P groups the phone is on (2 or 5), 0 when
-// they are on both or a frequency can't be read. Each group's frequency is
-// read once a session, and again at each tick while it can't be. With
-// reqMu held.
+// phoneBand is the band of the P2P groups in use (2 or 5), 0 when they are
+// on both or a frequency can't be read. Each group's frequency is read once
+// while the car's Wi-Fi is in use, and again at each tick while it can't
+// be. With reqMu held.
 func (p *wifiProvider) phoneBand(s projSession) int {
 	b := 0
 	for _, ifname := range s.ifaces {
@@ -971,9 +1037,16 @@ func (p *wifiProvider) release(why error, toCar bool) {
 	p.mu.Unlock()
 	if l != nil {
 		l.end(why)
+		wait := 3 * time.Second
+		if p.sleeping {
+			// Leave time in the helper's deadline for the supplicant
+			// and link down even if DHCP is still stopping.
+			wait = 150 * time.Millisecond
+		}
 		select {
 		case <-l.stop:
-		case <-time.After(3 * time.Second):
+		case <-time.After(wait):
+			logf("wifi: %s: still waiting for the uplink to close %s after %s", why, p.iface, wait)
 		}
 	}
 	if !owned {

@@ -1,6 +1,8 @@
 'use strict';
 /**
- * SCOC Store trust: the updater installs only from catalogs signed under the SCOC root keys.
+ * SCOC Store trust: the updater installs only from catalogs signed under the SCOC root keys. This module
+ * signs them (release/sign.js) and verifies them for the release tooling; the updater verifies them in
+ * go/signing.go, against catalogs this module signed (go/testdata/signing/make.js).
  *
  * Keys and roles (after TUF):
  *   root     offline keys (hardware tokens), the only ones the updater ships: keys/<keyId>.pem. They sign
@@ -37,7 +39,7 @@
  *   trust_state     file keeping each source's last accepted "issued", the highest delegation serial and
  *                   the recalled versions
  *
- * Node 8; the only I/O is reading the keys and the state file.
+ * The only I/O is reading the keys and the state file.
  */
 const crypto = require('crypto');
 const fs = require('fs');

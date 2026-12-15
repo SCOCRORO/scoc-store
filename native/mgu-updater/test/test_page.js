@@ -1,6 +1,6 @@
 'use strict';
 /**
- * The phone page's script (js/web.js PAGE_SCRIPT) against a fake DOM and
+ * The phone page's script (go/web/page.js) against a fake DOM and
  * API: the tabs and the pages pushed on them; Add source asks about a
  * repository on leaving the box or on the first Add, never per keystroke,
  * waits for the answer and adds the repository on the one thing it has,
@@ -15,9 +15,7 @@
 const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
-const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'web.js'), 'utf8');
-const m = /const PAGE_SCRIPT = `([\s\S]*?)`;\n/.exec(src);
-const js = eval('`' + m[1] + '`');
+const js = fs.readFileSync(path.join(__dirname, '..', 'go', 'web', 'page.js'), 'utf8');
 
 const els = {};
 class Node {
@@ -73,6 +71,7 @@ byId('logSrc').options = [{ value: 'updater' }];
 ['back', 'logPick', 'logForm'].forEach(byId);
 
 const sent = [];
+let queued = false;
 const pending = [];
 let iconFetches = 0;
 let state = { updater: { version: 'x' }, online: true, catalog: {}, sources: [], tokens: [], components: [] };
@@ -83,7 +82,12 @@ global.fetch = (p, o) => {
     }
     const body = o && o.body ? JSON.parse(o.body) : null;
     if (body) { sent.push(body); }
-    const reply = body && body.op === 'source-probe' ? new Promise((r, j) => pending.push({ r, j })) :
+    if (body && body.op === 'home-queue') { queued = true; }
+    if (body && body.op === 'home-cancel') { queued = false; }
+    const reply = body && body.op === 'home-list' ? Promise.resolve(queued ? { pending: 'Scheduled', key: 'ticket' } :
+        { held: [{ uid: 12448, name: 'stock' }] }) :
+        body && body.op === 'home-preview' ? Promise.resolve({ preview: 'Archive stock', key: 'ticket' }) :
+        body && body.op === 'source-probe' ? new Promise((r, j) => pending.push({ r, j })) :
         Promise.resolve(body ? { ok: true } : state);
     return reply.then((j) => ({ status: 200, ok: true, json: () => Promise.resolve(j) }),
         (e) => ({ status: 502, ok: false, json: () => Promise.resolve({ error: e.message }) }));
@@ -241,6 +245,23 @@ const picks = () => els.pickList.children.map((r) => r.textContent);
     assert.strictEqual(sent.length, 0);
     assert.strictEqual(els.addNote.textContent, 'Not owner/repo or https://host/path');
 
+    els['tab-settings'].onclick();
+    tap('App slots');
+    await settle();
+    sent.length = 0;
+    tap('Preview');
+    await settle();
+    assert.deepStrictEqual(sent, [{ op: 'home-preview', uid: '12448' }]);
+    assert.strictEqual(els.sheetText.textContent, 'Archive stock');
+    tap('Schedule recovery', els.sheetBtns);
+    await settle();
+    assert.deepStrictEqual(sent[1], { op: 'home-queue', uid: '12448', key: 'ticket' });
+    assert.strictEqual(els.sheet.hidden, true);
+    tap('Cancel recovery');
+    await settle();
+    assert.deepStrictEqual(sent[3], { op: 'home-cancel', key: 'ticket' });
+    assert(byText('Preview'));
+
     // Installed: an app's row opens its page; Update, and Remove through its confirm step with the tools only it uses
     sent.length = 0;
     state = Object.assign({}, state, { components: [
@@ -265,6 +286,37 @@ const picks = () => els.pickList.children.map((r) => r.textContent);
     assert.deepStrictEqual(sent.filter((b) => b.op === 'install' || b.op === 'uninstall'), [{ op: 'install', id: 'doom' }, { op: 'uninstall', id: 'doom', tools: ['r'] }]);
     assert.strictEqual(iconFetches, 1, 'the icon is fetched once, however often it is drawn');
 
+    // a waiting update: Cancel on its page, Cancel all on Installed; neither from an updater that cannot cancel
+    sent.length = 0;
+    state = Object.assign({}, state, { components: [
+        { id: 'q1', kind: 'app', title: 'Waiting one', installed: '1.0.0', version: '1.0.1', status: 'update', queued: true, cancellable: true, icon: null },
+        { id: 'q2', kind: 'app', title: 'Old one', installed: '1.0.0', version: '1.0.1', status: 'update', queued: true, icon: null }] });
+    els['tab-installed'].onclick();
+    await pollNow();
+    tap('Cancel all');
+    tap('Waiting one');
+    await settle();
+    tap('Cancel');
+    await settle();
+    assert.deepStrictEqual(sent.filter((b) => b.op === 'cancel'), [{ op: 'cancel', all: true }, { op: 'cancel', id: 'q1' }]);
+    state = Object.assign({}, state, { components: state.components.slice(1) });
+    els['tab-installed'].onclick();
+    await pollNow();
+    assert(!byText('Cancel all'));
+    tap('Old one');
+    await settle();
+    assert(!byText('Cancel'));
+
+    // Update all: one request, the Store's own update last
+    sent.length = 0;
+    const up = (id) => ({ id, kind: 'app', title: id, installed: '1.0.0', version: '1.0.1', status: 'update', icon: null });
+    state = Object.assign({}, state, { components: [up('robertn_store'), up('u1'), up('u2')] });
+    els['tab-installed'].onclick();
+    await pollNow();
+    tap('Update all (3)');
+    await settle();
+    assert.deepStrictEqual(sent, [{ op: 'update-all', ids: ['u1', 'u2', 'robertn_store'] }]);
+
     // a switch shows what was asked until the state says so
     sent.length = 0;
     state = Object.assign({}, state, { stats: { on: true } });
@@ -282,5 +334,29 @@ const picks = () => els.pickList.children.map((r) => r.textContent);
     state = Object.assign({}, state, { stats: { on: false } });
     await pollNow();
     assert.strictEqual(els.stats.checked, false);
+    assert(!byText('DNS'));
+    state.uplink = { dns: 'network' };
+    await pollNow();
+    sent.length = 0;
+    tap('DNS');
+    tap('Google');
+    await settle();
+    state.uplink.dns = 'google';
+    await pollNow();
+    assert.strictEqual(byText('Google').getAttribute('aria-pressed'), 'true');
+    const custom = els.dnsValue;
+    custom.value = 'network';
+    custom.parentNode.onsubmit({ preventDefault() {} });
+    assert.strictEqual(els.err.textContent, 'Enter a valid IPv4 address');
+    custom.value = '192.168.1.1';
+    custom.parentNode.onsubmit({ preventDefault() {} });
+    await settle();
+    tap('Test connection');
+    await settle();
+    state.online = false;
+    await pollNow();
+    tap('Network (recommended)');
+    assert.deepStrictEqual(sent, [{ op: 'dns-set', server: 'google' }, { op: 'dns-set', server: '192.168.1.1' },
+        { op: 'dns-test' }, { op: 'dns-set', server: 'network' }]);
     console.log('page: all pass');
 })().catch((e) => { console.error(e); process.exit(1); });

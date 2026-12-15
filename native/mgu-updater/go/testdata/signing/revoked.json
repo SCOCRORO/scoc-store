@@ -1,0 +1,59 @@
+{
+  "schema": 2,
+  "note": "Șofer \"SCOC\"   é \\ / \u0007",
+  "ratio": 0.1,
+  "big": 1e+21,
+  "components": [
+    {
+      "id": "scoc_garage",
+      "kind": "app",
+      "version": "1.0.0",
+      "title": "SCOC Garage",
+      "artifact": {
+        "name": "scoc_garage@1.0.0.tgz",
+        "size": 1000,
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "id": "scoc_other",
+      "kind": "app",
+      "version": "1.0.0",
+      "title": "SCOC Garage",
+      "artifact": {
+        "name": "scoc_other@1.0.0.tgz",
+        "size": 1000,
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    }
+  ],
+  "revoked": [
+    {
+      "id": "scoc_garage",
+      "version": "1.0.0",
+      "reason": "drains the DME link"
+    }
+  ],
+  "issued": "2026-12-05T10:00:00.000Z",
+  "expires": "2026-12-12T10:00:00.000Z",
+  "delegation": {
+    "keyId": "catalog-key",
+    "publicKey": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAETUSZyC4ymjWU90JzD2AMdI0NITKH\n397D48vIVs5jwI6ssJu5uGHPiitQXkfrIqgHbM5ebE+xKvvLlcsIT6x/+A==\n-----END PUBLIC KEY-----\n",
+    "serial": 2,
+    "expires": "2027-03-01T00:00:00.000Z",
+    "signatures": [
+      {
+        "alg": "ES256",
+        "keyId": "test-key",
+        "value": "MEUCIHLIrfXU/P6Dk9d/UtSvOciXH2V2ZYOCUY/0OxeTBY2wAiEAtGBff0sb9gXsAjHLZQgGKX08sWDLnxio4Gj7nhA0Guc="
+      }
+    ]
+  },
+  "signatures": [
+    {
+      "alg": "ES256",
+      "keyId": "catalog-key",
+      "value": "MEYCIQDdvbM4PFU/q0mghij2UPyPiRdDSk6PX072WItA+H4uowIhALhRhDb+WefY3YXCMrncWhoVRd+un0deJpFlEiACJCUV"
+    }
+  ]
+}

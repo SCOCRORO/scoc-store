@@ -23,11 +23,12 @@
  *              sha256}]}, has each package downloaded once (kept by its
  *              sha256) and read like a loose one.
  *
- * Network reads go through `net` (the updater's Fetcher: fetch.js as the
+ * Network reads go through `net` (the updater's Fetcher: go/fetch.go as the
  * fetch uid). A GitHub source is read with the token the updater picked for
- * it (ctx.tokenFor; tokens.js), which goes to the API host (api.github.com)
- * only, and fetch.js drops on a redirect; an https source is read without
- * one. Folders (a `file` source, a USB stick) are read without
+ * it (ctx.tokenFor; the updater's tokens), which goes to the API host (api.github.com)
+ * only, and the fetch child drops on a redirect; an https source is read without
+ * one, with its codes (ctx.codesFor; the updater's codes) in an MGU-Codes header to
+ * its catalog's own host only, which the fetch child drops on a redirect too. Folders (a `file` source, a USB stick) are read without
  * following links, regular files only, every size bounded, never written.
  */
 const fs = require('fs');
@@ -43,7 +44,7 @@ const PACKAGE = /^([a-z0-9][a-z0-9_-]{0,63})@((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?
 const CHANNEL = /^(releases|tags|branch|branch:[A-Za-z0-9._][A-Za-z0-9._\/-]{0,199})$/;
 const SMALL = 1 << 20; // a JSON file of a source: catalog part, mgu-repo.json, component.json
 const ICON_BYTES = 128 << 10; // a component's icon (PNG)
-// a GitHub component read file by file (githubReader partFiles): at most this many files, this many at a time (fetch.js)
+// a GitHub component read file by file (githubReader partFiles): at most this many files, this many at a time (go/fetch.go)
 const PART_FILES = 400;
 const PART_PARALLEL = 6;
 const MANIFEST_PARALLEL = 6;
@@ -1476,6 +1477,28 @@ function keptBytes(dir) {
  * id>/index.json keeps by its sha256. */
 function httpsReader(s, ctx) {
     const cache = ctx.cacheDir ? path.join(ctx.cacheDir, s.id) : null;
+    // ref against the catalog's address; null when it is no address Node can parse
+    const resolve = (ref) => {
+        try {
+            return new URL(ref, s.url).toString();
+        } catch (e) {
+            return null;
+        }
+    };
+    // the host a URL names, or null when it names none (a URL Node does not take: its request fails as a source error)
+    const hostOf = (url) => {
+        try {
+            return new URL(url).host;
+        } catch (e) {
+            return null;
+        }
+    };
+    // the request headers for url: the source's codes (or, while one is being added, those) on the catalog's own host
+    const headersFor = (url, codes) => {
+        const list = codes || (ctx.codesFor ? ctx.codesFor(s.id) : []);
+        const host = list.length && /^https:\/\//.test(url) ? hostOf(url) : null;
+        return host && host === hostOf(s.url) ? Object.assign(ua(ctx.version), { 'MGU-Codes': list.join(', ') }) : ua(ctx.version);
+    };
     const cached = (sha) => (cache ? path.join(cache, `${sha}.tgz`) : null);
     const memoFile = cache ? path.join(cache, 'index.json') : null;
     const sha256 = (b) => crypto.createHash('sha256').update(b).digest('hex');
@@ -1554,7 +1577,7 @@ function httpsReader(s, ctx) {
                     }
                     // fresh: the bytes downloaded now, kept only while the newest of their id
                     const got = kept ? Promise.resolve({ data: fs.readFileSync(cached(sha)) }) :
-                        ctx.net.get(url, ua(ctx.version), name, INDEX_PACKAGE_BYTES).then((b) => {
+                        ctx.net.get(url, headersFor(url), name, INDEX_PACKAGE_BYTES).then((b) => {
                             if (sha256(b) !== sha) {
                                 throw new Error('does not match the sha256 in the index');
                             }
@@ -1620,9 +1643,12 @@ function httpsReader(s, ctx) {
                 return own(b);
             }
         }
-        const url = new URL(entry.artifact.url || entry.artifact.name, s.url).toString();
+        const url = resolve(entry.artifact.url || entry.artifact.name);
+        if (!url) {
+            return Promise.reject(new Error(`${entry.artifact.name}: not a usable address`));
+        }
         const reqOpts = !index ? opts : opts && opts.fresh ? { fresh: true } : undefined;
-        const got = ctx.net.get(url, ua(ctx.version), entry.artifact.name, entry.artifact.size, onProgress, null, reqOpts);
+        const got = ctx.net.get(url, headersFor(url), entry.artifact.name, entry.artifact.size, onProgress, null, reqOpts);
         if (!index) {
             return got;
         }
@@ -1638,7 +1664,14 @@ function httpsReader(s, ctx) {
     };
     return {
         network: true,
-        catalog: () => fetchCached(ctx.net, s.url, gzipHeaders(ua(ctx.version)), 'catalog.json', 4 << 20, { gunzip: true }).then((b) => {
+        /* opts.codes: the codes to send instead of the stored ones (one being
+         * added). With codes the answer is never taken from the ETag cache,
+         * which keeps one answer per URL. */
+        catalog: (opts) => {
+            const headers = gzipHeaders(headersFor(s.url, opts && opts.codes));
+            const read = headers['MGU-Codes'] ? ctx.net.get(s.url, headers, 'catalog.json', 4 << 20, null, null, { gunzip: true })
+                : fetchCached(ctx.net, s.url, headers, 'catalog.json', 4 << 20, { gunzip: true });
+            return read.then((b) => {
             const text = b.toString('utf8');
             let doc = null;
             try {
@@ -1648,18 +1681,19 @@ function httpsReader(s, ctx) {
                 return doc.version === 2 ? fromIndex2(doc) : fromIndex(doc);
             }
             return Object.assign({ mode: 'catalog' }, catalogLib.parse(text));
-        }),
+            });
+        },
         artifact,
         icon: (entry) => {
             if (entry.icon.packaged) {
                 // a version 1 index's package
                 return artifact(entry).then((b) => packagedIcon(b, entry, ctx.maxBuildBytes));
             }
-            const url = new URL(entry.icon.ref, s.url).toString();
-            if (!/^https:\/\//.test(url)) {
+            const url = resolve(entry.icon.ref);
+            if (!url || !/^https:\/\//.test(url)) {
                 return Promise.reject(new Error('an icon needs an https url'));
             }
-            return ctx.net.get(url, ua(ctx.version), 'icon.png', ICON_BYTES);
+            return ctx.net.get(url, headersFor(url), 'icon.png', ICON_BYTES);
         },
         files: () => Promise.reject(new Error('an https source has no repo tree'))
     };
@@ -1826,7 +1860,7 @@ function githubReader(s, ctx) {
         }
         return raw(asset.url, 'catalog.json', 4 << 20, null, undefined, { gunzip: true }).then((b) => {
             const cat = Object.assign({ mode: 'catalog', memoKey: key }, catalogLib.parse(b.toString('utf8')));
-            cat.components.forEach((c) => assetIcon(c, release.assets || []));
+            cat.components.concat(cat.offers).forEach((c) => assetIcon(c, release.assets || []));
             return cat;
         });
     };
@@ -1844,7 +1878,7 @@ function githubReader(s, ctx) {
             } catch (e) {
                 return null;
             }
-            cat.components.forEach((c) => {
+            cat.components.concat(cat.offers).forEach((c) => {
                 if (c.icon && !/^https:\/\//.test(c.icon.ref)) {
                     c.icon.ref = download('catalog', c.icon.ref);
                 }

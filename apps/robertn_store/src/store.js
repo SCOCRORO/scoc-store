@@ -23,15 +23,17 @@
  * ones the updater relays to mgu-uplink: "wifi-enable", "wifi-5ghz" (Allow 5 GHz), "wifi-scan",
  * "wifi-connect" (with the password typed for a secured network not saved
  * yet), "wifi-forget" (once confirmed), "uplink-prefer" (the preferred
- * connection) and "usb-phone" (Phone over USB). On the drawn screens, Settings has Wi-Fi and
- * Preferred connection while the uplink reports its Wi-Fi (state.uplink.wifi): the networks,
- * Allow 5 GHz, Use Wi-Fi and Scan; the group tried first and Phone over USB; the widget screens
- * have none of it.
+ * connection) and "usb-phone" (Phone over USB). Wi-Fi and Preferred connection are there
+ * while the uplink reports its Wi-Fi (state.uplink.wifi): the networks, Allow 5 GHz, Use
+ * Wi-Fi and Scan; the group tried first and Phone over USB. On the drawn screens they are
+ * in Settings, with Forget for a saved network; the widget screens have them on the start
+ * screen, enough to get the head unit online without the renderer.
  *
  * The start screen has the status line, Leave safe mode while the deploy
  * tool's safe mode keeps our tools off ("safe-mode-off"), Check for updates, the progress of
  * the running install, the rows Apps and Head-unit tools, which open their
- * lists, Sources and Phone access (shown when the updater reports them),
+ * lists, Wi-Fi and Preferred connection, Sources and Phone access (each shown
+ * when the updater reports it),
  * and Restart head unit, which opens its confirm step (Cancel, Restart). A
  * list is one component with a row per catalog component of that kind:
  *
@@ -46,8 +48,8 @@
  * screens the drawn keyboard's page, _type) for owner/repo, a
  * github.com address of a repo (.../tree/<branch>: that branch) or another
  * https address (a catalog), and adds it. A repo without a branch is first
- * asked about ("source-probe"): it is added on the one thing it has, else
- * its page lists what it has (Releases, Tags, its branches) to pick from,
+ * asked about ("source-probe"). Its page lists its channels (Releases, Tags, Branch)
+ * with branch names under Branch,
  * or, while no account reaches it, Sign in with GitHub and Add token. A USB
  * stick's sources the updater lists by itself. Accounts has a status line (a token being checked, added
  * or refused), lists the updater's tokens, each with the sources it reads; a
@@ -55,6 +57,14 @@
  * does Add token, which takes a token typed in the speller. The updater picks
  * the account for each source itself. Phone access is linked from Sources
  * too.
+ *
+ * Offers (apps a source lists without a download) are listed with the apps
+ * and tools as Not owned, or Pending while they have a status; an offer's
+ * page shows the QR code of its buyUrl (Scan to buy) and Enter licence
+ * code, which takes a code in the speller and sends it to the offer's
+ * source ("code-add"); an offer with a status shows only that status. An https source's page lists its
+ * codes (the last 4 characters and the source's answer), each removed
+ * after a confirm step ("code-remove"), and Add licence code.
  *
  * An app install runs in place, or else restarts MainApp's app processes,
  * this one included; the updater carries on, and the Store shows the result
@@ -70,13 +80,14 @@ const someipBuilders = require('oap-sdk/src/someip/someipBuilders');
 const { UpdaterClient } = require('./client.js');
 const i18n = require('./i18n.js');
 const { qrPng } = require('./qr.js');
-const { spell } = require('./speller.js');
 const { Drawn, DEPTHS } = require('./store_drawn.js');
-const { typeKey, wifiOf, proxyOf, statsOf, restartShown, canRestart } = require('./store_ui.js');
+const { typeKey, wifiOf, dnsOf, dnsLabel, dnsView, proxyOf, statsOf, restartShown, canRestart, offerTag, wifiLine, wifiNets, netLine, bandNote, scanningOf,
+    GROUPS, groupLabel, groupInUse, preferStatus } = require('./store_ui.js');
 const { PHASE, percent, rowState, rowAction, groupState, statusLine, sourceLabel, sourceState,
     sourcesState, sourceActions, sourceChannel, sourceAccount, tokenLabel, tokenState, tokenSources, accountsState,
     loginStatus, loginCode, phoneState, phoneAddress, parseSource, pickOptions, probeStatus, neededBy, sourcesMessage, tokenMessage,
-    removable, requiredAlone, undoable, withSources, listed, localized, proxyUrlError, setClusterTime } = require('./store_view.js');
+    removable, requiredAlone, undoable, withSources, listed, localized, proxyUrlError, setClusterTime,
+    offersOf, offerFor, codeLabel, codeState, codeMessage } = require('./store_view.js');
 
 const logger = logging.getSDKLogger();
 const tr = i18n.t;
@@ -99,9 +110,14 @@ const ROW_KEY = 2;                      // a press's row in a raw userEvent's pa
 const VALUE_KEY = 0;                    // a focus event's value
 const QR_PREFIX = 'qr_';
 const RENDERER_WAIT_MS = 1500;          // at start, how long the renderer may take to answer
+const OPEN_SETTLE_MS = 2000;            // how long a drawn screen's starting values wait for it to show
+const ENTRY_TWICE_MS = 3000;            // how long after a tap's open another for the same tile is the same tap
 const TOKEN_ADD_MS = 30000;             // how long Add token says "Checking token" without an answer
 const FOCUS_BACK_MS = 2000;             // how long a page waits for the HMI to give the focus back from the speller
 const PROBE_MS = 30000;                 // how long a repo being added waits for the updater's answer
+const CODE_ADD_MS = 60000;              // how long a code being added shows its checking line without an answer
+const CODE = /^[A-Za-z0-9-]{4,64}$/;
+const OFFER_ROW = 'offer\0';           // a list row that is an offer: OFFER_ROW + source + '\0' + id
 const IF_FRONTCCU = 'de.bmw.infotainment.controlelements.FrontCCU';
 const IF_KOMBI = 'de.bmw.infotainment.KombiIF';
 /* The HMI's context, by the instance of the CID: iDrive 7's HMI offers the first, iDrive 8's the second. */
@@ -110,7 +126,7 @@ const HMI_CONTEXTS = [['de.bmw.infotainment.hmi.hmicontext.HMIContext', 'HMI_CID
 const UPLINK_OPS = ['uplink-prefer', 'usb-phone', 'wifi-enable', 'wifi-5ghz', 'wifi-scan', 'wifi-connect', 'wifi-forget'];
 
 /* The drawn screens' host states and their proxies (tools/gen_rhmi.js). */
-const PROXIES = [48, 24, 12];
+const PROXIES = [50, 48, 12];
 const HOST_NAMES = { layer: 'Layer', embed: 'Embed' };
 const hostName = (mode, depth) => `ST_OnlineApps_Store${HOST_NAMES[mode]}${depth}`;
 const proxyName = (mode, depth, i) => `store${HOST_NAMES[mode]}${depth}P${i}`;
@@ -122,7 +138,8 @@ const ID8_CELLS = { Text: 'PrimaryText', Text1stCol: 'PrimaryText', Text2ndCol: 
     TextRight: 'FrequencyText' };
 const ID8_LABELS = new Set(['storeStatus', 'storeSourcesStatus', 'storeSrcError', 'storeAccountsStatus', 'storeAccountName',
     'storeAccountSources', 'storeLoginCode', 'storeLoginUrl', 'storeLoginStatus', 'storeRemoveName', 'storeRemoveTools', 'storePhoneUrl',
-    'storePhoneError', 'storeSrcAppLabel', 'storeSrcAppUrl', 'storePickStatus']);
+    'storePhoneError', 'storeSrcAppLabel', 'storeSrcAppUrl', 'storePickStatus', 'storeSrcCodeNote', 'storeCodeName', 'storeOfferNote', 'storeOfferDesc',
+    'storeWifiStatus', 'storeWifiNote', 'storePreferStatus']);
 
 /* tools/gen_rhmi.js */
 const S = {
@@ -136,11 +153,16 @@ const S = {
     login: 'ST_OnlineApps_StoreLogin',
     sourceRemove: 'ST_OnlineApps_StoreSourceRemove',
     remove: 'ST_OnlineApps_StoreRemove',
-    phone: 'ST_OnlineApps_StorePhone'
+    phone: 'ST_OnlineApps_StorePhone',
+    offer: 'ST_OnlineApps_StoreOffer',
+    codeRemove: 'ST_OnlineApps_StoreCodeRemove',
+    wifi: 'ST_OnlineApps_StoreWifi',
+    dns: 'ST_OnlineApps_StoreDNS',
+    prefer: 'ST_OnlineApps_StorePrefer'
 };
 const LISTS = {
-    app: { state: 'ST_OnlineApps_StoreApps', nav: 'storeNavApps', list: 'storeAppList' },
-    tool: { state: 'ST_OnlineApps_StoreTools', nav: 'storeNavTools', list: 'storeToolList' }
+    app: { state: 'ST_OnlineApps_StoreApps', nav: 'storeNavApps', list: 'storeAppList', label: 'Apps' },
+    tool: { state: 'ST_OnlineApps_StoreTools', nav: 'storeNavTools', list: 'storeToolList', label: 'Head-unit tools' }
 };
 const KINDS = Object.keys(LISTS);
 const C = { status: 'storeStatus', safeModeOff: 'storeSafeModeOff', check: 'storeCheck', progress: 'storeProgress', restart: 'storeRestart',
@@ -162,7 +184,15 @@ const C = { status: 'storeStatus', safeModeOff: 'storeSafeModeOff', check: 'stor
     removeAll: 'storeRemoveAll',
     srcAppLabel: 'storeSrcAppLabel', srcAppQr: 'storeSrcAppQr', srcAppUrl: 'storeSrcAppUrl',
     phoneToggle: 'storePhoneToggle', phoneQr: 'storePhoneQr', phoneUrl: 'storePhoneUrl',
-    phoneError: 'storePhoneError' };
+    phoneError: 'storePhoneError',
+    srcCodeList: 'storeSrcCodeList', srcCodeNote: 'storeSrcCodeNote', srcAddCode: 'storeSrcAddCode',
+    codeName: 'storeCodeName', codeRemoveCancel: 'storeCodeRemoveCancel', codeRemoveConfirm: 'storeCodeRemoveConfirm',
+    offerName: 'storeOfferName', offerCode: 'storeOfferCode', offerNote: 'storeOfferNote',
+    offerQr: 'storeOfferQr', offerQrLabel: 'storeOfferQrLabel', offerDesc: 'storeOfferDesc',
+    navDNS: 'storeNavDNS', dnsStatus: 'storeDNSStatus', dnsList: 'storeDNSList',
+    navWifi: 'storeNavWifi', navPrefer: 'storeNavPrefer', wifiStatus: 'storeWifiStatus', wifiNote: 'storeWifiNote',
+    wifiPower: 'storeWifiPower', wifi5: 'storeWifi5', wifiScan: 'storeWifiScan', wifiList: 'storeWifiList',
+    preferStatus: 'storePreferStatus', preferList: 'storePreferList', preferUsbPhone: 'storePreferUsbPhone' };
 /* RHMI event values arrive as booleans, or as 1/0 on some HMIs. */
 function isTrue(raw) {
     return raw === true || raw === 'true' || raw === 1 || raw === '1';
@@ -225,6 +255,52 @@ function removeStaleQr() {
     }
 }
 
+/* Finds the description's components by name. The SDK's getByName scans
+ * every component with a lodash matcher, about 20 ms a lookup on the head
+ * unit at start; one pass names them all and getById takes the id. */
+function byNameLookup(rhmi) {
+    const comps = rhmi.components;
+    if (!comps || typeof comps !== 'object' || typeof rhmi.getById !== 'function') {
+        return (name) => rhmi.getByName(name);
+    }
+    const ids = new Map();
+    Object.keys(comps).forEach((id) => {
+        const d = comps[id] && comps[id].uiDescription;
+        if (d && d.name && !ids.has(d.name)) {
+            ids.set(d.name, id);
+        }
+    });
+    return (name) => (ids.has(name) && rhmi.getById(ids.get(name))) || rhmi.getByName(name);
+}
+
+/* Each component's state, by name, from the states' descriptions (the
+ * SDK keeps a state's components by id); null when a state's or a
+ * component's is missing. */
+function statesOf(states, comps) {
+    const byId = new Map();
+    for (const [name, state] of states) {
+        const d = state && state._uiDescription;
+        if (!d || !d.components || typeof d.components !== 'object') {
+            return null;
+        }
+        Object.keys(d.components).forEach((id) => byId.set(String(id), name));
+    }
+    const of = {};
+    for (const name of Object.keys(comps)) {
+        let id = null;
+        try {
+            id = comps[name] ? String(comps[name].getId()) : null;
+        } catch (e) {
+            id = null;
+        }
+        if (comps[name] && (id === null || !byId.has(id))) {
+            return null;
+        }
+        of[name] = byId.get(id);
+    }
+    return of;
+}
+
 class Store extends OnlineApp {
     constructor() {
         super();
@@ -241,7 +317,17 @@ class Store extends OnlineApp {
         this._focusById = {};
         this._lastPress = {};
         this._written = {};
-        this._rows = { app: [], tool: [], source: [], token: [], pick: [] };
+        this._stateNames = [];          // every state the Store binds, hosts included
+        /* The uiDescription's starting values, sent per state as it first
+         * opens: the states whose values are in, the ones sent (name ->
+         * promise), and each component's state (null: the SDK does not say,
+         * and every state's go at once). */
+        this._valuesIn = new Set();
+        this._valuesSent = {};
+        this._stateOf = null;
+        this._showing = {};             // state name -> what waits for it to show (_shown)
+        this._startValuesSent = false;  // the start has sent its first screen's starting values
+        this._rows = { app: [], tool: [], source: [], token: [], pick: [], code: [], wifi: [], prefer: [], dns: [] };
         this._sizing = {};              // lists whose row count is being set
         this._sourceId = null;          // the source whose page is open
         this._removingSource = null;    // the source this Store asked the updater to remove
@@ -265,16 +351,27 @@ class Store extends OnlineApp {
          * token's status shows there until the next answer) }. */
         this._pick = null;
         this._spelling = false;         // the HMI's speller is up
+        this._spellerSeq = 0;           // the _spell whose HMI speller is up
         this._typing = null;            // the drawn keyboard's page up: { page, resolve, under (the page it took the place of) }
-        this._uplinkNote = null;        // the refusal of the last Wi-Fi or preferred-connection request
+        this._uplinkNote = null;        // { text, wifi: true for a refused Wi-Fi request }
+        this._wifiLink = null;          // the last link reported, across gaps while the uplink restarts
         this._proxyNote = null;         // why the last proxy change was refused
         this._removeNote = null;        // the updater's refusal of the last Remove: { id, error, by }
+        this._offer = null;             // the offer whose widget page is open: { source, id }
+        this._codeId = null;            // the code the Remove licence code confirm step names (of _sourceId)
+        this._codeNote = null;          // the last code's progress or refusal: { source, text, error }
+        this._codeAdding = null;        // a code-add sent: { source, before (the code ids then), timer }
+        this._codeRemoving = null;      // the source of the last code-remove sent
         this._qr = { login: { key: null, file: null, chain: Promise.resolve() },
-            phone: { key: null, file: null, chain: Promise.resolve() }, app: { key: null, file: null, chain: Promise.resolve() } };
+            phone: { key: null, file: null, chain: Promise.resolve() }, app: { key: null, file: null, chain: Promise.resolve() },
+            offer: { key: null, file: null, chain: Promise.resolve() } };
         this._hmi = 'ID7';
         this._ui = 'widgets';           // the screens in use: widgets, layer or embed
         this._entryUuid = null;         // the tile's entry point, once registered
+        this._entryOpen = null;         // the last tap's open: { uuid, at, done }
+        this._entryMapping = null;      // the tile's remap to other screens while it is under way
         this._hostModes = [];
+        this._hosts = [];                // the drawn screens' host states: { name, mode, depth }
         this._drawn = new Drawn({
             log: logger,
             model: () => this._drawnModel(),
@@ -290,6 +387,12 @@ class Store extends OnlineApp {
         });
         this._drawn.on('mode', (mode) => this._useUi(mode || 'widgets'));
         this._drawn.on('page-focus', (page) => {
+            // The HMI accepts the picker's close only after the branch page has given back focus.
+            if (page.name === 'pick' && (!this._pick || this._pick.selected)) {
+                this._endPick();
+                this._drawn.pop();
+                return;
+            }
             this._focusedPage = `drawn:${page.name}`;
             this._render();
         });
@@ -299,20 +402,32 @@ class Store extends OnlineApp {
         this._helloLanguage = null;     // the language the last hello named
         this._client = new UpdaterClient(SOCKET, { reconnectMs: RECONNECT_MS });
         this._awayTimer = null;
+        this._client.on('connect', () => this._hello());
         this._client.on('state', (st) => {
             const reconnecting = !this._connected || this._awayTimer;
             if (reconnecting) {
                 dropSecret();
+            }
+            if (i18n.language() !== this._helloLanguage) {
                 this._hello();
             }
             clearTimeout(this._awayTimer);
             this._awayTimer = null;
             this._connected = true;
             if (reconnecting || st !== this._stRaw) {
+                const link = st.uplink && st.uplink.wifi && st.uplink.wifi.link;
+                if (link) {
+                    if (this._uplinkNote && this._uplinkNote.wifi && this._wifiLink && link !== this._wifiLink) {
+                        this._uplinkNote = null;
+                    }
+                    this._wifiLink = link;
+                }
                 this._stRaw = st;
                 this._st = localized(st);
+                this._drawn.setSources(st.sources);
             }
             this._tokenAdded(st);
+            this._codeAdded(st);
             this._reprobe();
             this._render();
         });
@@ -332,6 +447,7 @@ class Store extends OnlineApp {
             const away = () => {
                 this._awayTimer = null;
                 this._connected = false;
+                this._drawn.setSources([]);
                 this._render();
             };
             this._probeFailed('updater not running');
@@ -373,18 +489,26 @@ class Store extends OnlineApp {
             } else if (forOp === 'source-probe' && this._pick && !this._pick.probe) {
                 this._probed({ type: 'probe', repo: this._pick.repo, status: 'refused', error: String(msg) });
             } else if (UPLINK_OPS.indexOf(forOp) >= 0) {
-                this._uplinkNote = String(msg);
+                this._uplinkNote = { text: String(msg), wifi: forOp.startsWith('wifi-') };
                 this._render();
             } else if (forOp === 'uninstall') {
                 // the component that needs it, by the untranslated title the updater names it with
                 const by = (this._stRaw && this._stRaw.components || []).find((c) => c.title === neededBy(msg));
                 this._removeNote = { id: this._removeId, error: String(msg), by: by ? by.id : null };
                 this._render();
+            } else if (forOp === 'dns-set' || forOp === 'dns-test') {
+                this._dnsNote = msg === 'Enter a valid IPv4 address' ? tr("Enter a valid IPv4 address")
+                    : msg === 'Cannot connect to GitHub' ? tr("Cannot connect to GitHub") : tr("Failed, retry");
+                this._render();
             } else if (forOp === 'proxy-set') {
                 this._proxyNote = String(msg);
                 this._render();
             } else if (forOp === 'token-add' && this._tokenAdding) {
                 this._endTokenAdd({ kind: 'refused', error: String(msg) });
+            } else if (forOp === 'code-add' && this._codeAdding) {
+                this._endCodeAdd({ kind: 'refused', error: String(msg) });
+            } else if (forOp === 'code-remove') {
+                this._codeMsg(this._codeRemoving, { kind: 'remove-refused', error: String(msg) });
             } else if (forOp === 'source-add' || forOp === 'source-remove') {
                 // a refused removal goes back to Sources, which shows why
                 if (forOp === 'source-remove') {
@@ -417,11 +541,16 @@ class Store extends OnlineApp {
             return this.initialized();
         }
         const foregroundStart = this._startedForeground();
+        // The app manager and the HMI wait 10 s from the tap for an app's
+        // screen, so the Store reports initialized as soon as its tile works
+        // and then opens its screen once the renderer has answered (the tile
+        // follows the renderer, _useUi). The first screen's starting values
+        // come before it opens on the widget screens, after it on the drawn
+        // ones; the other states' when they first open (_openState).
         return this._setupRhmi()
             .then(() => this._setupLanguage())
             .then(() => this._setupClusterClock())
             .then(() => this._setupController())
-            .then(() => this._rendererAnswer())
             .then(() => this._registerEntryPoints())
             .then(() => {
                 if (foregroundStart) {
@@ -429,6 +558,7 @@ class Store extends OnlineApp {
                 }
                 return this.initialized();
             })
+            .then(() => this._rendererAnswer())
             .then(() => {
                 if (foregroundStart) {
                     this._sawForeground = true;
@@ -436,7 +566,17 @@ class Store extends OnlineApp {
                 }
                 const lastUuid = this.getLastExecutedEntryPointUuid &&
                     this.getLastExecutedEntryPointUuid();
-                return lastUuid ? this._onEntryPointExecute(lastUuid) : undefined;
+                const open = () => (lastUuid ? this._onEntryPointExecute(lastUuid, foregroundStart) : undefined);
+                const values = () => {
+                    this._startValuesSent = true;
+                    return this._startingValues([ROOTS[this._ui]]);
+                };
+                if (!this._drawnUi()) {
+                    return values().then(open);
+                }
+                // the starting values once the screen shows (the open and its fallback, up to OPEN_SETTLE_MS each)
+                const settled = new Promise((resolve) => setTimeout(resolve, OPEN_SETTLE_MS));
+                return Promise.race([open(), settled]).then(() => this._shown(ROOTS[this._ui])).then(values);
             });
     }
 
@@ -455,28 +595,35 @@ class Store extends OnlineApp {
         return FOREGROUND_REASONS.includes(reason);
     }
 
-    /* The words follow the HMI's display language (src/i18n.js), from
-     * whichever HMI context the HMI offers: read at start and on each
-     * change; English until then, and without it. */
+    /* The words follow the HMI's display language (src/i18n.js), from the
+     * HMI context of this HMI's iDrive, or the other one's when it has
+     * none: read at start and on each change; English until then, and
+     * without either. */
     _setupLanguage() {
         logger.info(`languages: en ${i18n.codes().join(' ')}`);
-        HMI_CONTEXTS.forEach(([iface, instance]) => {
+        const contexts = this._hmi === 'ID8' ? HMI_CONTEXTS.slice().reverse() : HMI_CONTEXTS;
+        const follow = (i) => {
+            const [iface, instance] = contexts[i];
             let proxy;
-            someipBuilders.buildTypedProxy(iface, instance)
+            return someipBuilders.buildTypedProxy(iface, instance)
                 .then((p) => { proxy = p; return proxy.init(); })
                 .then(() => proxy.waitUntilAvailable())
                 .then(() => proxy.currentDisplayLanguage.subscribe((v) => this._displayLanguage(v)))
                 .then(() => proxy.currentDisplayLanguage.getValue())
                 .then((v) => this._displayLanguage(v))
-                .catch((err) => logger.warn(`display language unavailable from ${iface}: ${err && err.message}`));
-        });
+                .catch((err) => {
+                    logger.warn(`display language unavailable from ${iface}: ${err && err.message}`);
+                    return i + 1 < contexts.length ? follow(i + 1) : undefined;
+                });
+        };
+        follow(0);
     }
 
-    /* Each connection says which Store this is (the updater's word that its
-     * update started), the language whose catalog texts it shows and that
-     * it takes a download's progress on its own; again when the language
-     * changes. An updater that knows neither sends every language and the
-     * whole state. */
+    /* Each connection says first which Store this is (the updater's word
+     * that its update started), the language whose catalog texts it shows
+     * and that it takes a download's progress on its own; again when the
+     * language changes. An updater that knows neither sends every language
+     * and the whole state. */
     _hello() {
         this._helloLanguage = i18n.language();
         this._client.send({ op: 'hello', id: APP_ID, version: this._version(), language: this._helloLanguage, progress: true });
@@ -556,26 +703,27 @@ class Store extends OnlineApp {
 
     _setupRhmi() {
         const rhmi = this.rhmiApplication;
+        const byName = byNameLookup(rhmi);
         const stateNames = Object.values(S).concat(KINDS.map((k) => LISTS[k].state));
         for (const name of stateNames) {
-            this._states[name] = rhmi.getByName(name);
+            this._states[name] = byName(name);
             if (!this._states[name]) {
                 return Promise.reject(new Error(`uiDescription has no ${name}`));
             }
         }
         this._state = this._states[S.main];
-        this._hmi = rhmi.getByName('storeHmiID8') ? 'ID8' : 'ID7';
+        this._hmi = byName('storeHmiID8') ? 'ID8' : 'ID7';
         // the drawn screens' host states this HMI's description has (iDrive 8: no embed)
         const hosts = [];
         Object.keys(HOST_NAMES).forEach((mode) => {
             const names = PROXIES.map((n, d) => hostName(mode, d + 1));
-            if (names.every((n) => rhmi.getByName(n))) {
+            if (names.every((n) => byName(n))) {
                 this._hostModes.push(mode);
                 names.forEach((n, d) => hosts.push({ name: n, mode, depth: d + 1 }));
             }
         });
         hosts.forEach((h) => {
-            this._states[h.name] = rhmi.getByName(h.name);
+            this._states[h.name] = byName(h.name);
             stateNames.push(h.name);
             this._states[h.name].on('focus', (ev) => {
                 logger.info(`${h.name} focus ${isTrue(ev && ev.focus)}`);
@@ -585,7 +733,7 @@ class Store extends OnlineApp {
             });
             for (let i = 0; i < PROXIES[h.depth - 1]; i++) {
                 const name = proxyName(h.mode, h.depth, i);
-                this._components[name] = rhmi.getByName(name);
+                this._components[name] = byName(name);
                 this._bind(name, () => {
                     if (h.mode === this._ui) {
                         this._drawn.proxyPress(h.depth, i);
@@ -602,13 +750,13 @@ class Store extends OnlineApp {
         const names = Object.values(C);
         KINDS.forEach((kind) => names.push(LISTS[kind].nav, LISTS[kind].list));
         names.forEach((name) => {
-            this._components[name] = rhmi.getByName(name);
+            this._components[name] = byName(name);
             if (!this._components[name]) {
                 logger.warn(`BIND MISS: ${name} not found in uiDescription`);
             }
         });
         removeStaleQr();
-        this._bind(C.check, () => this._send({ op: 'check' }));
+        this._bind(C.check, () => this._checkNow());
         this._bind(C.safeModeOff, () => this._privileged({ op: 'safe-mode-off' }));
         this._bind(C.restart, () => this._openState(S.restart));
         this._bind(C.restartCancel, () => this._closeState(S.restart));
@@ -639,7 +787,42 @@ class Store extends OnlineApp {
         this._bind(C.pickAddToken, () => this._pickAddToken());
         this._bind(C.pickRetry, () => this._probe());
         this._bind(C.navPhone, () => this._openState(S.phone));
+        this._bind(C.srcCodeList, (row) => this._onCode(row));
+        this._bind(C.srcAddCode, () => this._addCode(this._sourceId));
+        this._bind(C.codeRemoveCancel, () => this._closeState(S.codeRemove));
+        this._bind(C.codeRemoveConfirm, () => {
+            this._closeState(S.codeRemove);
+            this._removeCode(this._sourceId, this._codeId);
+        });
+        this._bind(C.offerCode, () => this._offer && this._addCode(this._offer.source));
         this._bind(C.phoneToggle, () => this._togglePhone());
+        // Wi-Fi and the preferred connection: the drawn screens' presses (_act)
+        this._bind(C.navWifi, () => this._openUplinkPage('wifi'));
+        this._bind(C.navDNS, () => {
+            this._dnsNote = null;
+            this._openState(S.dns);
+        });
+        this._bind(C.dnsList, (row) => {
+            const act = this._rows.dns[row];
+            if (act) this._act(act);
+        });
+        this._bind(C.navPrefer, () => this._openUplinkPage('prefer'));
+        this._bind(C.wifiPower, () => this._act({ do: 'wifi-power' }));
+        this._bind(C.wifi5, () => this._act({ do: 'wifi-5ghz' }));
+        this._bind(C.wifiScan, () => this._act({ do: 'wifi-scan' }));
+        this._bind(C.wifiList, (row) => {
+            const w = wifiOf({ connected: this._connected, st: this._st });
+            const net = w && wifiNets(w).find((n) => n.ssid === this._rows.wifi[row]);
+            this._act(net && netLine(w, net).act);
+        });
+        this._bind(C.preferList, (row) => {
+            const u = this._connected && this._st && this._st.uplink;
+            const kind = this._rows.prefer[row];
+            if (u && typeof kind === 'string' && kind !== (u.preferred || '')) {
+                this._act({ do: 'uplink-prefer', kind });
+            }
+        });
+        this._bind(C.preferUsbPhone, () => this._act({ do: 'usb-phone' }));
         // Presses also arrive as the application's raw 'userEvent'; both paths
         // land in _press, which keeps a press delivered twice to one.
         rhmi.on('userEvent', (ev) => {
@@ -690,6 +873,7 @@ class Store extends OnlineApp {
             }
             if (isTrue(event && event.visible)) {
                 this._visibleStates.add(name);
+                (this._showing[name] || []).splice(0).forEach((resolve) => resolve());
                 this._sawForeground = true;
                 this._setVisible(true);
                 this._render();
@@ -703,11 +887,54 @@ class Store extends OnlineApp {
                 }, HIDE_SETTLE_MS);
             }
         }));
-        // Start connecting to mgu-render in parallel with the RHMI updateResources() roundtrips.
+        this._stateNames = stateNames;
+        this._stateOf = statesOf(stateNames.map((name) => [name, this._states[name]]), this._components);
         if (this._hostModes.length) {
             this._drawn.connect();
         }
-        return Promise.all(stateNames.map((name) => this._states[name].updateResources()));
+        return Promise.resolve();
+    }
+
+    /* Sends the uiDescription's starting values of the states named (of
+     * every state when the SDK does not say which state a component is on),
+     * once each; resolves when they are in. Nothing is written to a
+     * component before its state's values are in, so a starting value never
+     * covers one the Store wrote. */
+    _startingValues(names) {
+        const all = this._stateOf ? names : this._stateNames;
+        const sent = all.filter((name) => !this._valuesSent[name] && this._states[name]);
+        sent.forEach((name) => {
+            this._valuesSent[name] = Promise.resolve()
+                .then(() => this._states[name].updateResources())
+                .catch((err) => logger.warn(`starting values of ${name} failed: ${err && err.message}`))
+                .then(() => { this._valuesIn.add(name); });
+        });
+        return Promise.all(all.map((name) => this._valuesSent[name])).then(() => {
+            if (sent.length) {
+                this._render();
+            }
+        });
+    }
+
+    /* Resolves once the state is visible, or after OPEN_SETTLE_MS. */
+    _shown(name) {
+        if (this._visibleStates.has(name)) {
+            return Promise.resolve();
+        }
+        return new Promise((resolve) => {
+            (this._showing[name] = this._showing[name] || []).push(resolve);
+            setTimeout(resolve, OPEN_SETTLE_MS);
+        });
+    }
+
+    /* The state has its starting values in. */
+    _hasValues(state) {
+        return this._stateOf ? this._valuesIn.has(state) : this._valuesIn.size === this._stateNames.length;
+    }
+
+    /* The component's state has its starting values in. */
+    _writable(name) {
+        return this._hasValues(this._stateOf && this._stateOf[name]);
     }
 
     /* ---- the screens in use ---- */
@@ -725,6 +952,9 @@ class Store extends OnlineApp {
         }
         this._forgetWritten();
         this._render();
+        if (this._startValuesSent && !this._visible) {
+            this._startingValues([ROOTS[ui]]);
+        }
         if (!this._entryUuid) {
             return;
         }
@@ -733,8 +963,14 @@ class Store extends OnlineApp {
         // (INVALID_COMPONENTID), so BACK passes through the one left once
         const roots = Object.keys(ROOTS).map((k) => ROOTS[k]);
         const left = Array.from(this._visibleStates).filter((n) => roots.indexOf(n) < 0).reverse();
-        Promise.resolve(this.rhmiApplication.mapEntryState(this._entryUuid, root))
-            .catch((err) => logger.warn(`entry state ${ui}: ${err && err.message}`));
+        const mapping = Promise.resolve(this.rhmiApplication.mapEntryState(this._entryUuid, root))
+            .catch((err) => logger.warn(`entry state ${ui}: ${err && err.message}`))
+            .then(() => {
+                if (this._entryMapping === mapping) {
+                    this._entryMapping = null;
+                }
+            });
+        this._entryMapping = mapping;
         if (this._visible) {
             this._openState(ROOTS[ui]);
             left.forEach((n) => this._closeState(n));
@@ -775,8 +1011,10 @@ class Store extends OnlineApp {
         return { st: this._connected ? this._st : null, connected: this._connected && !!this._st, secret: !!readSecret(),
             version: this._version(), note: this._sourcesNote, login: this._login,
             webText: web && web.enabled && onPhone ? readFile(WEB_URL_FILE) : '', accountsNote: this._accountsNote,
-            pick: this._pick && { repo: this._pick.repo, probe: this._pick.probe, tokenNote: !!this._pick.tokenNote },
-            uplinkNote: this._uplinkNote, proxyNote: this._proxyNote, removeNote: this._removeNote, language: i18n.language() };
+            pick: this._pick && { repo: this._pick.repo, probe: this._pick.probe, query: this._pick.query,
+                selected: this._pick.selected, searchError: this._pick.searchError, tokenNote: !!this._pick.tokenNote },
+            uplinkNote: this._uplinkNote && this._uplinkNote.text, dnsNote: this._dnsNote, proxyNote: this._proxyNote, removeNote: this._removeNote,
+            codeNote: this._codeNote, language: i18n.language() };
     }
 
     /* A press on the drawn screens (src/store_ui.js acts). */
@@ -789,8 +1027,11 @@ class Store extends OnlineApp {
         case 'tab': this._drawn.setTab(act.tab); break;
         case 'filter': this._drawn.setFilter(act.filter); break;
         case 'back': this._back(); break;
-        case 'check': this._send({ op: 'check' }); break;
+        case 'check': this._checkNow(); break;
         case 'open':
+            if (act.page.name === 'source' || act.page.name === 'offer') {
+                this._freshCodeNote();
+            }
             if (act.page.name === 'source') {
                 this._sourceId = act.page.id;
                 this._removingSource = null;
@@ -804,20 +1045,18 @@ class Store extends OnlineApp {
                 this._removeNote = null;
             } else if (act.page.name === 'confirm' && act.page.kind === 'undo') {
                 this._undoId = act.page.id;
+            } else if (act.page.name === 'dns') {
+                this._dnsNote = null;
             } else if (act.page.name === 'proxy') {
                 this._proxyNote = null;
-            } else if (act.page.name === 'prefer') {
-                this._uplinkNote = null;
-            } else if (act.page.name === 'wifi') {
-                const w = wifiOf({ connected: this._connected, st: this._st });
-                this._uplinkNote = null;
-                if (w && w.enabled && !w.scanning) {
-                    this._uplink({ op: 'wifi-scan' });
-                }
+            } else if (act.page.name === 'prefer' || act.page.name === 'wifi') {
+                this._uplinkPageOpened(act.page.name);
             }
             this._drawn.push(act.page);
             break;
         case 'install': this._install(act.id); break;
+        case 'cancel': this._privileged({ op: 'cancel', id: act.id }); break;
+        case 'cancel-all': this._privileged({ op: 'cancel', all: true }); break;
         case 'update-all': {
             // the Store's own update last: it closes the Store
             const ids = (this._connected && this._st ? this._st.components : [])
@@ -834,10 +1073,16 @@ class Store extends OnlineApp {
         case 'account-remove': this._tokenId = act.id; this._removeAccount(); break;
         case 'add-source': this._addSource(); break;
         case 'add-token': this._addToken(); break;
+        case 'code-add': this._addCode(act.source); break;
+        case 'code-remove':
+            this._drawn.closePage(isConfirm('code-remove'));
+            this._removeCode(act.source, act.id);
+            break;
         case 'sign-in': this._signIn(); break;
         case 'sign-in-cancel': this._cancelSignIn(); break;
         case 'phone': this._togglePhone(); break;
         case 'pick': this._pickChannel(act.channel); break;
+        case 'find-branch': this._findBranch(); break;
         case 'pick-retry': this._probe(); break;
         case 'pick-add-token': this._pickAddToken(); break;
         case 'key': this._key(act.key); break;
@@ -870,6 +1115,25 @@ class Store extends OnlineApp {
             }
             break;
         }
+        case 'dns-test': this._sendDNS({ op: 'dns-test' }); break;
+        case 'dns-set':
+            if (act.server === 'custom') {
+                const server = dnsOf({ connected: this._connected, st: this._st });
+                this._spell('DNS', (m) => { this._dnsNote = sourcesMessage(m); this._render(); },
+                    { label: tr("Address"), text: /^[0-9]/.test(server) ? server : '', layout: 'text', symbols: true, max: 15 }).then((s) => {
+                    if (s && s.trim()) {
+                        if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(s.trim())) {
+                            this._dnsNote = tr("Enter a valid IPv4 address");
+                            this._render();
+                            return;
+                        }
+                        this._sendDNS({ op: 'dns-set', server: s.trim() });
+                    }
+                });
+            } else {
+                this._sendDNS({ op: 'dns-set', server: act.server });
+            }
+            break;
         case 'proxy-toggle': {
             const p = proxyOf({ connected: this._connected, st: this._st });
             if (p && p.on) {
@@ -893,27 +1157,42 @@ class Store extends OnlineApp {
         this._render();
     }
 
+    /* The Wi-Fi and preferred-connection pages open without the last
+     * refusal; Wi-Fi's asks for a scan. */
+    _uplinkPageOpened(name) {
+        const w = wifiOf({ connected: this._connected, st: this._st });
+        this._uplinkNote = null;
+        if (name === 'wifi' && w && w.enabled && !w.scanning) {
+            this._uplink({ op: 'wifi-scan' });
+        }
+    }
+
+    _openUplinkPage(name) {
+        this._uplinkPageOpened(name);
+        this._openState(S[name]);
+    }
+
     /* A request for the uplink, which the updater relays; its refusal shows
      * on the Wi-Fi and preferred-connection pages. */
     _uplink(req) {
         this._uplinkNote = null;
         if (!this._privileged(req)) {
-            this._uplinkNote = readSecret() ? 'updater not running' : 'no updater secret';
+            this._uplinkNote = { text: readSecret() ? 'updater not running' : 'no updater secret' };
         }
     }
 
-    /* A secured network not saved yet: its password, typed (iDrive 8: the
-     * drawn keyboard's word keys and symbols; iDrive 7: the HMI's speller),
-     * goes to the updater and is not kept. */
+    /* A secured network not saved yet: its password, typed (iDrive 8's
+     * drawn screens: the drawn keyboard's word keys and symbols; else the
+     * HMI's speller), goes to the updater and is not kept. */
     _wifiPassword(ssid) {
         this._uplinkNote = null;
-        this._spell(ssid, (m) => { this._uplinkNote = sourcesMessage(m); this._render(); },
+        this._spell(ssid, (m) => { this._uplinkNote = { text: sourcesMessage(m) }; this._render(); },
             { label: tr("Password"), layout: 'text', symbols: true, go: tr("Connect"), min: 8, max: 63, secret: 'password' }).then((psk) => {
             if (!psk) {
                 return;
             }
             if (!/^[\x20-\x7e]{8,63}$/.test(psk)) {
-                this._uplinkNote = tr("A Wi-Fi password is 8 to 63 letters, digits and symbols");
+                this._uplinkNote = { text: tr("A Wi-Fi password is 8 to 63 letters, digits and symbols") };
                 this._render();
                 return;
             }
@@ -923,8 +1202,9 @@ class Store extends OnlineApp {
         });
     }
 
-    /* The proxy's address, typed (iDrive 8: the drawn keyboard; iDrive 7: the
-     * HMI's speller), checked here and by the updater, which keeps it. */
+    /* The proxy's address, typed (iDrive 8's drawn screens: the drawn
+     * keyboard; else the HMI's speller), checked here and by the updater,
+     * which keeps it. */
     _editProxy() {
         this._proxyNote = null;
         const p = proxyOf({ connected: this._connected, st: this._st });
@@ -946,6 +1226,11 @@ class Store extends OnlineApp {
         });
     }
 
+    _sendDNS(req) {
+        this._dnsNote = this._privileged(req) ? null : tr("Unavailable");
+        this._render();
+    }
+
     _setProxy(url) {
         this._proxyNote = null;
         // the address can hold a password: only whether one is set goes to the log
@@ -956,18 +1241,30 @@ class Store extends OnlineApp {
         this._render();
     }
 
+    /* A widget state opens with its starting values in; a drawn screen's
+     * host state gets them once it shows. */
     _openState(name) {
         if (this._shutdownPromise) {
-            return;
+            return Promise.resolve();
         }
         this._render();
-        Promise.resolve(this.rhmiApplication.openState(name))
+        const open = () => Promise.resolve(this.rhmiApplication.openState(this._states[name] || name))
             .catch((err) => logger.warn(`openState ${name} failed: ${err && err.message}`));
+        if (this._hosts.some((h) => h.name === name)) {
+            return open().then(() => { this._shown(name).then(() => this._startingValues([name])); });
+        }
+        return this._hasValues(name) ? open() : this._startingValues([name]).then(open);
     }
 
     _closeState(name) {
-        return Promise.resolve(this.rhmiApplication.closeState(name))
+        return Promise.resolve(this.rhmiApplication.closeState(this._states[name] || name))
             .catch((err) => logger.warn(`closeState ${name} failed: ${err && err.message}`));
+    }
+
+    _checkNow() {
+        if (this._connected && this._st && !this._st.catalog.checking) {
+            this._send({ op: 'check' });
+        }
     }
 
     /* The confirm step's Restart, greyed out while an install runs or waits;
@@ -1065,7 +1362,15 @@ class Store extends OnlineApp {
     }
 
     _onRow(kind, i) {
-        const row = this._component(this._rows[kind][i]);
+        const key = this._rows[kind][i];
+        if (typeof key === 'string' && key.indexOf(OFFER_ROW) === 0) {
+            const [source, id] = key.slice(OFFER_ROW.length).split('\0');
+            this._offer = { source, id };
+            this._freshCodeNote();
+            this._openState(S.offer);
+            return;
+        }
+        const row = this._component(key);
         if (!row) {
             return;
         }
@@ -1121,10 +1426,94 @@ class Store extends OnlineApp {
     _onSource(i) {
         const src = this._source(this._rows.source[i]);
         if (src) {
+            this._freshCodeNote();
             this._sourceId = src.id;
             this._removingSource = null;
             this._removalRefused = false;
             this._openPage('source', { name: 'source', id: src.id });
+        }
+    }
+
+    /* A press on a code of the source's widget page: its Remove confirm step. */
+    _onCode(i) {
+        const src = this._source(this._sourceId);
+        const code = src && (src.codes || []).find((c) => c.id === this._rows.code[i]);
+        if (code) {
+            this._codeId = code.id;
+            this._openState(S.codeRemove);
+        }
+    }
+
+    /* Enter licence code / Add licence code: the speller's text goes to the updater, which
+     * reads the source with it and keeps it unless the source refuses it;
+     * the line under the button says what came of it. */
+    _addCode(sourceId) {
+        const src = this._source(sourceId);
+        if (!src || !Array.isArray(src.codes)) {
+            return;
+        }
+        this._endCodeAdd(null);
+        const note = (m) => this._codeMsg(sourceId, m);
+        this._spell(tr("Enter licence code"), note, { secret: true, max: 64 }).then((text) => {
+            const code = (text || '').trim();
+            if (!code) {
+                return;
+            }
+            if (!CODE.test(code)) {
+                note({ kind: 'invalid' });
+                return;
+            }
+            logger.info(`add a code to ${sourceId}`);
+            if (!this._connected || !this._st || !this._privileged({ op: 'code-add', source: sourceId, code })) {
+                note({ kind: 'refused', error: readSecret() ? 'updater not running' : 'no updater secret' });
+                return;
+            }
+            const now = this._source(sourceId);
+            const before = new Set((now && now.codes || []).map((c) => c.id));
+            this._codeAdding = { source: sourceId, before, timer: setTimeout(() => this._endCodeAdd(null), CODE_ADD_MS) };
+            note({ kind: 'checking' });
+        });
+    }
+
+    /* A state whose source has a code it did not have before the code-add ends it. */
+    _codeAdded(st) {
+        const pending = this._codeAdding;
+        const src = pending && (st.sources || []).find((x) => x.id === pending.source);
+        if (src && (src.codes || []).some((c) => !pending.before.has(c.id))) {
+            this._endCodeAdd({ kind: 'added' });
+        }
+    }
+
+    _endCodeAdd(m) {
+        const pending = this._codeAdding;
+        if (pending) {
+            clearTimeout(pending.timer);
+            this._codeAdding = null;
+        }
+        if (m || pending) {
+            this._codeMsg(pending ? pending.source : null, m);
+        }
+    }
+
+    _codeMsg(source, m) {
+        this._codeNote = m && source ? { source, text: codeMessage(m), error: m.kind !== 'checking' && m.kind !== 'added' } : null;
+        this._render();
+    }
+
+    /* A page opened afresh starts without the last code's line, unless a code is being added. */
+    _freshCodeNote() {
+        if (!this._codeAdding) {
+            this._codeNote = null;
+        }
+    }
+
+    _removeCode(sourceId, id) {
+        const src = this._source(sourceId);
+        if (src && (src.codes || []).some((c) => c.id === id)) {
+            logger.info(`remove a code of ${sourceId}`);
+            this._codeNote = null;
+            this._codeRemoving = sourceId;
+            this._privileged({ op: 'code-remove', source: sourceId, id });
         }
     }
 
@@ -1216,13 +1605,20 @@ class Store extends OnlineApp {
         // the speller is the HMI's: the renderer's layer is not drawn over it
         this._drawn.suspend(true);
         this._spelling = true;
-        return spell(this, title).then((text) => {
-            this._spelling = false;
-            this._drawn.suspend(false);
+        this._spellerSeq = seq;
+        // only the speller up now gives the renderer's layer back
+        const closed = () => {
+            if (this._spellerSeq === seq) {
+                this._spelling = false;
+                this._drawn.suspend(false);
+            }
+        };
+        // loaded with the first speller (mgu-app.json onDemand)
+        return require('./speller.js').spell(this, title, this._hmi).then((text) => {
+            closed();
             return text;
         }, (err) => {
-            this._spelling = false;
-            this._drawn.suspend(false);
+            closed();
             throw err;
         }).catch((err) => {
             logger.warn(`speller: ${err && err.message}`);
@@ -1294,6 +1690,28 @@ class Store extends OnlineApp {
             this._awaitFocus(this._pick);
         }
         typing.resolve(text);
+    }
+
+    _findBranch() {
+        const pick = this._pick;
+        if (!pick) {
+            return;
+        }
+        const page = this._drawn.top();
+        const filter = (query) => {
+            if (pick !== this._pick || page !== this._drawn.top() || query === undefined) return;
+            if (query !== null) {
+                pick.query = query.trim();
+                page.start = 0;
+            }
+            this._render();
+        };
+        if (pick.query) {
+            filter('');
+        } else {
+            pick.searchError = null;
+            this._spell(tr("Find branch"), (m) => { pick.searchError = sourcesMessage(m); }).then(filter);
+        }
     }
 
     _addSource() {
@@ -1462,22 +1880,16 @@ class Store extends OnlineApp {
         }
     }
 
-    /* Once the updater has answered, the focus is back and the drawn
-     * keyboard is not up (its page stays on top): a repo with one
-     * thing to add it on is added on it, one with none as typed; one no
-     * account reaches, or with more to pick from, gets its page; anything
-     * else goes on the status line. */
+    /* Wait for the keyboard to yield focus before opening another host. */
     _showPick() {
         const pick = this._pick;
         if (!pick || pick.open || !pick.probe || this._typing || !(pick.back || this._focusedPage !== null)) {
             return;
         }
         const options = pickOptions(pick.probe);
-        if (options.length === 1) {
-            this._pickChannel(options[0].channel);
-        } else if (!options.length && pick.probe.status === 'ok') {
+        if (!options.length && pick.probe.status === 'ok') {
             this._pickChannel(null);
-        } else if (options.length > 1 || pick.probe.status === 'auth-needed') {
+        } else if (options.length || pick.probe.status === 'auth-needed') {
             pick.open = true;
             clearTimeout(pick.timer);
             this._sourcesNote = '';
@@ -1491,14 +1903,24 @@ class Store extends OnlineApp {
     /* Adds the repo being added on channel (null: none, the updater picks). */
     _pickChannel(channel) {
         const pick = this._pick;
-        if (!pick) {
+        if (!pick || pick.selected || channel === undefined) {
             return;
         }
-        this._endPick();
-        this._note(null);
-        if (pick.open) {
-            this._closePage('pick', isPage('pick'));
+        if (channel === 'branch' || channel === 'cancel') {
+            pick.branches = channel === 'branch';
+            this._render();
+            return;
         }
+        if (this._drawnUi() && this._drawn.top().name === 'branches') {
+            pick.selected = channel.slice('branch:'.length);
+            this._drawn.pop();
+        } else {
+            this._endPick();
+            if (pick.open) {
+                this._closePage('pick', isPage('pick'));
+            }
+        }
+        this._note(null);
         // the repo as GitHub spells it (the speller types capitals first)
         this._sendSource(Object.assign({ type: 'github', repo: (pick.probe && pick.probe.name) || pick.repo }, channel ? { channel } : {}));
     }
@@ -1554,21 +1976,53 @@ class Store extends OnlineApp {
             return Promise.reject(new Error('no entry point handed over by the manager'));
         }
         const description = ours.getDescription();
+        let mapped = null;
+        const map = () => {
+            mapped = ROOTS[this._ui];
+            return this.rhmiApplication.mapEntryState(description.uuid, this._states[mapped]);
+        };
+        // the renderer can answer while the tile is being mapped: it follows
         return ours.init()
-            .then(() => this.rhmiApplication.mapEntryState(description.uuid, this._states[ROOTS[this._ui]]))
+            .then(map)
+            .then(() => (mapped === ROOTS[this._ui] ? undefined : map()))
             .then(() => { this._entryUuid = description.uuid; })
             .then(() => ours.setAvailability('ENABLED'))
             .then(() => logger.info(`entry point ${description.name} ENABLED`));
     }
 
-    _onEntryPointExecute(uuid) {
+    /* A tap on the tile of a running Store comes twice, as the entry
+     * point's execute and as a visibility change: the open the first
+     * started answers the second, while the Store has not been hidden
+     * since, up to ENTRY_TWICE_MS. */
+    _onEntryPointExecute(uuid, fallback = true) {
         if (this._shutdownPromise || !this.rhmiApplication || !uuid) {
             return Promise.resolve();
         }
+        const last = this._entryOpen;
+        if (last && last.uuid === uuid && Date.now() - last.at < ENTRY_TWICE_MS) {
+            return last.done;
+        }
+        // The HMI takes a tap's entry state only while its "Loading app..."
+        // is up, 10 s from the tap; after that it refuses it (INVALID_UUID),
+        // and the Store opens its first screen directly (fallback: a tap, or a
+        // start that brings it to the front). The open goes out before anything
+        // the screen shows; while a remap of the tile is under way (_useUi), it
+        // waits for that.
+        const open = () => this.rhmiApplication.openEntryState(uuid);
+        const opened = Promise.resolve(this._entryMapping ? this._entryMapping.then(open) : open());
         this._sawForeground = true;
         this._setVisible(true);
-        return Promise.resolve(this.rhmiApplication.openEntryState(uuid))
-            .catch((err) => logger.warn(`openEntryState failed: ${err && err.message}`));
+        const done = opened.catch((err) => {
+            const msg = String(err && (err.message || err));
+            if (this._shutdownPromise || !fallback || !/INVALID_UUID/.test(msg)) {
+                logger.warn(`openEntryState failed: ${msg}`);
+                return undefined;
+            }
+            logger.info(`openEntryState refused; opening ${ROOTS[this._ui]}`);
+            return this._openState(ROOTS[this._ui]);
+        });
+        this._entryOpen = { uuid, at: Date.now(), done };
+        return done;
     }
 
     /* ---- rendering ---- */
@@ -1590,7 +2044,7 @@ class Store extends OnlineApp {
             cell = ID8_CELLS[cell] || cell;
         }
         const key = `${name}.${row}.${cell}`;
-        if (!comp || this._written[key] === value) {
+        if (!comp || this._written[key] === value || !this._writable(name)) {
             return;
         }
         this._written[key] = value;
@@ -1601,7 +2055,7 @@ class Store extends OnlineApp {
     _show(name, visible) {
         const comp = this._components[name];
         const key = `${name}.visible`;
-        if (!comp || this._written[key] === visible) {
+        if (!comp || this._written[key] === visible || !this._writable(name)) {
             return;
         }
         this._written[key] = visible;
@@ -1612,7 +2066,7 @@ class Store extends OnlineApp {
     _enable(name, on) {
         const comp = this._components[name];
         const key = `${name}.enabled`;
-        if (!comp || this._written[key] === on) {
+        if (!comp || this._written[key] === on || !this._writable(name)) {
             return;
         }
         this._written[key] = on;
@@ -1650,8 +2104,14 @@ class Store extends OnlineApp {
             this._drawn.refresh();
             return;
         }
+        // nothing to write before the start screen's starting values are in
+        if (!this._writable(C.status)) {
+            return;
+        }
         this._set(C.status, 'Text', connected ? statusLine(st, true) : statusLine(null, false, !!readSecret()), 'Text');
-        this._set(C.check, 'Text', connected && st.catalog.checking ? tr("Checking") : tr("Check for updates"), 'Text');
+        const checking = connected && st.catalog.checking;
+        this._set(C.check, 'Text', checking ? tr("Checking") : tr("Check for updates"), 'Text');
+        this._enable(C.check, !checking);
         // the first item that takes the focus: the start screen opens on it
         this._show(C.safeModeOff, connected && !!st.safeMode && !st.busy);
 
@@ -1672,10 +2132,12 @@ class Store extends OnlineApp {
 
         KINDS.forEach((kind) => {
             const rows = connected ? withSources(st.components.filter(listed), st.sources).filter((c) => c.kind === kind) : [];
-            this._set(LISTS[kind].nav, 'Text2ndCol', groupState(rows, busy), 'Text');
+            const offered = connected ? withSources(offersOf(st), st.sources).filter((o) => o.kind === kind) : [];
+            this._stateRow(LISTS[kind].nav, tr(LISTS[kind].label), groupState(rows, busy));
             this._show(LISTS[kind].nav, connected);
-            this._renderList(LISTS[kind].list, rows.map((r) => [r.title, rowState(r, busy)]));
-            this._rows[kind] = rows.map((r) => r.id);
+            this._renderList(LISTS[kind].list, rows.map((r) => [r.title, rowState(r, busy)])
+                .concat(offered.map((o) => [o.title, offerTag(o)])));
+            this._rows[kind] = rows.map((r) => r.id).concat(offered.map((o) => `${OFFER_ROW}${o.source}\0${o.id}`));
         });
         const removingComponent = this._component(this._removeId);
         // a queued install (iDrive 8) has no installed version
@@ -1687,11 +2149,11 @@ class Store extends OnlineApp {
         // an updater that reports no sources or web hides Sources and Phone access
         const sources = connected && Array.isArray(st.sources) ? st.sources : null;
         if (sources) {
-            this._set(C.navSources, 'Text2ndCol', sourcesState(sources), 'Text');
+            this._stateRow(C.navSources, tr("Sources"), sourcesState(sources));
         }
         this._show(C.navSources, !!sources);
         if (web) {
-            this._set(C.navPhone, 'Text2ndCol', phoneState(web), 'Text');
+            this._stateRow(C.navPhone, tr("Phone access"), phoneState(web));
         }
         this._show(C.navPhone, !!web);
         this._renderList(C.sourceList, (sources || []).map((s) => [sourceLabel(s), sourceState(s)]));
@@ -1702,7 +2164,7 @@ class Store extends OnlineApp {
         // an updater that reports no tokens hides Accounts
         const tokens = connected && Array.isArray(st.tokens) ? st.tokens : null;
         if (tokens) {
-            this._set(C.sourceAccounts, 'Text2ndCol', accountsState(tokens), 'Text');
+            this._stateRow(C.sourceAccounts, tr("Accounts"), accountsState(tokens));
         }
         this._show(C.sourceAccounts, !!tokens);
         this._renderList(C.accountList, (tokens || []).map((t) => [tokenLabel(t), tokenState(t)]));
@@ -1715,9 +2177,87 @@ class Store extends OnlineApp {
         this._text(C.accountName, removing ? tokenLabel(removing) : '');
         this._text(C.accountSources, removing ? tokenSources(removing, sources) : '');
         this._renderSource(this._source(this._sourceId));
+        this._renderOffer(connected ? offersOf(st) : null);
         this._renderPick();
         this._renderLogin(connected ? st.login : null);
         this._renderPhone(web);
+        this._renderUplink();
+    }
+
+    /* Wi-Fi and the preferred connection, while the uplink reports its Wi-Fi;
+     * without the uplink's state (it restarts) their pages wait. */
+    _renderUplink() {
+        const m = { connected: this._connected, st: this._st, uplinkNote: this._uplinkNote && this._uplinkNote.text };
+        const w = wifiOf(m);
+        const u = w ? this._st.uplink : null;
+        const onOff = (on) => (on ? tr("On") : tr("Off"));
+        if (w) {
+            this._stateRow(C.navWifi, 'Wi-Fi', wifiLine(w).short);
+            this._stateRow(C.navPrefer, tr("Preferred connection"), groupLabel(u.preferred || ''));
+            this._stateRow(C.wifiPower, tr("Use Wi-Fi"), onOff(w.enabled));
+        }
+        m.dnsNote = this._dnsNote;
+        const dns = dnsOf(m);
+        this._show(C.navDNS, !!dns);
+        if (dns) this._stateRow(C.navDNS, 'DNS', dnsLabel(dns));
+        const page = dnsView(m);
+        this._text(C.dnsStatus, page.status.text);
+        this._renderList(C.dnsList, page.rows.items.map((row) => [row.title, row.sub || (row.right && row.right.startsWith('chip:') ? tr("In use") : '')]));
+        this._rows.dns = page.rows.items.map((row) => row.act);
+        this._show(C.navWifi, !!w);
+        this._show(C.navPrefer, !!w);
+        this._show(C.wifiPower, !!w);
+        this._text(C.wifiStatus, w ? wifiLine(w).text : tr("Waiting"));
+        this._text(C.wifiNote, String(m.uplinkNote || (w && (w.error || bandNote(w))) || ''));
+        const on = !!w && w.enabled;
+        const five = on && typeof w.allow5ghz === 'boolean';
+        if (five) {
+            this._stateRow(C.wifi5, tr("Allow 5 GHz"), onOff(w.allow5ghz));
+        }
+        this._show(C.wifi5, five);
+        const scanning = on && scanningOf(w);
+        this._set(C.wifiScan, 'Text', scanning ? tr("Scanning") : tr("Scan"), 'Text');
+        this._show(C.wifiScan, on && w.link !== 'unavailable' && w.link !== 'failed');
+        this._enable(C.wifiScan, !scanning);
+        const nets = w ? wifiNets(w) : [];
+        this._renderList(C.wifiList, nets.map((n) => [n.ssid, netLine(w, n).short]));
+        this._rows.wifi = nets.map((n) => n.ssid);
+
+        this._text(C.preferStatus, u ? preferStatus(m) : tr("Waiting"));
+        const using = groupInUse(m);
+        const groups = u ? GROUPS : [];
+        this._renderList(C.preferList, groups.map(([group, label]) => [tr(label),
+            [group === (u.preferred || '') && tr("Preferred"), group && group === using && tr("In use")].filter(Boolean).join(' · ')]));
+        this._rows.prefer = groups.map((g) => g[0]);
+        const usbPhone = !!u && typeof u.usbPhone === 'boolean';
+        if (usbPhone) {
+            this._stateRow(C.preferUsbPhone, tr("Phone over USB"), onOff(u.usbPhone));
+        }
+        this._show(C.preferUsbPhone, usbPhone);
+    }
+
+    /* A row's name and state: iDrive 8's rows show a few characters of the
+     * second column, and a list's only in its first row, so there the state
+     * follows the name. */
+    _cols(name, state) {
+        return this._hmi === 'ID8' ? [[name, state].filter(Boolean).join(' · '), ''] : [name, state];
+    }
+
+    /* A row of its own with its label and state (_cols); on iDrive 7 the
+     * label is its own. */
+    _stateRow(name, label, state) {
+        const [first, second] = this._cols(label, state);
+        if (this._hmi === 'ID8') {
+            this._set(name, 'Text1stCol', first, 'Text');
+        }
+        this._set(name, 'Text2ndCol', second, 'Text');
+    }
+
+    /* A row of its own whose name changes too (a source's, an offer's). */
+    _pair(name, label, state) {
+        const [first, second] = this._cols(label, state);
+        this._set(name, 'Text1stCol', first, 'Text');
+        this._set(name, 'Text2ndCol', second, 'Text');
     }
 
     _renderSource(src) {
@@ -1726,12 +2266,10 @@ class Store extends OnlineApp {
             this._leaveRemovedSource();
         }
         if (src) {
-            this._set(C.srcStatus, 'Text1stCol', sourceLabel(src), 'Text');
-            this._set(C.srcStatus, 'Text2ndCol', sourceState(src), 'Text');
-            this._set(C.srcChannel, 'Text2ndCol', sourceChannel(src), 'Text');
-            this._set(C.srcAccount, 'Text2ndCol', sourceAccount(src), 'Text');
-            this._set(C.srcComponents, 'Text2ndCol',
-                typeof src.components === 'number' ? String(src.components) : '', 'Text');
+            this._pair(C.srcStatus, sourceLabel(src), sourceState(src));
+            this._stateRow(C.srcChannel, tr("Channel"), sourceChannel(src));
+            this._stateRow(C.srcAccount, tr("Account"), sourceAccount(src));
+            this._stateRow(C.srcComponents, tr("Components"), typeof src.components === 'number' ? String(src.components) : '');
         }
         this._show(C.srcStatus, !!src);
         this._show(C.srcChannel, !!(src && sourceChannel(src)));
@@ -1746,12 +2284,48 @@ class Store extends OnlineApp {
         this._show(C.srcAppLabel, !!installUrl);
         this._text(C.srcAppUrl, installUrl);
         this._showQr('app', C.srcAppQr, installUrl, '');
+        const codes = src && Array.isArray(src.codes) ? src.codes : null;
+        this._renderList(C.srcCodeList, (codes || []).map((c) => [codeLabel(c), codeState(c)]));
+        this._rows.code = (codes || []).map((c) => c.id);
+        this._text(C.srcCodeNote, codes && this._codeNote && this._codeNote.source === src.id ? this._codeNote.text : '');
+        this._show(C.srcAddCode, !!codes);
+        const code = codes && codes.find((c) => c.id === this._codeId);
+        this._text(C.codeName, code ? `${codeLabel(code)} · ${sourceLabel(src)}` : '');
+    }
+
+    /* The offer's widget page: its source's offer, else another source's of
+     * its id (the page then belongs to that one). With none left it closes
+     * back to the list it was opened from, where a component of its id is. */
+    _renderOffer(offers) {
+        const o = offers && this._offer && offerFor(offers, this._offer);
+        if (o && o.source !== this._offer.source) {
+            this._offer = { source: o.source, id: o.id };
+        }
+        if (offers && this._offer && !o && this._visibleStates.has(S.offer)) {
+            this._visibleStates.delete(S.offer);
+            this._closeState(S.offer);
+        }
+        const src = o && this._source(o.source);
+        if (o) {
+            this._pair(C.offerName, o.title, o.status || tr("Not owned"));
+        }
+        this._show(C.offerName, !!o);
+        this._show(C.offerCode, !!(src && !o.status && Array.isArray(src.codes)));
+        // an offer with a status shows only that status
+        const buyUrl = o && !o.status && o.buyUrl ? o.buyUrl : '';
+        this._show(C.offerQrLabel, !!buyUrl);
+        this._text(C.offerNote, o && this._codeNote && this._codeNote.source === o.source ? this._codeNote.text : '');
+        this._showQr('offer', C.offerQr, buyUrl, '');
+        this._text(C.offerDesc, o && o.description ? o.description : '');
     }
 
     _renderPick() {
         const pick = this._pick;
         const probe = pick ? pick.probe : null;
-        const options = pickOptions(probe);
+        const options = pickOptions(probe, pick && pick.branches);
+        if (pick && pick.branches) {
+            options.unshift({ label: tr("Cancel"), sub: '', channel: 'cancel' });
+        }
         const auth = !!probe && probe.status === 'auth-needed';
         const status = auth && pick.tokenNote && this._accountsNote.text ? this._accountsNote.text : probeStatus(probe);
         this._text(C.pickStatus, pick ? [(probe && probe.name) || pick.repo, status].filter(Boolean).join(': ') : '');
@@ -1794,7 +2368,7 @@ class Store extends OnlineApp {
     _renderPhone(web) {
         const address = web ? phoneAddress(web, web.enabled ? readFile(WEB_URL_FILE) : '') : { qr: '', text: '' };
         if (web) {
-            this._set(C.phoneToggle, 'Text2ndCol', phoneState(web), 'Text');
+            this._stateRow(C.phoneToggle, tr("Phone access"), phoneState(web));
         }
         this._text(C.phoneUrl, address.text);
         this._text(C.phoneError, web && web.error ? String(web.error) : '');
@@ -1815,14 +2389,14 @@ class Store extends OnlineApp {
         }
     }
 
-    /* A list's row count follows its rows ([1st column, 2nd column]). A cell
-     * written to a row past the count makes the SDK grow the list to that
-     * row, which would undo a larger count still being set; so cells wait
-     * until the count is set. */
+    /* A list's row count follows its rows ([name, state], in the columns
+     * _cols gives). A cell written to a row past the count makes the SDK
+     * grow the list to that row, which would undo a larger count still being
+     * set; so cells wait until the count is set. */
     _renderList(name, rows) {
         const comp = this._components[name];
         this._show(name, rows.length > 0);
-        if (!comp || this._sizing[name]) {
+        if (!comp || this._sizing[name] || !this._writable(name)) {
             return;
         }
         const countKey = `${name}.rows`;
@@ -1840,8 +2414,9 @@ class Store extends OnlineApp {
             return;
         }
         rows.forEach((r, i) => {
-            this._set(name, 'Text1stCol', r[0], 'Text', i);
-            this._set(name, 'Text2ndCol', r[1], 'Text', i);
+            const [first, second] = this._cols(r[0], r[1]);
+            this._set(name, 'Text1stCol', first, 'Text', i);
+            this._set(name, 'Text2ndCol', second, 'Text', i);
         });
     }
 
@@ -1854,7 +2429,7 @@ class Store extends OnlineApp {
         const rhmi = this.rhmiApplication;
         const key = text ? `${text}\n${caption}` : '';
         this._show(name, !!text);
-        if (q.key === key || !comp || !rhmi) {
+        if (q.key === key || !comp || !rhmi || !this._writable(name)) {
             return;
         }
         q.key = key;
@@ -1903,14 +2478,16 @@ class Store extends OnlineApp {
         }
         this._visible = visible;
         clearTimeout(this._hideTimer);
+        if (!visible) {
+            this._entryOpen = null;
+        }
         this._pollWebUrl(false);
         logger.info(`screen ${visible ? 'visible' : 'hidden'}`);
         if (visible) {
-            this._forgetWritten();
             this._render();
             if (this._connected) {
-                // opening the Store is a good moment to look
-                this._send({ op: 'check' });
+                // opening the Store is a good moment to look at the sources (the updater keeps the deploy tool's last word)
+                this._send({ op: 'check', open: true });
             }
         }
         if (!this._initialized || !this._appStatusService) {

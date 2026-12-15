@@ -24,8 +24,8 @@
  * always gives the same bytes, so one version has exactly one artifact.
  *
  * Every component's version is set by the release: `stamp` gives each one
- * changed since its last release (its <id>@<version> tag), or named, the
- * next version, writes it into the tree with the CHANGELOG's Unreleased
+ * changed since its last release (its <id>@<version> tag), of those named
+ * or all, the next version, writes it into the tree with the CHANGELOG's Unreleased
  * section under it and each "requires" of "next" resolved, and commits
  * that. A pull request's labels release:minor and release:major raise the
  * step from a patch.
@@ -38,8 +38,9 @@ const crypto = require('crypto');
 
 const REPO = path.resolve(__dirname, '..');
 const OUT = path.join(__dirname, 'out');
-// what draws an app's picture: published only with a passing release-check/<id> status on its source
-const GATED = ['mgu-render', 'robertn_store'];
+// what draws an app's picture and what installs every update: published only with a passing
+// release-check/<id> status on its source
+const GATED = ['mgu-render', 'robertn_store', 'mgu-updater', 'mgu-deploy'];
 // an app's staged tree (mgu-app.json "tree"); the build names it <id>@<version> (stageTree)
 const APP_TREE = 'package';
 const DEPLOY = path.join('deploy', 'hu');
@@ -213,7 +214,7 @@ function components(root = REPO) {
             throw new Error(`${dir}/component.json: needs id "${id}", kind "tool" and a x.y.z version`);
         }
         // SCOC Store: an updater that requires signed catalogs ships at least one key it lists, or it could
-        // install nothing again, its own update included (native/mgu-updater/js/signing.js). Listed, never published.
+        // install nothing again, its own update included (native/mgu-updater/go/signing.go). Listed, never published.
         let keyless = null;
         if (id === 'mgu-updater') {
             const confFile = path.join(root, dir, 'updater.conf');
@@ -732,8 +733,8 @@ function releaseChangelog(text, version) {
     return `${text.slice(0, u.start)}## Unreleased\n\n${heading}\n\n${u.body}\n\n${rest}`;
 }
 
-/* The CHANGELOG of a release of the same content (a component named with no
- * change): "No changes." under the version. */
+/* The CHANGELOG of a release of the same content (a version published
+ * without its tag here): "No changes." under the version. */
 const NO_CHANGES = 'No changes.';
 function sameContentChangelog(text, version) {
     const u = unreleasedOf(text);
@@ -743,6 +744,69 @@ function sameContentChangelog(text, version) {
 
 function tagExists(tag, repo) {
     return cp.spawnSync('git', ['rev-parse', '-q', '--verify', `refs/tags/${tag}^{commit}`], { cwd: repo }).status === 0;
+}
+
+/* The highest version of each component ever published (release/README.md,
+ * "Versions"): the version and `highest` of each entry of the published
+ * catalog, and every <id>@x.y.z among tags (the repository's tags and the
+ * target's releases). A deleted release or tag leaves the catalog's
+ * `highest`; a lost catalog leaves the tags. { id: x.y.z } */
+function highWater(published, tags) {
+    const high = {};
+    const raise = (id, v) => {
+        if (SEMVER.test(v || '') && (!high[id] || compareVersions(v, high[id]) > 0)) {
+            high[id] = v;
+        }
+    };
+    ((published && published.components) || []).forEach((e) => {
+        raise(e.id, e.version);
+        raise(e.id, e.highest);
+    });
+    tags.forEach((t) => {
+        const m = /^(.+)@(\d+\.\d+\.\d+)$/.exec(t);
+        if (m) {
+            raise(m[1], m[2]);
+        }
+    });
+    return high;
+}
+
+function localTags(repo) {
+    return git(['tag', '-l'], { cwd: repo }).split('\n').filter(Boolean);
+}
+
+/* Whether component c is as its tag <id>@<version> left it. */
+function atTag(c, repo) {
+    const tag = `${c.id}@${c.version}`;
+    return tagExists(tag, repo) &&
+        cp.spawnSync('git', ['diff', '--quiet', tag, 'HEAD', '--'].concat(c.shipped, c.listed || []), { cwd: repo }).status === 0;
+}
+
+/* Why e may not be published: its version is not above high, the highest
+ * of its component ever published, unless it is that version and either
+ * its component ships as its tag left it (tagged: true; the same source
+ * gives the same bytes) or, without the tag here (tagged: null), its
+ * release is there to complete (one of completable, the target's releases
+ * but drafts). A component changed since its tag (tagged: false) needs its
+ * next version. null when it may. */
+function regression(e, high, completable, tagged) {
+    const cmp = high ? compareVersions(e.version, high) : 1;
+    if (cmp > 0 || (cmp === 0 && (tagged === true || (tagged === null && completable.includes(`${e.id}@${e.version}`))))) {
+        return null;
+    }
+    return cmp < 0 ? `${e.id}@${e.version} is older than ${high}, the highest version of ${e.id} published`
+        : `${e.id}@${e.version} was published before and its release is gone: the release gives it its next version`;
+}
+
+/* An entry's `highest`: its version, or high when that is above it. True
+ * when that changed it. */
+function setHighest(e, high) {
+    const h = high && compareVersions(high, e.version) > 0 ? high : e.version;
+    if (e.highest === h) {
+        return false;
+    }
+    e.highest = h;
+    return true;
 }
 
 /* The step from a release to the next: "major" or "minor" when a pull
@@ -774,31 +838,45 @@ function levelOf(commits) {
 }
 
 /* What a release of the selected components (none: all) does. A
- * component changed since its tag <id>@<version>, or named, gets the next
- * version; one whose version has no tag yet (stamped, not published; or
- * new) keeps it. A component that requires another one "next" brings that
- * one along. Returns [{ c, version, level, resolved, same }]; same: named
- * with no change. */
-function plan(all, ids, repo = REPO) {
+ * component changed since its tag <id>@<version> gets the next version; a
+ * named one with no change is left out; one whose version has no tag yet
+ * (stamped, not published; or new) keeps it. Every next version is above the highest of the component
+ * ever published (highWater of the published catalog, the repository's
+ * tags and the target's releases, drafts too): one at or below it without
+ * its tag here, unless its release is there to complete (not one the
+ * published catalog lists), gets the patch
+ * after that highest, with the CHANGELOG of a release of the same content. A component that requires another one
+ * "next" brings that one along. Returns [{ c, version, level, resolved,
+ * same, from }]; same: published without its tag here ("No changes." where
+ * its CHANGELOG has nothing new); from: the version stepped from. */
+function plan(all, ids, repo = REPO, published = null, releases = []) {
     const byId = new Map(all.map((c) => [c.id, c]));
     const chosen = new Set(select(all, ids).map((c) => c.id));
+    const high = highWater(published, localTags(repo).concat(releases.map((r) => r.tag)));
+    // a version the published catalog lists is published, not one to complete
+    const listed = ((published && published.components) || []).map((e) => `${e.id}@${e.version}`);
+    const completable = releases.filter((r) => !r.draft && !listed.includes(r.tag)).map((r) => r.tag);
     const out = new Map();
     const consider = (c) => {
         const tag = `${c.id}@${c.version}`;
+        const h = high[c.id];
+        const cmp = h ? compareVersions(c.version, h) : 1;
         if (!tagExists(tag, repo)) {
-            out.set(c.id, { c, version: c.version, level: 'new' });
+            // a version published without its tag here, and not there to complete, gets the patch after the highest
+            out.set(c.id, cmp > 0 || (cmp === 0 && completable.includes(tag)) ? { c, version: c.version, level: 'new', from: c.version }
+                : { c, version: bumpVersion(h, 'patch'), level: 'patch', same: true, from: h });
             return;
         }
         const paths = c.shipped.concat(c.listed || []);
         const commits = git(['log', '--format=%H', `${tag}..HEAD`, '--'].concat(paths), { cwd: repo }).split('\n').filter(Boolean);
         const changed = commits.length &&
             cp.spawnSync('git', ['diff', '--quiet', tag, 'HEAD', '--'].concat(paths), { cwd: repo }).status !== 0;
-        // named: a patch release of the same content
-        if (!changed && !ids.includes(c.id)) {
+        if (!changed) {
             return;
         }
-        const level = changed ? levelOf(commits) : 'patch';
-        out.set(c.id, { c, version: bumpVersion(c.version, level), level, same: !changed });
+        const level = levelOf(commits);
+        const from = cmp < 0 ? h : c.version;
+        out.set(c.id, { c, version: bumpVersion(from, level), level, from });
     };
     all.filter((c) => chosen.has(c.id)).forEach(consider);
     // what a chosen component requires "next" is released with it
@@ -855,12 +933,16 @@ function cmdStamp(ids) {
         throw new Error('commit first: stamp writes the release commit');
     }
     const all = components();
-    const steps = plan(all, ids);
+    // with MGU_PUBLISH (the Release workflow), above what the target holds too; else above the tags
+    const target = process.env.MGU_PUBLISH ? [publishTarget.published(), publishTarget.releases()] : [null, []];
+    const steps = plan(all, ids, REPO, target[0], target[1]);
     steps.forEach((p) => {
         const req = Object.keys(p.resolved).map((id) => `, requires ${id} ${p.resolved[id]}`).join('');
-        const how = p.level === 'new' ? 'not released yet' : `${p.level} from ${p.c.version}${p.same ? ', no change' : ''}`;
+        const how = p.level === 'new' ? 'not released yet' : `${p.level} from ${p.from}` +
+            (p.same ? ', published without its tag here' : '');
         console.log(`releasing ${p.c.id}@${p.version} (${how}${req})`);
     });
+    ids.filter((id) => !steps.some((p) => p.c.id === id)).forEach((id) => console.log(`skipped ${id}: no change since its last release`));
     if (!steps.length) {
         console.log('no component changed since its last release');
     }
@@ -967,6 +1049,10 @@ function cmdPublish(ids, dryRun, stamped) {
         throw new Error(`HEAD does not contain ${published.commit}, the published catalog's commit: ` +
             'publish from that commit or a later one');
     }
+    // what a deleted release or tag leaves: nothing goes below what was published
+    const releases = publishTarget.releases();
+    const high = highWater(published, localTags(REPO).concat(releases.map((r) => r.tag)));
+    const completable = releases.filter((r) => !r.draft).map((r) => r.tag);
     const current = new Map(published.components.map((e) => [e.id, e]));
     // the catalog lists what the repository has: a component removed from it
     // (or renamed) leaves the catalog too
@@ -1009,10 +1095,13 @@ function cmdPublish(ids, dryRun, stamped) {
                 skipped.push(gate);
             } else if (p && p.version === e.version && p.artifact.sha256 !== e.artifact.sha256) {
                 skipped.push(`${e.id}@${e.version} is published with other content: the release gives it its next version`);
-            } else if (p && compareVersions(e.version, p.version) < 0) {
-                skipped.push(`${e.id}@${e.version} is older than the published ${p.version}`);
             } else if (!p || p.version !== e.version) {
-                uploads.push(e);
+                const why = regression(e, high[e.id], completable, tagExists(`${e.id}@${e.version}`, REPO) ? atTag(c, REPO) : null);
+                if (why) {
+                    skipped.push(why);
+                } else {
+                    uploads.push(e);
+                }
             }
         });
         skipped.forEach((m) => console.log(`skipped: ${m}`));
@@ -1046,13 +1135,17 @@ function cmdPublish(ids, dryRun, stamped) {
             }
             return true;
         });
-        if (!uploads.length && !removed.length && !relisted.length && !retexted.length) {
+        // each entry lists the highest version of it ever published, which units read too (docs/PUBLISHING.md)
+        uploads.forEach((e) => setHighest(e, high[e.id]));
+        const rehigh = [...current.values()].filter((e) => !uploads.some((x) => x.id === e.id)).filter((e) => setHighest(e, high[e.id]));
+        if (!uploads.length && !removed.length && !relisted.length && !retexted.length && !rehigh.length) {
             console.log('nothing new to publish');
             return;
         }
         removed.forEach((id) => console.log(`${dryRun ? 'would remove' : 'removing'} ${id}: not in the repository`));
         relisted.forEach((e) => console.log(`${dryRun ? 'would list' : 'listing'} ${e.id}@${e.version} at ${e.artifact.url}`));
         retexted.forEach((e) => console.log(`${dryRun ? 'would list' : 'listing'} ${e.id}@${e.version} with its texts`));
+        rehigh.forEach((e) => console.log(`${dryRun ? 'would list' : 'listing'} ${e.id}@${e.version} as published up to ${e.highest}`));
         uploads.forEach((e) => console.log(`${dryRun ? 'would publish' : 'publishing'} ${e.id}@${e.version}`));
         if (dryRun) {
             return;
@@ -1104,4 +1197,4 @@ if (require.main === module) {
 }
 
 module.exports = { buildIn, build, components, catalogTexts, catalogEntry, compareVersions, unmetRequires, sourceCommit, gateProblem, GATED, bumpVersion,
-    releaseChangelog, plan, writePlan, prLabels };
+    releaseChangelog, plan, writePlan, prLabels, highWater, regression, setHighest };

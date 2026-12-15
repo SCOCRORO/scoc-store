@@ -1,0 +1,41 @@
+{
+  "schema": 2,
+  "note": "Șofer \"SCOC\"   é \\ / \u0007",
+  "ratio": 0.1,
+  "big": 1e+21,
+  "components": [
+    {
+      "id": "scoc_garage",
+      "kind": "app",
+      "version": "1.0.0",
+      "title": "SCOC Garage",
+      "artifact": {
+        "name": "scoc_garage@1.0.0.tgz",
+        "size": 1000,
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    }
+  ],
+  "issued": "2026-12-04T10:00:00.000Z",
+  "expires": "2026-12-11T10:00:00.000Z",
+  "delegation": {
+    "keyId": "catalog-key",
+    "publicKey": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAETUSZyC4ymjWU90JzD2AMdI0NITKH\n397D48vIVs5jwI6ssJu5uGHPiitQXkfrIqgHbM5ebE+xKvvLlcsIT6x/+A==\n-----END PUBLIC KEY-----\n",
+    "serial": 1,
+    "expires": "2027-03-01T00:00:00.000Z",
+    "signatures": [
+      {
+        "alg": "ES256",
+        "keyId": "test-key",
+        "value": "MEQCIELVa/tT4xu6nx8W2czNo5q3djv6EDp43HoS0iyZgyElAiA3VYxEz6jhv5uQLqOlLUW+JRAYpRVW1fV4KrklNQUzuA=="
+      }
+    ]
+  },
+  "signatures": [
+    {
+      "alg": "ES256",
+      "keyId": "catalog-key",
+      "value": "MEUCIGBUqEErQ7UjerQjnJhPQeuYR/oeXGgcj3BFJ4gSUigVAiEAouY97k9uQqMJb+IiHVNXrnFtc3TaD9QcEaHvXi/UMg0="
+    }
+  ]
+}
