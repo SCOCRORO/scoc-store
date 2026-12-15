@@ -1,6 +1,6 @@
 {
   "name": "scoc_store",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "SCOC Store: native BMW iDrive catalog and update interface, rendered by the SCOC GPU engine",
   "private": false,
   "main": "javascript/runner.js",

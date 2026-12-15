@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.4.0
+
+- The Store in a Play Store-like look: category tabs (For you, New, Apps, Tools, Updates) beside the SCOC mark, product
+  cards with the package's icon, publisher, facts and state, and a bottom bar with Store, Installed, Search, USB and
+  Settings on every screen, an app's or source's page included (no bar over a dialog or the keyboard).
+- Search from any screen shows its results on the Store tab.
+- Update all looks and counts the same on Store and Installed: what it installs now, pressable while an install runs.
+- iDrive 7: the screens reach from the top to the bottom bar; the Store shows three rows of cards, USB its stick
+  right under the title.
+- iDrive 8: two rows of the Store's cards; a page's content centred.
+- An app's, a source's and the Settings page say each thing once; a card's secondary line keeps its size, on two lines
+  where a narrow card needs it.
+- While a drag scrolls the Store's cards, the scroll bar shows once.
+
 ## 1.3.0
 
 - Settings in the SCOC Store glass look (iDrive 7 and iDrive 8): the SCOC wordmark beside Settings, frosted glass
