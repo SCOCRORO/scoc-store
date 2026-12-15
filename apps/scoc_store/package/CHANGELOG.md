@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.0.0
+
+- The car's only store: SCOC Store works with the car's updater (mgu-updater, which it requires), on mgu-store's Store
+  engine 0.9.60, in its own look.
+- Offers: apps a source sells show on Store as Not owned (or Pending); an offer's page has Scan to buy and Enter licence
+  code. An https source's page lists its licence codes, each removable, and Add licence code.
+- Cancel on a waiting update's page, and Cancel all on Installed while updates wait.
+- Settings: DNS (the network's, Google, Cloudflare, Quad9 or your own, with Test connection) and Storage (space, file
+  slots and app IDs); the Store's status line warns when the head unit runs low.
+- Adding a GitHub source on a branch: Branch opens its branches, three at a time, with Find branch.
+- Starts faster: each screen's starting values as it first opens, pictures decoded by the renderer where it can.
+
 ## 1.4.0
 
 - The Store in a Play Store-like look: category tabs (For you, New, Apps, Tools, Updates) beside the SCOC mark, product

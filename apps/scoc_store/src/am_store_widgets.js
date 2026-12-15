@@ -425,7 +425,7 @@ function appList(cv, t, b, o) {
         }
     });
     cv.noclip();
-    if (!v.all.length && o.empty) mid(cv, o.empty, b.x + b.w / 2, b.y + b.h / 2, 36, t.dim, { align: 'center' });
+    if (!v.all.length && o.empty) mid(cv, W.fit(cv, o.empty, b.w, ts), b.x + b.w / 2, b.y + b.h / 2, ts, t.dim, { align: 'center' });
 }
 
 // Three-column product cards for Installed, Sources and other card collections.
@@ -654,7 +654,34 @@ function sideNav(cv, t, b, o) {
 }
 
 // ---- button with a vector icon -------------------------------------------------------------------------------
+function setting(cv, t, b, o) {
+    const hero = o.vicon === 'wifi', unit = o.size, cy = b.y + b.h / 2;
+    const inset = unit, symbol = unit * 1.55, left = b.x + inset;
+    const tx = hero ? left : left + symbol + unit * 0.65;
+    const room = b.x + b.w - tx - unit * 2 - (hero ? b.h : 0);
+    const line = (str, y, size, color, font) => {
+        const sz = W.shrink(cv, str, room, size, font, 0.68);
+        mid(cv, W.fit(cv, str, room, sz, font), tx, y, sz, color, { font });
+    };
+    cv.card(b.x, b.y, b.w, b.h, 19, hero ? [[0, '#1b4069'], [1, '#102945']] : [[0, t.panelTop], [1, t.panelBottom]]);
+    cv.strokeRoundRect(b.x, b.y, b.w, b.h, 19, 2, hero ? '#335f8a' : t.panelEdge);
+    if (o.act) W.chevron(cv, b.x + b.w - unit, cy, unit * 0.7, 'right', 4, t.dim);
+    const color = C(t, o.subColor, t.dim);
+    if (hero) {
+        const g = b.h * 0.76;
+        vicon(cv, 'wifi', b.x + b.w - 2 * unit - g, cy - g / 2, g, '#80c6ff');
+        line(o.text, cy - b.h * 0.25, unit, '#c2dfff', 'bold');
+        line(o.ssid || o.sub, cy + (o.ssid ? 0 : b.h * 0.12), Math.round(unit * 1.38), t.text, 'bold');
+        if (o.ssid) line(o.status, cy + b.h * 0.26, unit, color);
+    } else {
+        vicon(cv, o.vicon, left, cy - symbol / 2, symbol, C(t, o.iconColor, o.vicon === 'warning' ? AMBER : '#b5cbe4'));
+        line(o.text, cy - (o.sub ? unit * 0.53 : 0), unit, t.text, 'bold');
+        if (o.sub) line(o.sub, cy + unit * 0.58, o.subSize || Math.round(unit * 0.8), color);
+    }
+}
+
 function vbutton(cv, t, b, o) {
+    if (o.style === 'setting') return setting(cv, t, b, o);
     // SCOC Store: precise matte controls with a quiet keyline and no decorative shadow.
     const c = C(t, o.color, o.style === 'primary' ? RED : BLUE), s = o.size || Math.round(b.h * 0.34), r = Math.min(Math.round(b.h * 0.50), 28), pad = Math.min(22, b.h / 2);
     const off = o.disabled;

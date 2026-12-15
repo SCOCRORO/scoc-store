@@ -229,6 +229,8 @@ function compact(W, H) {
     const QR_PW = 430;
     const qx = R - QR_PW;
     const sw = qx - ix - 24;
+    // the panel's line above its button (a code's status)
+    const codeNoteY = B - BTN_H - 14 - 12 - 56;
     const source = screen('source', 3, [
         back(),
         el('icon', 'appIcon', X + 76, M, 120, 120, { vicon: 'lock', kind: 'service', colors: '#171A21,#111317' }),
@@ -247,7 +249,28 @@ function compact(W, H) {
         text('sourceStatusMeta', qx + 20, M + 150, QR_PW - 40, 180, '', 24, 'label', DIM, { wrap: true }),
         text('appLabel', qx + 20, M + 16, QR_PW - 40, 34, '', 25, 'bold'),
         el('appQr', 'qr', qx + 30, M + 60, QR_PW - 60, QR_PW - 60, { text: '' }),
-        text('appUrl', qx + 20, B - 40, QR_PW - 40, 26, '', 17, 'label', DIM)
+        text('appUrl', qx + 20, B - 40, QR_PW - 40, 26, '', 17, 'label', DIM),
+        // an https source's codes in the panel, Add licence code at its foot
+        list('codes', qx + 12, M + 12, QR_PW - 24, codeNoteY - 8 - M - 12, { style: 'grouped', rowH: 76, empty: '' }),
+        text('codeNote', qx + 20, codeNoteY, QR_PW - 40, 56, '', 21, 'label', AMBER, { wrap: true }),
+        button('addCode', qx + 20, B - BTN_H - 14, QR_PW - 40, BTN_H, 'Add licence code', 'outline', 25, { vicon: 'plus', hidden: true })
+    ]);
+    // an offer: what it is on the left, Scan to buy over its buyUrl's QR code, and Enter licence code, in the panel on the right
+    const offer = screen('offer', 0, [
+        back(),
+        el('icon', 'appIcon', X + 76, M, 120, 120, { vicon: '', colors: '#171A21,#111317' }),
+        text('name', ix, M + 18, sw, 58, '', 54, 'bold'),
+        text('author', ix, M + 80, sw, 28, '', 24, 'label', DIM),
+        el('facts', 'chips', ix, M + 116, sw, 42, { items: [] }),
+        el('infoPanel', 'rect', X, M + 168, qx - X - 24, B - M - 168, { glass: true, radius: 24 }),
+        text('desc', X + 24, M + 190, qx - X - 72, B - M - 212, '', 26, 'label', TEXT, { wrap: true }),
+        el('panel', 'rect', qx, M, QR_PW, B - M, { glass: true, radius: 24 }),
+        text('qrLabel', qx + 20, M + 12, QR_PW - 40, 32, '', 25, 'bold', TEXT, { align: 'center' }),
+        el('qr', 'qr', qx + 50, M + 50, QR_PW - 100, QR_PW - 100, { text: '' }),
+        text('note', qx + 20, codeNoteY, QR_PW - 40, 56, '', 21, 'label', AMBER, { wrap: true }),
+        button('code', qx + 20, B - BTN_H - 14, QR_PW - 40, BTN_H, 'Enter licence code', 'primary', 25, { vicon: 'plus', color: RED }),
+        // its status where an app page shows its install's progress label, up to three lines
+        text('status', qx + 20, B - BTN_H - 14 - 12 - 84 - 104, QR_PW - 40, 90, '', 24, 'label', TEXT, { wrap: true })
     ]);
 
     const titleX = X + 76;
@@ -274,6 +297,16 @@ function compact(W, H) {
         button('signIn', X, B - BTN_H, 500, BTN_H, 'Sign in with GitHub', 'primary', 26, { vicon: 'plus', color: RED }),
         button('addToken', X + 520, B - BTN_H, 340, BTN_H, 'Add token', 'outline', 26, { vicon: 'plus' }),
         button('retry', X, B - BTN_H, 340, BTN_H, 'Try again', 'outline', 26, { vicon: 'refresh' })
+    ]);
+
+    const branches = screen('branches', 3, [
+        back(),
+        text('title', titleX, M + 4, CW - 76 - 440, 56, '', 46, 'bold'),
+        button('search', R - 420, M + 2, 420, 52, '', 'tinted', 22, { vicon: 'search' }),
+        el('listPanel', 'rect', X, HEAD + 10, LIST_MAX_W, LIST_BOX_H, { glass: true, radius: 24 }),
+        list('list', X + 12, HEAD + 18, LIST_MAX_W - 24, LIST_BOX_H - 16, { style: 'grouped', rowH: Math.floor((LIST_BOX_H - 16) / 3), empty: '' }),
+        button('prev', X, B - BTN_H, 340, BTN_H, '', 'outline', 26, { vicon: 'back' }),
+        button('next', X + 360, B - BTN_H, 340, BTN_H, '', 'outline', 26, { vicon: 'forward' })
     ]);
 
     const QR = Math.min(B - HEAD - 10, 470);
@@ -340,6 +373,13 @@ function compact(W, H) {
     ]);
 
     const proxyW = Math.min(1120, CW);
+    const dns = screen('dns', 3, [
+        back(),
+        title('DNS', titleX),
+        status('status', titleX + 200, CW - 300),
+        el('rowsPanel', 'rect', X, HEAD + 10, proxyW, 6 * 70 + 16, { glass: true, radius: 24, hidden: true }),
+        list('rows', X + 12, HEAD + 18, proxyW - 24, 6 * 70, { rowH: 70, style: 'grouped', empty: '' })
+    ]);
     const proxy = screen('proxy', 3, [
         back(),
         title('Proxy', titleX),
@@ -361,9 +401,21 @@ function compact(W, H) {
         el('aboutPanel', 'rect', X, aboutY - 12, CW, ABOUT_H, { glass: true, radius: 18 }),
         text('about', X + 20, aboutY + 12, CW - 40, ABOUT_H - 40, '', 22, 'label', TEXT, { wrap: true })
     ]);
+    const storage = screen('storage', 3, [back(), title('Storage', titleX),
+        el('metricsPanel', 'rect', X, HEAD + 40, CW, 212 + 168, { glass: true, radius: 24 })]);
+    const metrics = [['available', 'Available'], ['used', 'Used'], ['reserved', 'Reserved'],
+        ['files', 'Free file slots'], ['ids', 'Free app IDs'], ['held', 'Unregistered IDs']];
+    metrics.forEach(([name, caption], i) => {
+        const col = (R - titleX) / 3;
+        const x = titleX + (i % 3) * col;
+        const y = HEAD + 66 + Math.floor(i / 3) * 212;
+        storage.components.push(text(name + 'Label', x, y, col - 20, 46, caption, 30, 'label', DIM),
+            text(name, x, y + 48, col - 20, 82, '', 56, 'bold'));
+    });
 
-    return { design: { w: W, h: H }, screens: [store, app, confirm, installed, usb, settings, source, accounts, pick, login, phone, type,
-        wifi, prefer, proxy, stats] };
+    return { design: { w: W, h: H }, screens: [store, app, confirm, installed, usb, settings, source, accounts, offer, pick, branches, login, phone, type,
+        wifi, prefer, dns, proxy, stats, storage] };
 }
+
 
 module.exports = { compact };

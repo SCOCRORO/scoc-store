@@ -58,9 +58,9 @@ Object.keys(UNITS).forEach((unit) => fixture.screens().forEach(([name, over, stO
     if (unit.startsWith('iDrive 7') && name === 'search-keyboard') return;
     const p = UNITS[unit];
     const vp = p.viewport;
-    const ring = p.layout ? RING : 0;
     const st = stOver ? Object.assign(fixture.state(), stOver) : undefined;
     const m = fixture.model(over, st);
+    const ring = p.layout ? RING : 0;
     const f = frame(m, { textScale: p.scale, focus: m.focus, scroll: {}, layout: p.layout });
     ok(!f.rec.errors, `${unit} ${name}: every element draws (${f.rec.errors})`);
     ok(f.items.length && f.items.every((it) => it.label && (it.act || it.keepPlace)), `${unit} ${name}: every item has a label, and a press or a greyed-out button's place`);
@@ -385,10 +385,19 @@ f = screen('confirm-account');
 eq(f.items[1].act, { do: 'account-remove', id: '3f9a01c2' });
 eq(text(f, 'text'), 'robertn · robertnisipeanu/mgu-store');
 
-// Installed: Update all for what can update now; a row's chip updates it
+// Installed: Cancel all while something waits, else Update all for what can update now; a row's chip updates it
 f = screen('installed');
-eq(f.labels[5], 'Update all (1)', 'DOOM downloads and Extended dashboard waits: one update left');
+eq([f.labels[5], f.values.updateAll.act], ['Cancel all', { do: 'cancel-all' }], 'DOOM downloads and Extended dashboard waits');
 eq(f.items.find((i) => i.label === 'Update').act, { do: 'install', id: 'gauges' });
+f = screen('app-queued');
+eq([own(f), f.items[0].act], [['Cancel', 'Back'], { do: 'cancel', id: 'extended_dashboard' }], 'a waiting update can be cancelled');
+{
+    // an updater that cannot cancel
+    const old = { components: fixture.state().components.map((c) => Object.assign({}, c, { cancellable: undefined })) };
+    eq(screen('installed', {}, old).labels[5], 'Update all (1)', 'one update left');
+    eq(own(screen('app-queued', {}, old)), ['Back']);
+}
+f = screen('installed');
 ok(f.labels.indexOf('Display bridge') >= 0 && f.labels.indexOf('M Vitals') < 0, 'installed ones only');
 eq(f.values.apps.items.filter((i) => i.id === 'gauges' || i.id === 'scoc_store').map((i) => i.sub),
     ['1.2.0 → a1b2c3d · cauliflower', '0.7.0 · robertnisipeanu'], 'a row names its source\'s author');
@@ -441,6 +450,22 @@ Object.keys(UNITS).forEach((unit) => {
 f = screen('usb');
 eq(f.labels.slice(5), ['Drive Recorder', 'GPU renderer'], 'not the one for another head unit only');
 eq(text(f, 'subtitle'), '');
+
+eq(text(screen('store-low'), 'subtitle'), 'Low storage', 'early warning on the Store home page');
+eq(text(screen('store-low', {}, { capacity: { lowFiles: true } }), 'subtitle'), 'Few file slots');
+eq(text(screen('store-low', {}, { capacity: { uids: { size: 248, free: 0 } } }), 'subtitle'), 'No free app IDs');
+eq(text(screen('store-low', {}, { safeMode: {} }), 'subtitle'), 'Safe mode');
+ok(text(screen('store-restart', {}, { capacity: { lowSpace: true } }), 'subtitle').includes('build failed'),
+    'the install error takes priority');
+eq(screen('settings-low').values.access.items.find((r) => r.id === 'storage').act, { do: 'open', page: { name: 'storage' } });
+const diagnostics = screen('storage');
+eq(['available', 'used', 'reserved', 'files', 'ids', 'held'].map((k) => text(diagnostics, k)),
+    ['700 MiB', '9.0 GiB', '256 MiB', '91302', '0 / 248', '220']);
+eq(text(screen('storage', { connected: false }), 'available'), '–', 'no stale counts on disconnect');
+eq(screen('storage', {}, { capacity: {} }).values.available.color, 'dim', 'a failed reading carries no health signal');
+eq(text(screen('storage', {}, { capacity: { available: 0 } }), 'available'), '0 MiB');
+eq(text(screen('storage', {}, { capacity: { available: 0 } }), 'ids'), '–', 'missing ID counts are unknown');
+ok(!screen('settings', {}, { capacity: undefined }).values.access.items.some((r) => r.id === 'storage'), 'older updater without capacity information');
 
 // Settings: sources, Add source, Wi-Fi, Accounts, Preferred connection, Phone access, the unit; no restart while busy
 f = screen('settings');
@@ -495,7 +520,7 @@ Object.keys(UNITS).forEach((u) => {
 eq(text(f, 'versions'), 'Updater 0.4.0 · Store 0.7.0 · Renderer mgu-renderd 1.1.0');
 eq(text(screen('settings', {}, { allProviders: { renderer: [{ id: 'mgu-render', version: '0.2.0' }, { id: 'mgu-renderd', version: '1.1.2' }] } }),
     'versions'), 'Updater 0.4.0 · Store 0.7.0 · Renderer mgu-render 0.2.0, mgu-renderd 1.1.2', 'every installed renderer');
-const idle = { busy: null, components: fixture.state().components.map((c) => Object.assign({}, c, { queued: false })) };
+const idle = { busy: null, components: fixture.state().components.map((c) => Object.assign({}, c, { queued: false, cancellable: false })) };
 ok(screen('settings', {}, idle).labels.indexOf('Restart head unit') >= 0, 'Restart head unit with nothing installing');
 // every Restart greyed out while an install runs or waits, in its place, and pressable again after
 const restartOff = (g, el) => [g.values[el].hidden, g.values[el].disabled];
@@ -635,10 +660,17 @@ eq([text(f, 'status'), f.values.status.color], ['Add token failed: GitHub does n
 
 // a repo being added: only what it has, then Back; Sign in and Add token while no account reaches it, Try again after a failure
 f = screen('pick');
-eq(own(f), ['Releases', 'main', 'develop', 'feature/gauges', 'redline', 'Back']);
+eq(own(f), ['Releases', 'Branch', 'Back']);
+eq(f.items[1].act, { do: 'open', page: { name: 'branches' } });
+eq(own(screen('pick', { pick: { probe: { status: 'ok', releases: true, tags: true } } })), ['Releases', 'Tags', 'Back']);
+eq(own(screen('pick', { pick: { probe: { status: 'ok', branches: ['main'] } } })), ['Branch', 'Back']);
 eq([text(f, 'title'), text(f, 'status')], ['cauliflowermossgrape/idrive7-apps', '']);
 eq([f.values.statusPanel.hidden, f.values.statusIcon.hidden], [true, true], 'source picker: channel list replaces the status card');
+f = screen('branches');
+eq(own(f), ['Find branch', 'main', 'develop', 'feature/gauges', '4 / 4', 'Back']);
 eq(f.items[2].act, { do: 'pick', channel: 'branch:develop' });
+eq(f.values.list.items[1].sub, 'Default branch');
+eq(screen('branches', { pick: { probe: { status: 'ok', branches: ['main', 'Develop'] }, query: 'dev' } }).values.list.items.map((i) => i.title), ['Develop']);
 f = screen('pick-private');
 eq([f.values.statusPanel.hidden, f.values.statusIcon.hidden, f.values.statusIcon.vicon], [false, false, 'lock'],
     'private source: a dedicated authorization state card');
@@ -868,6 +900,65 @@ eq([f.values.grid.items[0].icon, f.icons], ['key:/run/mgu-updater/icons/doom.png
     const f0 = frame(fixture.model({}, visSt), { textScale: ID7.scale, focus: -1, scroll: {}, layout: ID7.layout });
     ok(f0.icons.length < 30 && f0.icons.indexOf('/run/mgu-updater/icons/p0.png') >= 0 &&
         f0.icons.indexOf('/run/mgu-updater/icons/p29.png') < 0, 'grid icons: only visible tiles');
+}
+
+/* ---- DNS: a row in Settings' access card with an uplink that has it ---- */
+ok(!screen('settings').values.access.items.some((r) => r.id === 'dns'), 'older uplinks do not offer DNS');
+eq(screen('settings-dns').values.access.items.find((r) => r.id === 'dns').act, { do: 'open', page: { name: 'dns' } });
+f = screen('dns');
+eq(f.values.rows.items.map((row) => row.title), ['Network (recommended)', 'Google', 'Cloudflare', 'Quad9', 'Custom', 'Test connection']);
+eq(f.values.rows.items[0].right, 'chip:In use');
+eq(f.values.rows.items[2].act, { do: 'dns-set', server: 'cloudflare' });
+eq(f.values.rows.items[5].act, { do: 'dns-test' });
+eq(screen('dns', {}, { uplink: { dns: 'google' }, online: false }).values.rows.items[0].act, { do: 'dns-set', server: 'network' });
+ok(screen('dns', {}, { dnsTest: 'checking', uplink: { dns: 'network' } }).values.rows.items.every((r) => !r.act), 'check in progress');
+eq(screen('dns-error').values.rows.items[4].sub, '192.168.10.1');
+eq(text(screen('dns-error'), 'status'), 'Cannot connect to GitHub');
+
+/* ---- offers: a status shows alone, wrapped inside the panel ---- */
+Object.keys(UNITS).forEach((u) => {
+    const p = UNITS[u];
+    const s = fixture.screens().find((x) => x[0] === 'offer-long-status');
+    const m = fixture.model(s[1], Object.assign(fixture.state(), s[2]));
+    // the texts drawn, as drawn
+    const drawnTexts = [];
+    const text = Recorder.prototype.text;
+    Recorder.prototype.text = function (str, ...rest) {
+        drawnTexts.push(String(str));
+        return text.call(this, str, ...rest);
+    };
+    let f;
+    try {
+        f = frame(m, { textScale: p.scale, focus: 0, scroll: {}, layout: p.layout });
+    } finally {
+        Recorder.prototype.text = text;
+    }
+    const v = f.values;
+    eq([!!v.status.hidden, v.qr.text, v.qrLabel.text, !!v.code.hidden], [false, '', '', true],
+        `${u}: an offer with a status and a buyUrl shows the status alone`);
+    eq(f.items.map((i) => i.label).filter((l) => /licence|Scan/.test(l)), [], `${u}: nothing to press but Back and the menu`);
+    const page = (p.layout || SCREENS).screens.find((x) => x.name === 'offer').components;
+    const box = page.find((c) => c.name === 'status');
+    const panel = page.find((c) => c.name === 'panel');
+    ok(box.x >= panel.x && box.x + box.w <= panel.x + panel.w && box.y + box.h <= panel.y + panel.h, `${u}: the status box inside the panel`);
+    const lines = drawnTexts.filter((w) => w.length > 8 && v.status.text.indexOf(w.replace(/…$/, '')) >= 0);
+    ok(lines.length >= 2 && lines.length <= 3 && /…$/.test(lines[lines.length - 1]) === (lines.join(' ').length < v.status.text.length),
+        `${u}: a long status wrapped over at most three lines, cut with … when longer: ${JSON.stringify(lines)}`);
+});
+
+/* ---- an open offer page when its offer moves to another source, or a source lists its app ---- */
+{
+    const base = fixture.screens().find((x) => x[0] === 'offer')[2];
+    const moved = Object.assign({}, base, { offers: base.offers.map((o) => (o.id === 'radar' ? Object.assign({}, o, { source: 'idrive7-apps' }) : o)) });
+    const f = screen('offer', {}, moved);
+    eq([f.screen, text(f, 'name')], ['offer', 'Radar'], 'an offer page shows the offer of its id from the source that now lists it');
+    const listedElsewhere = Object.assign({}, base, { offers: base.offers.filter((o) => o.id !== 'radar'),
+        components: fixture.state().components.concat([{ id: 'radar', kind: 'app', title: 'Radar', version: '1.0.0', installed: null, size: 1000,
+            status: 'available', source: 'idrive7-apps', build: null, optional: false, uninstallable: true, revision: null, mguHmi: ['ID7'],
+            compat: 'yes', provides: null, service: null, pendingReboot: false, queued: false, error: null }]) });
+    const g = screen('offer', {}, listedElsewhere);
+    eq([g.screen, text(g, 'name'), g.labels.indexOf('Install') >= 0], ['app', 'Radar', true],
+        'an offer page whose app another source lists turns into that app\'s page');
 }
 
 console.log(`screens: ${fixture.screens().length} screens in ${Object.keys(UNITS).length} boxes, ${checks} checks pass`);

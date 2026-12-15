@@ -307,8 +307,8 @@ const recordOpts = (layout, textScale) => (layout ? { textScale: textScale || 1,
  * frame built again: rec, the frame as it is without the grid's or list's
  * rows (what is behind them shows between them); box, step (a row's
  * height), rows (their count), shown (rows the box holds), max (the
- * largest scroll); bar, the grid's scroll bar colour (null: a list, no
- * bar); and draw(from, n): rows from..from+n drawn from 0, 0, n * step
+ * largest scroll); bar, the scroll bar colour (null: no bar); and
+ * draw(from, n): rows from..from+n drawn from 0, 0, n * step
  * high. null when key is not on the screen or has nothing to scroll. */
 function dragOf(m, opts, key) {
     const o = opts || {};
