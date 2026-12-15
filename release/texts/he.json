@@ -1,6 +1,6 @@
 {
-  "robertn_store": {
-    "title": "Store",
+  "scoc_store": {
+    "title": "SCOC Store",
     "description": "האפליקציות וכלי המערכת מכל מקור עם מצבם, והמקורות עצמם; מתקין, מעדכן ומסיר אותם באמצעות mgu-updater"
   },
   "mgu-updater": {

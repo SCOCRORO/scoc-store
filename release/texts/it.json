@@ -1,6 +1,6 @@
 {
-  "robertn_store": {
-    "title": "Store",
+  "scoc_store": {
+    "title": "SCOC Store",
     "description": "Le app e gli strumenti di sistema di ogni fonte con il loro stato, e le fonti; li installa, aggiorna e rimuove tramite mgu-updater"
   },
   "mgu-updater": {

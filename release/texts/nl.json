@@ -1,6 +1,6 @@
 {
-  "robertn_store": {
-    "title": "Store",
+  "scoc_store": {
+    "title": "SCOC Store",
     "description": "De apps en headunit-tools van elke bron met hun status, en de bronnen; installeert, werkt bij en verwijdert ze via mgu-updater"
   },
   "mgu-updater": {

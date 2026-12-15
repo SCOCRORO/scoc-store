@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The Store app is the updater's `store_app` (its updater.conf, or updater.local.conf over it), so SCOC Store gets the
+  Store's repair once per start, its place in safe mode and a fresh updater secret after a restore.
+
 ## 0.8.46
 
 - iDrive 8: the provisioning fallback gives our apps what their das lines give them under any provisioning: under BMW's backend provisioning (after **Update apps and services**) each app of ours with its package in place is also listed in `installable_apps` to be installed from that package. MainApp-21 installs an app of ours again at its start when it is not registered, after its supervisor wiped every app or a registry entry was lost, and a queued update goes in at the next start.

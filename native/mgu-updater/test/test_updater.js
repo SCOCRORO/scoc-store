@@ -726,7 +726,7 @@ function testShipped() {
         ['build', 'fetch', 'web'].every((r) => conf[`${r}_uid`] === undefined && conf[`${r}_gid`] === undefined) &&
         conf.socket_group === 'tm_oap_app' && conf.web_port === '8470' &&
         conf.web_iface === 'wlan_bridge' && conf.web_secret === '/run/mgu-updater/web-secret' &&
-        conf.usb_roots === '/media' && conf.store_app === 'robertn_store' && 'github_client_id' in conf);
+        conf.usb_roots === '/media' && conf.store_app === 'scoc_store' && 'github_client_id' in conf);
 }
 
 

@@ -40,7 +40,9 @@ const REPO = path.resolve(__dirname, '..');
 const OUT = path.join(__dirname, 'out');
 // what draws an app's picture and what installs every update: published only with a passing
 // release-check/<id> status on its source
-const GATED = ['mgu-render', 'robertn_store', 'mgu-updater', 'mgu-deploy'];
+const GATED = ['mgu-render', 'scoc_store', 'mgu-updater', 'mgu-deploy'];
+// mgu-store's Store: SCOC Store's upstream (apps/scoc_store/tools/sync_upstream.js), never on SCOC's cars
+const NOT_RELEASED = ['robertn_store'];
 // an app's staged tree (mgu-app.json "tree"); the build names it <id>@<version> (stageTree)
 const APP_TREE = 'package';
 const DEPLOY = path.join('deploy', 'hu');
@@ -185,7 +187,7 @@ function components(root = REPO) {
     fs.readdirSync(apps).sort().forEach((id) => {
         const dir = path.join(apps, id);
         const releaseFile = path.join(dir, 'release.json');
-        if (!fs.existsSync(releaseFile)) {
+        if (!fs.existsSync(releaseFile) || NOT_RELEASED.includes(id)) {
             return;
         }
         // with mgu-app.json the artifact is the source package, built on the unit
@@ -529,7 +531,7 @@ function catalogTexts(ids, root) {
     (fs.existsSync(dir) ? fs.readdirSync(dir) : []).filter((n) => /\.json$/.test(n)).sort().forEach((n) => {
         const code = n.slice(0, -5);
         const file = readJson(path.join(dir, n));
-        Object.keys(file).forEach((id) => {
+        Object.keys(file).filter((id) => !NOT_RELEASED.includes(id)).forEach((id) => {
             const one = textsOf({ [code]: file[id] });
             if (ids.indexOf(id) < 0 || !one || !Object.keys(file[id]).every((k) => one[code][k] === file[id][k])) {
                 throw new Error(`release/texts/${n}: "${id}" is not a component's { "title", "description" }`);

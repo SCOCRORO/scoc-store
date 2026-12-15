@@ -1,6 +1,6 @@
 {
-  "robertn_store": {
-    "title": "Store",
+  "scoc_store": {
+    "title": "SCOC Store",
     "description": "Jokaisen lähteen sovellukset ja pääyksikön työkalut tiloineen sekä lähteet; asentaa, päivittää ja poistaa ne mgu-updaterin kautta"
   },
   "mgu-updater": {

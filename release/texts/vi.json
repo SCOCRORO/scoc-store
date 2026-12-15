@@ -1,6 +1,6 @@
 {
-  "robertn_store": {
-    "title": "Store",
+  "scoc_store": {
+    "title": "SCOC Store",
     "description": "Các ứng dụng và công cụ hệ thống của mọi nguồn cùng trạng thái của chúng, và các nguồn; cài đặt, cập nhật và gỡ bỏ chúng qua mgu-updater"
   },
   "mgu-updater": {

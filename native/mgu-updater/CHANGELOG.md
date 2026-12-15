@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- SCOC's updater: its built-in source reads SCOCRORO/scoc-store, and SCOC Store (`scoc_store`) is the Store app that
+  gets the secret. Every catalog must be signed: the updater checks it against the root keys it ships, the online
+  catalog key they delegate to, its expiry and that it is not older than the last one, takes recalled versions off,
+  and lists nothing from a source whose catalog fails (`trust_keys`, `require_signed`, `root_threshold`,
+  `clock_grace_s`, `trust_state` in updater.conf).
+- Needs the deploy tool that takes the Store app from updater.conf.
+
 ## 0.8.86
 
 - Usage statistics carry what was written to each disk: the eMMC (`written_mb`), the HDD (`hdd_mb`) and USB drives (`usb_mb`), and for each app and tool the MB of its writes that went to each (`emmc`, `hdd`, `usb`), from the files its processes hold open for writing. Needs the statistics server that takes them.

@@ -1,6 +1,6 @@
 {
-  "robertn_store": {
-    "title": "Store",
+  "scoc_store": {
+    "title": "SCOC Store",
     "description": "Las apps y herramientas de la unidad principal de cada fuente con su estado, y las fuentes; las instala, actualiza y elimina mediante mgu-updater"
   },
   "mgu-updater": {

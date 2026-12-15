@@ -84,8 +84,8 @@ mgu-store's updater does not install a second source's `mgu-updater` (that row i
 
 ### To build, in order
 
-1. **SCOC Store as `store_app`:** `apps/scoc_store` talks to the `mgu-updater` socket, `updater.conf` names it, and the updater's Store-specific handling (trial, rollback, the secret, the Store first in Update all) follows `store_app` everywhere.
-2. **The Store's engine catches up with upstream's Store** (0.9.48 → current): fast open, Wi-Fi on the widget screens, the iDrive 8 speller, offers and licence codes. SCOC Store keeps its own look.
+1. ✅ **SCOC Store as `store_app`:** `apps/scoc_store` talks to the `mgu-updater` socket, `updater.conf` names it, the updater's Store-specific handling (trial, rollback, the secret, the Store last in Update all) follows `store_app`, and so does the deploy tool (the Store's repair once per start, its place in safe mode). `release.js` publishes `scoc_store`, never `robertn_store`.
+2. ✅ **The Store's engine catches up with upstream's Store** (0.9.60, `apps/scoc_store/upstream.json`; `tools/sync_upstream.js` merges the next ones): fast open, Wi-Fi on the widget screens, the iDrive 8 speller, offers and licence codes, Cancel all, DNS, Storage. SCOC Store keeps its own look.
 3. **Production keys** (above), and signing in `release.js publish`, so every published catalog is signed and re-signed before it expires (CI).
 4. **The move tool and the first-start migration**, with `test_updater.js` scenarios: a unit with mgu-store, apps from 3 sources, a USB app, an `<id>2` alias, and with or without `scoc-updater`.
 5. **A head unit**, per AGENTS.md: from mgu-store's published release, update only through the Store, and check that the updater runs, SCOC Store opens with its tile and can update the rest; then the same from a car with `scoc-updater` beside mgu-store.

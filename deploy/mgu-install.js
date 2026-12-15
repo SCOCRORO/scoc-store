@@ -1529,7 +1529,7 @@ function tilesShow(line) {
     const fb = s && s.fallback;
     if (fb && (s.unit || {}).hmi === 'ID8' && 'listed_by_manager' in fb) {
         const apps = (s.components || []).filter((c) => c.kind === 'app');
-        const ours = ['robertn_store'].concat(fb.apps || []);
+        const ours = ['scoc_store'].concat(fb.apps || []);
         const shown = ours.every((id, i) => (i > 0 && !apps.some((c) => c.id === id)) ||
             apps.some((c) => c.id === id && c.tile_visible === true));
         const off = !shown && !fb.active && /^off: /.test((s.live_installs || {}).reason || '') ? s.live_installs.reason.slice(5) : null;

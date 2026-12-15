@@ -1,6 +1,6 @@
 {
-  "robertn_store": {
-    "title": "Store",
+  "scoc_store": {
+    "title": "SCOC Store",
     "description": "Aplikacje i narzędzia jednostki głównej ze wszystkich źródeł wraz ze stanem oraz same źródła; instaluje, aktualizuje i usuwa je przez mgu-updater"
   },
   "mgu-updater": {

@@ -1,6 +1,6 @@
 {
-  "robertn_store": {
-    "title": "Store",
+  "scoc_store": {
+    "title": "SCOC Store",
     "description": "모든 소스의 앱과 헤드 유닛 도구를 상태와 함께 보여 주고 소스를 관리하며, mgu-updater를 통해 설치, 업데이트, 제거합니다"
   },
   "mgu-updater": {

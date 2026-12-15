@@ -1,6 +1,6 @@
 {
-  "robertn_store": {
-    "title": "Store",
+  "scoc_store": {
+    "title": "SCOC Store",
     "description": "Програми й системні утиліти головного пристрою з усіх джерел з їхнім станом, а також самі джерела; встановлює, оновлює та видаляє їх через mgu-updater"
   },
   "mgu-updater": {

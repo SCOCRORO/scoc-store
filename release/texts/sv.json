@@ -1,6 +1,6 @@
 {
-  "robertn_store": {
-    "title": "Store",
+  "scoc_store": {
+    "title": "SCOC Store",
     "description": "Appar och huvudenhetsverktyg från varje källa med deras status, samt källorna; installerar, uppdaterar och tar bort dem via mgu-updater"
   },
   "mgu-updater": {

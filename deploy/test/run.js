@@ -8692,12 +8692,12 @@ function publishedEntry(api, file, n, kind, extra) {
 
 /* The Store's source package, built with its release.json command when it is not there yet. */
 function storeArtifact() {
-    const c = require('../../release/release.js').components(path.join(DEPLOY, '..')).find((x) => x.id === 'robertn_store');
+    const c = require('../../release/release.js').components(path.join(DEPLOY, '..')).find((x) => x.id === 'scoc_store');
     const file = path.join(DEPLOY, '..', c.artifact);
     if (!fs.existsSync(file)) {
         cp.execSync(c.release.build, { cwd: path.join(DEPLOY, '..', c.dir), stdio: ['ignore', 2, 2] });
     }
-    const out = path.join(fs.mkdtempSync(path.join(T, 'store-')), `robertn_store@${c.version}.tgz`);
+    const out = path.join(fs.mkdtempSync(path.join(T, 'store-')), `scoc_store@${c.version}.tgz`);
     fs.copyFileSync(file, out);
     return out;
 }
@@ -8854,7 +8854,7 @@ function testMguInstallRobust() {
             r.stderr.startsWith(`Log: ${r.log}\n`), r.out.slice(-1500));
         check('mgu-install log: holds the command, what the run printed and how each step on the unit ended; no token',
             text.startsWith(`mgu-install ${args.concat(['--token']).join(' ')}\n`) && text.includes('installing on 10.0.0.9:22') &&
-            text.includes('built robertn_store') && /\[ssh: .*: exit 0\]/.test(text) && !text.includes(TOKEN), text.slice(0, 2000));
+            text.includes('built scoc_store') && /\[ssh: .*: exit 0\]/.test(text) && !text.includes(TOKEN), text.slice(0, 2000));
         check('mgu-install log: a run that succeeds does not point at it again', r.logHint === null, r.out.slice(-500));
         const old = fs.mkdtempSync(path.join(T, 'logs-'));
         for (let i = 0; i < 25; i += 1) {
@@ -8904,7 +8904,7 @@ exec '${process.execPath}' '${path.join(HERE, 'fake_ssh_exec.js')}' "$@"
         r = mguInstall(args, Object.assign({}, u.opts, { env: Object.assign({ MGU_INSTALL_EARLIER_RUN_MS: '20000' }, quick) }));
         check('mgu-install first-install while an earlier install runs: waits for it, saying so, then installs',
             r.status === 0 && r.out.includes('An earlier install is still running on the head unit; waiting for it to finish.\n') &&
-            r.out.indexOf('waiting for it to finish') < r.out.indexOf('installing on 10.0.0.9') && u.root.status().components.some((c) => c.id === 'robertn_store'),
+            r.out.indexOf('waiting for it to finish') < r.out.indexOf('installing on 10.0.0.9') && u.root.status().components.some((c) => c.id === 'scoc_store'),
             r.out.slice(-1500));
         // another first-install's kit holds its slot in /run (between deploy tool runs, no lock held): waited for the same way
         u = unit();
@@ -8916,7 +8916,7 @@ exec '${process.execPath}' '${path.join(HERE, 'fake_ssh_exec.js')}' "$@"
         r = mguInstall(args, Object.assign({}, u.opts, { env: Object.assign({ MGU_INSTALL_EARLIER_RUN_MS: '20000' }, quick) }));
         check('mgu-install first-install while another first-install holds its slot: waits for it, saying so, then installs',
             r.status === 0 && r.out.includes('An earlier install is still running on the head unit; waiting for it to finish.\n') &&
-            !fs.existsSync(slot) && u.root.status().components.some((c) => c.id === 'robertn_store'), r.out.slice(-1500));
+            !fs.existsSync(slot) && u.root.status().components.some((c) => c.id === 'scoc_store'), r.out.slice(-1500));
         u = unit();
         fs.mkdirSync(path.dirname(u.root.p('var/opt/mgu-deploy/lock')), { recursive: true });
         fs.writeFileSync(u.root.p('var/opt/mgu-deploy/lock'), `${process.pid} ${fs.readFileSync(u.root.p('proc/boot_id'), 'utf8').trim()}\n`);
@@ -9012,8 +9012,8 @@ function testMguInstall() {
         const st = r.status === 0 ? root.status() : { components: [] };
         const has = (id) => st.components.some((x) => x.id === id);
         check('mgu-install first-install --no-uplink --no-renderer: the release\'s tools and the Store, built on the unit, without the two',
-            r.status === 0 && ['app-privacy', 'mgu-updater', 'mgu-deploy', 'robertn_store'].every(has) && !has('mgu-uplink') &&
-            !has('mgu-render') && r.out.includes('built robertn_store'), r.out.slice(-3000));
+            r.status === 0 && ['app-privacy', 'mgu-updater', 'mgu-deploy', 'scoc_store'].every(has) && !has('mgu-uplink') &&
+            !has('mgu-render') && r.out.includes('built scoc_store'), r.out.slice(-3000));
         check('mgu-install first-install: the deploy tool is the release\'s, installed from its own files',
             fs.readlinkSync(root.p('var/opt/mgu-deploy/current')) === `versions/${VERSION}` &&
             fs.readFileSync(root.p(`var/opt/mgu-deploy/versions/${VERSION}/mgu-deploy.js`)).equals(fs.readFileSync(UNIT_JS)));
@@ -9050,7 +9050,7 @@ function testMguInstall() {
         gh.reset();
         r = mguInstall(['first-install', '--host', '10.0.0.9', '--no-uplink', '--no-renderer'], Object.assign({ env: { FAKE_GH_TOKEN: TOKEN } }, opts));
         check('mgu-install first-install again: changes nothing installed, and says setup is done', r.status === 0 &&
-            r.out.includes('already installed') && !r.out.includes('built robertn_store') && r.out.includes('updater sources kept') &&
+            r.out.includes('already installed') && !r.out.includes('built scoc_store') && r.out.includes('updater sources kept') &&
             r.stdout.endsWith('Setup is done: the Store installs and updates everything from here on.\n') &&
             gh.requests()[1].auth === `Bearer ${TOKEN}` && !r.calls.some((a) => / updater-token/.test(a[a.length - 1])), r.out.slice(-2000));
         r = mguInstall(['first-install', '--host', '10.0.0.9'], Object.assign({ env: { FAKE_GH_TOKEN: TOKEN } }, opts));
@@ -9123,7 +9123,7 @@ function testMguInstall() {
         r = r.status === 0 ? mguInstall(['first-install', '--host', '10.0.0.9'], Object.assign({ env: { FAKE_GH_TOKEN: TOKEN } }, otherOpts)) : r;
         const os2 = unit2.status();
         check('mgu-install first-install: beside another renderer the renderer installs too', r.status === 0 &&
-            ['robertn_store', 'mgu-uplink', 'other-render', 'mgu-render'].every((id) => os2.components.some((x) => x.id === id)) &&
+            ['scoc_store', 'mgu-uplink', 'other-render', 'mgu-render'].every((id) => os2.components.some((x) => x.id === id)) &&
             !r.out.includes('left out'), r.out.slice(-3000));
         const noRender = JSON.parse(fs.readFileSync(rel.files[rel.catalogIndex], 'utf8'));
         noRender.components = noRender.components.filter((c) => c.id !== 'mgu-render');
@@ -9202,7 +9202,7 @@ function testMguInstall() {
         const one = { bin: installBin(unit3), api: gh.api, stdin: true, env: { FAKE_GH_TOKEN: TOKEN, MGU_INSTALL_HOTSPOT: `127.0.0.1:${port}` } };
         r = mguInstall(['first-install'], one);
         check('mgu-install from stdin, no --host: finds the unit at the hotspot address, says so, and installs there',
-            r.status === 0 && unit3.status().components.some((x) => x.id === 'robertn_store') &&
+            r.status === 0 && unit3.status().components.some((x) => x.id === 'scoc_store') &&
             r.stderr.includes(`connecting over the car's hotspot (127.0.0.1)`) && r.calls.length > 0 &&
             r.calls.every((a) => a.join(' ').startsWith(`-p ${port} `) && a.includes('root@127.0.0.1')), `${r.out.slice(-2000)}\n${JSON.stringify(r.calls[0])}`);
         r = mguInstall(['token'], one);
@@ -9292,7 +9292,7 @@ function testMguInstallUsb() {
         check('mgu-install usb-repo: the updater reads every folder, and every artifact matches its listed size and sha256 (unit Node)',
             Object.keys(seen).length === 5 && allOk, JSON.stringify(seen));
         check('mgu-install usb-repo: a published catalog keeps its schema-2 fields',
-            ids('mgu-store') === `app-privacy@${rel.entries[1].version} mgu-deploy@${VERSION} mgu-render@0.1.0 mgu-updater@0.2.0 mgu-uplink@0.4.0 robertn_store@${rel.entries[4].version}:unit`,
+            ids('mgu-store') === `app-privacy@${rel.entries[1].version} mgu-deploy@${VERSION} mgu-render@0.1.0 mgu-updater@0.2.0 mgu-uplink@0.4.0 scoc_store@${rel.entries[4].version}:unit`,
             ids('mgu-store'));
         const relCat = JSON.parse(fs.readFileSync(path.join(repo, 'rel', 'catalog.json'), 'utf8'));
         check('mgu-install usb-repo: a releases-mode repo gets a catalog: the newest of each id, the .tgz over the .mgu, titles from mgu-store.json',
@@ -9366,7 +9366,7 @@ function testMguInstallFrom() {
         r = mguInstall(['first-install', '--from', from, '--host', '10.0.0.9', '--no-uplink', '--no-renderer'], opts);
         const st = r.status === 0 ? root.status() : { components: [] };
         check('mgu-install first-install --from: the release\'s tools and the Store from the folder, no GitHub request',
-            r.status === 0 && ['app-privacy', 'mgu-updater', 'mgu-deploy', 'robertn_store'].every((id) => st.components.some((x) => x.id === id)) &&
+            r.status === 0 && ['app-privacy', 'mgu-updater', 'mgu-deploy', 'scoc_store'].every((id) => st.components.some((x) => x.id === id)) &&
             !gh.requests().length, `${r.out.slice(-3000)}\n${JSON.stringify(gh.requests())}`);
         // a tampered artifact: same size, other bytes
         const bad = fs.mkdtempSync(path.join(T, 'from-bad-'));
@@ -9688,7 +9688,7 @@ function testMguInstallUninstall() {
         let { root, bin, opts } = setup();
         let r = mguInstall(['uninstall', '--host', '10.0.0.9'], opts);
         check('mgu-install uninstall: with no terminal and no --yes it lists, removes nothing, exit 2', r.status === 2 &&
-            r.out.includes('Uninstall removes what the Store setup put on the head unit:') && r.out.includes('robertn_store') &&
+            r.out.includes('Uninstall removes what the Store setup put on the head unit:') && r.out.includes('scoc_store') &&
             r.out.includes('mgu-updater') && r.stdout.endsWith('Nothing was removed: run uninstall at a terminal to answer, or add --yes.\n') &&
             fs.existsSync(root.p('var/opt/mgu-deploy/current')), r.out.slice(-2000));
         r = mguInstallTerminal(['uninstall', '--host', '10.0.0.9'], opts, 'n');
@@ -9753,7 +9753,7 @@ function testMguInstallStatus() {
         const before = root.hash();
         r = mguInstall(['status', '--host', '10.0.0.9'], opts);
         check('mgu-install status: prints the deploy tool\'s status --read-only, each app\'s tile, and changes nothing',
-            r.status === 0 && /app robertn_store \S+ uid=\d+ .* tile=/.test(r.stdout) && !r.stdout.includes('no read-only status') &&
+            r.status === 0 && /app scoc_store \S+ uid=\d+ .* tile=/.test(r.stdout) && !r.stdout.includes('no read-only status') &&
             r.calls.some((a) => / status --read-only 2>&1$/.test(a[a.length - 1])) && root.hash().hash === before.hash, r.out);
         check('mgu-install status: no remote command carries a double quote or a backslash',
             r.calls.every((a) => !/["\\]/.test(a[a.length - 1])), r.calls.map((a) => a[a.length - 1]).join('\n'));
@@ -9765,7 +9765,7 @@ function testMguInstallStatus() {
         fs.writeFileSync(shim, `[ "$1" = help ] && { echo 'mgu-deploy 0.8.9'; exit 0; }\n${fs.readFileSync(shim, 'utf8')}`);
         r = mguInstall(['status', '--host', '10.0.0.9'], opts);
         check('mgu-install status: with an older deploy tool, its plain status and one line that it may have repaired things',
-            r.status === 0 && r.stdout.includes('app robertn_store') && r.calls.some((a) => / status 2>&1$/.test(a[a.length - 1])) &&
+            r.status === 0 && r.stdout.includes('app scoc_store') && r.calls.some((a) => / status 2>&1$/.test(a[a.length - 1])) &&
             r.stdout.endsWith('it may have repaired things, as the updater does at its start.)\n'), r.out);
         fs.rmSync(root.p('var/opt/mgu-deploy'), { recursive: true });
         r = mguInstall(['status', '--host', '10.0.0.9'], opts);
@@ -12174,6 +12174,20 @@ function testKeepApps() {
     check('keep apps: at the next start the lost Store is repaired again; the other app stays held',
         st4.lost_apps.map((a) => a.id).join() === 'robertn_store' && st4.lost_held.map((a) => a.id).join() === 'fixture_app' &&
         str2.status === 0 && fs.existsSync(safeStore.entry('robertn_store')), `${str2.out}\n${JSON.stringify([st4.lost_apps, st4.lost_held])}`);
+    // the Store is the updater's store_app: SCOC Store under SCOC's updater, the owner's updater.local.conf over it
+    const scoc = lostRoot();
+    scoc.run(['install', '--artifact', appArtifact('scoc_store', '1.0.0', true), '--yes']);
+    fs.unlinkSync(scoc.entry('scoc_store'));
+    write(scoc.p('var/opt/mgu-deploy/safe-mode'), JSON.stringify({ at: 'now', reason: 'test' }));
+    write(scoc.p('var/opt/mgu-updater/current/component.json'), JSON.stringify({ id: 'mgu-updater', version: '0.8.47' }));
+    const sc0 = scoc.status();
+    write(scoc.p('var/opt/mgu-updater/current/updater.conf'), '# the Store app\nstore_app = scoc_store\n');
+    const sc1 = scoc.status();
+    write(scoc.p('var/opt/mgu-updater/updater.local.conf'), 'store_app = other_store\n');
+    const sc2 = scoc.status();
+    check('keep apps: the Store is the updater\'s store_app, updater.local.conf over updater.conf',
+        !sc0.lost_apps.length && sc1.lost_apps.map((a) => a.id).join() === 'scoc_store' && !sc2.lost_apps.length,
+        JSON.stringify([sc0, sc1, sc2].map((s) => [s.lost_apps, s.lost_held])));
     const fl = lostRoot();
     const f1 = fl.run(['install', '--artifact', fl.copy, '--yes', '--repair'], { FAKE_MGR_REJECT: 'fixture_app' });
     const fs1 = fl.status();
@@ -13164,7 +13178,7 @@ function testRelist() {
 function testMguInstallTiles() {
     const mi = require(MGU_INSTALL);
     const st = (fb, extra) => JSON.stringify(Object.assign({ unit: { hmi: 'ID7' }, fallback: fb, retired_leftovers: [] }, extra || {}));
-    const fb = { active: true, apps: ['robertn_store'], manager_runs_copy: true, refused: null };
+    const fb = { active: true, apps: ['scoc_store'], manager_runs_copy: true, refused: null };
     check('mgu-install tiles: an active fallback the manager runs shows the tiles', mi.tilesShow(st(fb)).shown === true);
     check('mgu-install tiles: an active fallback the manager does not run yet needs a restart',
         mi.tilesShow(st(Object.assign({}, fb, { manager_runs_copy: false }))).shown === false &&
@@ -13172,26 +13186,26 @@ function testMguInstallTiles() {
     check('mgu-install tiles: a fallback the deploy tool could not turn on gives its reason',
         mi.tilesShow(st(Object.assign({}, fb, { active: false, manager_runs_copy: null, refused: 'fallback build refused: x' }))).why ===
         'fallback build refused: x');
-    const older = { active: false, apps: ['robertn_store'] };
+    const older = { active: false, apps: ['scoc_store'] };
     check('mgu-install tiles: an older deploy tool\'s status, iDrive 8, no app listed, the retired installer\'s leftovers or no status count as shown',
         mi.tilesShow(st(older)).shown && mi.tilesShow(st(Object.assign({}, fb, { active: false }), { unit: { hmi: 'ID8' } })).shown &&
         mi.tilesShow(st(Object.assign({}, fb, { active: false, apps: [] }))).shown &&
         mi.tilesShow(st(Object.assign({}, fb, { active: false }), { retired_leftovers: ['x'] })).shown &&
         mi.tilesShow('').shown && mi.tilesShow(undefined).shown);
     const st8 = (comps, fb8) => JSON.stringify({ unit: { hmi: 'ID8' }, components: comps,
-        fallback: Object.assign({ active: true, apps: ['robertn_store', 'oap-cardash'], manager_runs_copy: null, listed_by_manager: [] }, fb8 || {}) });
+        fallback: Object.assign({ active: true, apps: ['scoc_store', 'oap-cardash'], manager_runs_copy: null, listed_by_manager: [] }, fb8 || {}) });
     const app = (id, visible) => ({ id, kind: 'app', tile_visible: visible });
     check('mgu-install tiles: iDrive 8 shows once the Store and every listed app report their tiles visible',
-        mi.tilesShow(st8([app('robertn_store', true), app('oap-cardash', true)])).shown === true &&
-        mi.tilesShow(st8([app('robertn_store', true)])).shown === true);
+        mi.tilesShow(st8([app('scoc_store', true), app('oap-cardash', true)])).shown === true &&
+        mi.tilesShow(st8([app('scoc_store', true)])).shown === true);
     check('mgu-install tiles: on iDrive 8 a hidden tile or a Store not yet registered needs a restart',
-        mi.tilesShow(st8([app('robertn_store', true), app('oap-cardash', false)])).shown === false &&
-        mi.tilesShow(st8([app('robertn_store', false)])).shown === false && mi.tilesShow(st8([])).shown === false &&
+        mi.tilesShow(st8([app('scoc_store', true), app('oap-cardash', false)])).shown === false &&
+        mi.tilesShow(st8([app('scoc_store', false)])).shown === false && mi.tilesShow(st8([])).shown === false &&
         !mi.tilesShow(st8([])).why);
     check('mgu-install tiles: on iDrive 8 a fallback that cannot go on gives its reason',
-        mi.tilesShow(JSON.stringify(Object.assign(JSON.parse(st8([app('robertn_store', false)], { active: false })),
+        mi.tilesShow(JSON.stringify(Object.assign(JSON.parse(st8([app('scoc_store', false)], { active: false })),
             { live_installs: { state: 'ok', reason: 'off: fallback build refused: x' } }))).why === 'fallback build refused: x' &&
-        !mi.tilesShow(JSON.stringify(Object.assign(JSON.parse(st8([app('robertn_store', true)], { active: false })),
+        !mi.tilesShow(JSON.stringify(Object.assign(JSON.parse(st8([app('scoc_store', true)], { active: false })),
             { live_installs: { state: 'ok', reason: 'off: fallback build refused: x' } }))).why);
 
     const gh = fakeGithub({ files: [], repos: {} });

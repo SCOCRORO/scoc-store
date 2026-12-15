@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.0.0
+## Unreleased
 
 - The car's only store: SCOC Store works with the car's updater (mgu-updater, which it requires), on mgu-store's Store
   engine 0.9.60, in its own look.

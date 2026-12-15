@@ -753,15 +753,15 @@ function testReleaseRequires() {
 /* release.js: each component's texts in other languages from release/texts. */
 function testReleaseTexts() {
     const { components, catalogTexts } = require(path.join(__dirname, '..', '..', 'release', 'release.js'));
-    const store = components().find((c) => c.id === 'robertn_store');
+    const store = components().find((c) => c.id === 'scoc_store');
     check('release: a component lists its texts of every language', store.texts && store.texts.de && store.texts['zh-TW'] &&
         typeof store.texts.de.description === 'string');
     const root = fs.mkdtempSync(path.join(T, 'texts-'));
     fs.mkdirSync(path.join(root, 'release'));
     fs.mkdirSync(path.join(root, 'release', 'texts'));
     const write = (o) => fs.writeFileSync(path.join(root, 'release', 'texts', 'de.json'), JSON.stringify(o));
-    write({ a: { title: 'A-de' } });
-    check('release: texts by id and language', JSON.stringify(catalogTexts(['a'], root)) === JSON.stringify({ a: { de: { title: 'A-de' } } }));
+    write({ a: { title: 'A-de' }, robertn_store: { title: 'Store' } });
+    check('release: texts by id and language, none for a component SCOC does not release', JSON.stringify(catalogTexts(['a'], root)) === JSON.stringify({ a: { de: { title: 'A-de' } } }));
     [{ b: { title: 'B' } }, { a: { title: 'A', extra: 1 } }, { a: { title: 7 } }, { a: 'A' }].forEach((o) => {
         write(o);
         let thrown = null;
@@ -779,8 +779,8 @@ function testReleaseIcons() {
     const { components, catalogEntry } = require(path.join(__dirname, '..', '..', 'release', 'release.js'));
     const crypto = require('crypto');
     const all = components();
-    const store = all.find((c) => c.id === 'robertn_store');
-    const bytes = fs.readFileSync(path.join(REPO, 'apps', 'robertn_store', 'package', 'rhmiData', 'variantGroups', 'Common', 'images', 'store_icon.png'));
+    const store = all.find((c) => c.id === 'scoc_store');
+    const bytes = fs.readFileSync(path.join(REPO, 'apps', 'scoc_store', 'package', 'rhmiData', 'variantGroups', 'Common', 'images', 'store_icon.png'));
     check('release: an app has the icon its entry point names', store.icon && store.icon.file.endsWith('store_icon.png') &&
         store.icon.sha256 === crypto.createHash('sha256').update(bytes).digest('hex'), JSON.stringify(store.icon));
     const tool = all.find((c) => c.kind === 'tool');
@@ -790,7 +790,7 @@ function testReleaseIcons() {
     const e = catalogEntry(store, file);
     const t = catalogEntry(tool, file);
     check('release: an app\'s catalog entry lists its icon as the asset <id>.png with its sha256, a tool\'s none',
-        e.icon === 'robertn_store.png' && e.iconSha256 === store.icon.sha256 && t.icon === undefined && t.iconSha256 === undefined,
+        e.icon === 'scoc_store.png' && e.iconSha256 === store.icon.sha256 && t.icon === undefined && t.iconSha256 === undefined,
         JSON.stringify([e.icon, e.iconSha256, t.icon]));
 }
 
@@ -846,7 +846,7 @@ function testReleaseGate() {
     check('release gate: the status names the source; the release picks the version',
         gateProblem(Object.assign({}, c, { version: '0.6.9' }), status({}), src) === null);
     check('release gate: an app is gated too',
-        /missing/.test(gateProblem({ id: 'robertn_store', kind: 'app', version: '0.9.15' }, null, src)));
+        /missing/.test(gateProblem({ id: 'scoc_store', kind: 'app', version: '1.4.0' }, null, src)));
     check('release gate: the updater and the deploy tool are gated', ['mgu-updater', 'mgu-deploy'].every((id) =>
         /missing/.test(gateProblem({ id, kind: 'tool', version: '0.8.7' }, null, src))));
     check('release gate: a component outside the gate needs no status',

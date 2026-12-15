@@ -1,6 +1,6 @@
 {
-  "robertn_store": {
-    "title": "Store",
+  "scoc_store": {
+    "title": "SCOC Store",
     "description": "Aplikasi dan alat head unit dari setiap sumber beserta statusnya, serta sumbernya; menginstal, memperbarui, dan menghapusnya melalui mgu-updater"
   },
   "mgu-updater": {

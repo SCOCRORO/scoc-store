@@ -8253,7 +8253,7 @@ function recoverId8(r, bin) {
  * put back from before is out of date, and without it the updater writes
  * its own again. unlink takes the entry itself, a link included. */
 function dropUpdaterSecret(id, uid) {
-    if (id !== STORE_APP) return;
+    if (id !== storeAppId()) return;
     try { fs.unlinkSync(path.join(appHome(uid), 'data', 'updater-secret')); } catch (e) { /* none, or a folder: left */ }
 }
 function cmdApplyPending() {
@@ -10004,7 +10004,7 @@ function installRun(args, afresh) {
             checkInstallSpace([a]);
             if (args.repair && a.kind === 'app') {
                 holdApp(state, a.id, a.version, 'installed again automatically once (' + new Date().toISOString() + '); ' +
-                    (a.id === STORE_APP ? 'again at the next start of the head unit' : 'not again until it is installed from the Store'));
+                    (a.id === storeAppId() ? 'again at the next start of the head unit' : 'not again until it is installed from the Store'));
                 saveState(state);
             }
             var others = a.kind === 'app' && !id8 ? registeredApps(a.id) : null;
@@ -10820,7 +10820,19 @@ function notedPrevious(id, cur, others) {
  * removing one), and none while the app manager has not created its data
  * folder (after a factory reset). */
 function lostApps(state) { return lostReport(state).lost; }
-var STORE_APP = 'robertn_store';
+/* The Store app: the updater's store_app (its updater.conf, the owner's
+ * updater.local.conf over it), robertn_store under an updater without one. */
+function storeAppId() {
+    var id = 'robertn_store';
+    [path.join(CFG.varOpt, 'mgu-updater', 'current', 'updater.conf'), path.join(CFG.varOpt, 'mgu-updater', 'updater.local.conf')]
+        .forEach(function (f) {
+            var text;
+            try { text = fs.readFileSync(f, 'utf8'); } catch (e) { return; }
+            var m = /^[ \t]*store_app[ \t]*=[ \t]*([A-Za-z0-9_.-]+)[ \t]*$/m.exec(text);
+            if (m) id = m[1];
+        });
+    return id;
+}
 /* Whether the installed updater repairs with install --repair
  * --keep-safe-mode (0.8.47 and later): one before it would leave safe mode. */
 function repairKeepsSafeMode() {
@@ -10844,9 +10856,9 @@ function lostReport(state) {
         var v = state.apps[id] && state.apps[id].version;
         return !lstatOrNull(appEntryFile(id)) && v && fs.existsSync(keptFile(id, v)) ? { id: id, version: v, package: keptFile(id, v) } : null;
     }).filter(Boolean);
-    var safe = readSafeMode(), held = state.held || {}, storeRepair = safe && repairKeepsSafeMode();
+    var safe = readSafeMode(), held = state.held || {}, storeRepair = safe && repairKeepsSafeMode(), store = storeAppId();
     all.forEach(function (a) {
-        var why = safe && !(a.id === STORE_APP && storeRepair) ? 'safe mode is on' : storeHeldNow(held, a.id) ? held[a.id].why : null;
+        var why = safe && !(a.id === store && storeRepair) ? 'safe mode is on' : storeHeldNow(held, a.id, store) ? held[a.id].why : null;
         if (why) out.held.push(Object.assign({}, a, { why: why })); else out.lost.push(a);
     });
     return out;
@@ -10854,9 +10866,9 @@ function lostReport(state) {
 /* Whether held keeps the app from the repair now. The Store, which can
  * only be installed again from itself, is held for the start its hold
  * was made in: the repair tries it once at each start. */
-function storeHeldNow(held, id) {
+function storeHeldNow(held, id, store) {
     var h = held[id];
-    return !!h && !(id === STORE_APP && h.boot !== bootId());
+    return !!h && !(id === store && h.boot !== bootId());
 }
 /* Held from the repair until the user installs it. */
 function holdApp(state, id, version, why) {
