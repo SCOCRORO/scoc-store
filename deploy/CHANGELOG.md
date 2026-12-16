@@ -5,16 +5,16 @@
 - `start-type` asks for a restart only for a type other than the one the running app manager runs the app with (it
   reads custom_apps.json at its start), and takes the pending restart back when the choice returns to it; `status
   --json` gives each app's `start_type_running` beside its listed `start_type`.
+- iDrive 8: oapcontroller's wipe of every app after three MainApp-21 crashes in a row keeps our apps (registry entries, uids, homes and data, driver-profile data, ACLs and tiles); BMW's apps are wiped and installed again. Only the first wipe of a crash row keeps them, and the deletion at the next start after a wipe cut short only when that wipe kept them; a factory reset and every uninstall remove them. The deploy tool sets the guard up on iDrive 8 at its install and at `status` as root, active from the next start; it loads only when the head unit has everything it relies on, is off in safe mode, and `remove-all` takes it out. `status --json` reports it as `wipe_guard` (`state`: `active`, `off` or `pending`, and `reason`).
+- A `status` that puts several names back in recmgr's list (the tools', the safe mode guard's, the crash wipe guard's, after a firmware update gave the stock list back) adds them all in one go; none drops another.
+
+## 1.0.1
+
 - `start-type <id> <autostart|manually>` (iDrive 7): whether an app of ours starts with the head unit or when it is
   opened, from the next start; the choice is kept over the package's `mguAppStartType` when it updates. `status --json`
   gives each app's `start_type`.
 - The Store app is the updater's `store_app` (its updater.conf, or updater.local.conf over it), so SCOC Store gets the
   Store's repair once per start, its place in safe mode and a fresh updater secret after a restore.
-## 0.8.47
-
-- iDrive 8: oapcontroller's wipe of every app after three MainApp-21 crashes in a row keeps our apps (registry entries, uids, homes and data, driver-profile data, ACLs and tiles); BMW's apps are wiped and installed again. Only the first wipe of a crash row keeps them, and the deletion at the next start after a wipe cut short only when that wipe kept them; a factory reset and every uninstall remove them. The deploy tool sets the guard up on iDrive 8 at its install and at `status` as root, active from the next start; it loads only when the head unit has everything it relies on, is off in safe mode, and `remove-all` takes it out. `status --json` reports it as `wipe_guard` (`state`: `active`, `off` or `pending`, and `reason`).
-- A `status` that puts several names back in recmgr's list (the tools', the safe mode guard's, the crash wipe guard's, after a firmware update gave the stock list back) adds them all in one go; none drops another.
-
 ## 0.8.46
 
 - iDrive 8: the provisioning fallback gives our apps what their das lines give them under any provisioning: under BMW's backend provisioning (after **Update apps and services**) each app of ours with its package in place is also listed in `installable_apps` to be installed from that package. MainApp-21 installs an app of ours again at its start when it is not registered, after its supervisor wiped every app or a registry entry was lost, and a queued update goes in at the next start.

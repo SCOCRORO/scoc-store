@@ -9,6 +9,9 @@
   down the right, each to the bottom bar, the head unit beside the title and Add source with Check now; cards about
   half as tall again, with larger icons, titles and state labels; larger page buttons, Back and Access rows; lists show a scroll bar while they hold more than they show.
 - Running now shows why the updater refused a Stop.
+
+## 2.0.3
+
 - Settings → Running now: the apps of ours that run, with the memory each holds and the memory free; Stop for one
   the car does not start again by itself. On iDrive 7 an app's page sets whether it starts with the car (from the next
   start of the head unit). Needs the updater's apps-running.
