@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.0.1
+
 - On a unit mgu-store's updater set up, the built-in source reads `builtin_repo` from the first start:
   robertnisipeanu/mgu-store stays a source of its own (`robertnisipeanu_mgu-store`), with what it installed, and a
   source the owner added for `builtin_repo` becomes the built-in one.
