@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2.0.4
+
 - iDrive 7: the buttons on the driver's side (left): an app's page has its actions down the left beside the
   description, Wi-Fi its panel left of the networks, Store and Installed Restart now then Update all, Settings Check
   now then Add source; Restart head unit stays at the far right.

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.0.2
+
 - `start-type` asks for a restart only for a type other than the one the running app manager runs the app with (it
   reads custom_apps.json at its start), and takes the pending restart back when the choice returns to it; `status
   --json` gives each app's `start_type_running` beside its listed `start_type`.

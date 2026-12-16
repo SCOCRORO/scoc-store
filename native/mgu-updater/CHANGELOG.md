@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.0.3
+
 - Stop goes by the start type the app manager runs an app with (the deploy tool's `start_type_running`, else its
   `start_type`): no Stop for an app it starts again until the next start of the head unit. An app still running 3 s
   after SIGTERM gets SIGKILL.
