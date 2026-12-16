@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- SCOC DPF's look: obsidian cards with navy edges and the SCOC stripe; on iDrive 7 the Store shows two rows of
+  larger cards (mark, name, publisher, facts and state), with larger state pills and buttons.
 - Search also finds a package by its source's repo (owner/name); the Store tab shows the whole catalog again, and on
   iDrive 7 the speller opens empty.
 - The car's only store: SCOC Store works with the car's updater (mgu-updater, which it requires), on mgu-store's Store

@@ -1,11 +1,12 @@
 'use strict';
 /**
- * SCOC Store — OEM cockpit interface. Graphite working surfaces, restrained
- * separators, SCOC red actions, blue brand detail and semantic status colours.
+ * SCOC Store — OEM cockpit interface in SCOC DPF's look: obsidian surfaces
+ * with navy hairline edges, SCOC red actions, blue brand detail and semantic
+ * status colours.
  */
 const SCOC = {
-    bg: '#070708', spine: '#0B0C0E', sheet: '#111317',
-    panel: '#111317', panelTop: '#171A21', panelBottom: '#1B1D22', panelEdge: '#3A3D44',
+    bg: '#08090B', spine: '#0B0D11', sheet: '#0F1218',
+    panel: '#0F1218', panelTop: '#141923', panelBottom: '#0A0C11', panelEdge: '#222A37',
     track: '#3A3D44', text: '#F4F4F2', dim: '#92969E', accent: '#E4002B',
     brandBlue: '#0066B1', cyan: '#00A0E9',
     fill: '#1B1D22', fill2: '#3A3D44',

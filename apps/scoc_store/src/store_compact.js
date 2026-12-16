@@ -73,9 +73,9 @@ function compact(W, H) {
     const FILTER_W = 420;
     const SEARCH_X = 266 + FILTER_W + 28;
     const SEARCH_W = W - SEARCH_X - 24;
-    // three whole rows of cards down to the bottom bar (a drag scrolls by whole rows)
-    const STORE_TILE_H = Math.floor(Math.round((ROOT_B - 205) * ROOT_K) / 3);
-    const STORE_GRID_H = 3 * STORE_TILE_H;
+    // two whole rows of cards down to the bottom bar (a drag scrolls by whole rows)
+    const STORE_TILE_H = Math.floor(Math.round((ROOT_B - 205) * ROOT_K) / 2);
+    const STORE_GRID_H = 2 * STORE_TILE_H;
     const store = screen('store', 0, [
         el('brandLogo', 'logo', 14, 8, 180, 50, { color: 'text' }),
         text('brandLabel', 14, 54, 180, 20, 'STORE', 14, 'bold', DIM),
@@ -86,12 +86,12 @@ function compact(W, H) {
         el('readinessBar', 'rect', 266, 26, W - 266 - 34, 76, { color: 'panel', radius: 10, hidden: true }),
         el('readinessPunch', 'rect', 286, 46, 24, 24, { color: 'accent', radius: 12, hidden: true }),
         text('readinessTitle', 308, 38, 380, 40, '', 24, 'bold', TEXT, { hidden: true }),
-        button('updateAll', W - 680, 102, 300, 50, 'Update all ({0})', 'primary', 15,
+        button('updateAll', W - 680, 102, 300, 50, 'Update all ({0})', 'primary', 20,
             { vicon: 'arrowDown', color: RED }),
         button('searchBtn', W - 480, 34, 180, 46, 'Search', 'outline', 17, { hidden: true }),
-        button('restartBtn', W - 360, 102, 300, 50, 'Restart now', 'primary', 15,
+        button('restartBtn', W - 360, 102, 300, 50, 'Restart now', 'primary', 20,
             { vicon: 'refresh', color: RED }),
-        button('safeModeOff', W - 360, 102, 300, 50, 'Leave safe mode', 'primary', 15,
+        button('safeModeOff', W - 360, 102, 300, 50, 'Leave safe mode', 'primary', 18,
             { vicon: 'unlock', color: RED, hidden: true }),
         text('searchStatus', 14, 176, W - 40, 28, '', 16, 'label', BLUE),
         el('hero', 'hero', X, 205, CW, 1, { hidden: true }),
@@ -113,7 +113,8 @@ function compact(W, H) {
         text('usbDeviceName', X + 76, USB_Y + 27, 560, 30, '', 22, 'bold', TEXT),
         text('usbDeviceMeta', R - 330, USB_Y + 25, 300, 28, '', 17, 'label', DIM, { align: 'right' }),
         el('usbPanel', 'rect', X - 4, USB_Y + 82, CW + 4, ROOT_B - USB_Y - 82, { color: 'none', radius: 14 }),
-        el('grid', 'appGrid', X - 8, USB_Y + 82, CW + 12, ROOT_B - USB_Y - 82, { items: '', cols: 3, tileH: 105,
+        el('grid', 'appGrid', X - 8, USB_Y + 82, CW + 12, ROOT_B - USB_Y - 82, { items: '', cols: 3,
+            tileH: Math.floor((ROOT_B - USB_Y - 82) * ROOT_K / 2),
             style: 'play', rank: true, titleSize: 25, subSize: 19, empty: '' }),
         el('bottomNav', 'sideNav', X, 554, CW - 6, 90, { items: NAV_ITEMS, sel: 2, style: 'bottom' })
     ]);
