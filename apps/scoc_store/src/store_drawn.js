@@ -208,6 +208,7 @@ class Drawn extends EventEmitter {
         this.stack = [{ name: 'main' }];
         this.tab = 'store';
         this.filter = 'app';
+        this.instTab = 'apps';
         this.focus = 0;
         this.scroll = {};
         this.items = [];
@@ -430,6 +431,13 @@ class Drawn extends EventEmitter {
 
     setFilter(filter) {
         this.filter = filter;
+        this._page();
+        this.render();
+    }
+
+    /* Installed's list on iDrive 7: 'apps' or 'tools'. */
+    setInstTab(tab) {
+        this.instTab = tab;
         this._page();
         this.render();
     }
@@ -663,7 +671,7 @@ class Drawn extends EventEmitter {
     }
 
     _model() {
-        return Object.assign(this.host.model(), { stack: this.stack, tab: this.tab, filter: this.filter, held: this._held() });
+        return Object.assign(this.host.model(), { stack: this.stack, tab: this.tab, filter: this.filter, instTab: this.instTab, held: this._held() });
     }
 
     /* The Installed lists' rows and its Restart now as drawn while the focus

@@ -923,6 +923,21 @@ module.exports = {
      "onTap": "event:restartNow"
     },
     {
+     "name": "instTabs",
+     "rtype": "gpu",
+     "gpu": "tabs",
+     "x": 490,
+     "y": 230,
+     "w": 600,
+     "h": 60,
+     "opts": {
+      "items": "Apps,Tools",
+      "sel": 0,
+      "style": "underline",
+      "hidden": true
+     }
+    },
+    {
      "name": "appsLabel",
      "rtype": "gpu",
      "gpu": "text",

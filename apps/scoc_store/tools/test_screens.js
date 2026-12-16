@@ -233,10 +233,12 @@ Object.keys(UNITS).forEach((unit) => {
     const services = installedLayout.st.components.find((c) => c.name === 'services');
     const repos = settingsLayout.st.components.find((c) => c.name === 'repos');
     eq([storeGrid.opts.cols, usbGrid.opts.cols, usbGrid.opts.style], [3, 3, 'play'], `${unit}: Store and USB grids are three-column Play cards`);
-    eq([cardGridView(apps, apps.opts).cols, cardGridView(services, services.opts).cols, cardGridView(repos, repos.opts).cols],
-        [3, 3, 3], `${unit}: Installed apps, head-unit tools and sources are three-column cards`);
-    ok(installedLayout.regions.some((r) => r.key === 'installed.apps') && installedLayout.regions.some((r) => r.key === 'installed.services'),
-        `${unit}: both Installed card bands expose scroll regions`);
+    const id7 = !!p.layout;
+    // iDrive 7: Installed one list (its apps or its tools), sources in two columns; iDrive 8: three-column cards and both lists
+    eq([cardGridView(apps, apps.opts).cols, id7 ? null : cardGridView(services, services.opts).cols, cardGridView(repos, repos.opts).cols],
+        id7 ? [3, null, 2] : [3, 3, 3], `${unit}: Installed and sources cards`);
+    eq(['installed.apps', 'installed.services'].map((k) => installedLayout.regions.some((r) => r.key === k)), [true, !id7],
+        `${unit}: the Installed lists shown expose scroll regions`);
 });
 // the status line names the source of a row whose title another row has: downloading, and a failure
 const sub = (st) => text(frame(fixture.model({}, st), { textScale: 1, focus: 0, scroll: {} }), 'subtitle');
@@ -401,7 +403,14 @@ eq([own(f), f.items[0].act], [['Cancel', 'Back'], { do: 'cancel', id: 'extended_
     eq(own(screen('app-queued', {}, old)), ['Back']);
 }
 f = screen('installed');
-ok(f.labels.indexOf('Display bridge') >= 0 && f.labels.indexOf('M Vitals') < 0, 'installed ones only');
+ok(f.labels.indexOf('Vehicle control') >= 0 && f.labels.indexOf('M Vitals') < 0, 'installed ones only');
+{
+    // iDrive 7's switch: Tools shows the tools in the one list
+    const tools = screen('installed', { instTab: 'tools' });
+    eq([f.labels.indexOf('Display bridge') < 0, tools.labels.indexOf('Display bridge') >= 0, tools.labels.indexOf('Vehicle control') < 0],
+        [true, true, true], 'Apps or Tools');
+    eq(tools.values.instTabs.sel, 1);
+}
 eq(f.values.apps.items.filter((i) => i.id === 'gauges' || i.id === 'scoc_store').map((i) => i.sub),
     ['1.2.0 → a1b2c3d · cauliflower', '0.7.0 · robertnisipeanu'], 'a row names its source\'s author');
 // Installed: what runs or waits first (downloading, an update, queued, failed, restart pending), each part in the catalog's order
@@ -499,8 +508,10 @@ eq(text(f, 'unit'), 'iDrive 7 · BMW MGU P18_23w44.2-1-3 mgu-high');
     Recorder.prototype.text = draw;
     ok(I8.viewport.h === 856, 'iDrive 8: the OEM header and page content share the expanded native viewport');
 }
-// the Access card shows all its rows at once, in order, on every unit: none scrolled to, the focus on each moves nothing
+// the Access card's rows, in order: iDrive 8 shows them all at once (the focus on each moves nothing);
+// iDrive 7's taller touch rows scroll, the focus on each bringing it whole into view
 Object.keys(UNITS).forEach((u) => {
+    const id7 = !!UNITS[u].layout;
     const m = fixture.model(fixture.screens().find((x) => x[0] === 'settings')[1]);
     const scroll = {};
     const rows = ['Wi-Fi', 'Accounts', 'Preferred connection', 'Proxy', 'Phone access'];
@@ -515,10 +526,10 @@ Object.keys(UNITS).forEach((u) => {
         const g = frame(m, { textScale: UNITS[u].scale, focus: at.indexOf(l), scroll, layout: UNITS[u].layout });
         const it = g.items[at.indexOf(l)];
         const box = it.box;
-        return it.label === l && !it.reveal && it.y >= box.y - 1 && it.y + it.h <= box.y + box.h + 1;
+        return it.label === l && (id7 || !it.reveal) && it.y >= box.y - 1 && it.y + it.h <= box.y + box.h + 1;
     });
-    eq([rows.map((l) => at.indexOf(l) - at.indexOf('Wi-Fi')), shown, scroll['settings.access'] || 0], [[0, 1, 2, 3, 4], [true, true, true, true, true], 0],
-        `${u}: every Access row in view, none scrolled`);
+    eq([rows.map((l) => at.indexOf(l) - at.indexOf('Wi-Fi')), shown, id7 || !scroll['settings.access']], [[0, 1, 2, 3, 4], [true, true, true, true, true], true],
+        `${u}: every Access row in view when focused`);
 });
 eq(text(f, 'versions'), 'Updater 0.4.0 · Store 0.7.0 · Renderer mgu-renderd 1.1.0');
 eq(text(screen('settings', {}, { allProviders: { renderer: [{ id: 'mgu-render', version: '0.2.0' }, { id: 'mgu-renderd', version: '1.1.2' }] } }),

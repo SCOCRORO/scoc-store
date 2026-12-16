@@ -388,7 +388,10 @@ function installedView(m) {
         subtitle: { text: `${plural(apps.length, 'app')} · ${plural(tools.length, 'tool')}` },
         updateAll: comps(m).some((c) => c.cancellable) ? button(tr("Cancel all"), { do: 'cancel-all' }, { vicon: 'back', style: 'outline' })
             : updates.length ? button(tr("Update all ({0})", updates.length), { do: 'update-all' }, { vicon: 'arrowDown', style: 'primary', color: RED }) : hidden,
-        apps: { items: apps.map(item), empty: tr("None") },
+        // iDrive 7: one list, its apps or its tools (instTabs); iDrive 8: both lists
+        instTabs: { items: tr("Apps,Tools"), sel: m.instTab === 'tools' ? 1 : 0, style: 'underline',
+            acts: [{ do: 'inst-tab', tab: 'apps' }, { do: 'inst-tab', tab: 'tools' }] },
+        apps: { items: (m.instTab === 'tools' ? tools : apps).map(item), empty: tr("None") },
         restartNow: restartNow(m, m.held ? m.held.restart : undefined),
         services: { items: tools.map(item), empty: tr("None"), rowH: 120 }
     };

@@ -119,12 +119,8 @@ function compact(W, H) {
         el('bottomNav', 'sideNav', X, 554, CW - 6, 90, { items: NAV_ITEMS, sel: 2, style: 'bottom' })
     ]);
 
-    const appW = CW;
-    const svcX = X;
-    const svcW = CW;
-    const INST_CARD_Y = HEAD + 36;
-    const INST_H = 208;
-    const SVC_Y = INST_CARD_Y + INST_H + 28;
+    // Installed: Apps or Tools (instTabs), one list of tall cards down to the bottom bar
+    const INST_Y = HEAD + 58;
     const installed = screen('installed', 1, [
         el('brandLogo', 'logo', 14, 8, 180, 50, { color: 'text' }),
         text('brandLabel', 14, 54, 180, 20, 'STORE', 14, 'bold', DIM),
@@ -132,13 +128,15 @@ function compact(W, H) {
         after('subtitle', X + 240, CW - 240 - 380),
         button('updateAll', R - HB_W, M + 2, HB_W, HB_H, '', 'primary', 23, { vicon: 'arrowDown', color: RED }),
         restartNow(R - HB_W, { updateAll: [-HB_W - 16, 0], subtitle: [0, -HB_W - 16] }),
-        text('appsLabel', X + 4, HEAD + 8, 400, 24, 'APPS', 19, 'bold', TEXT),
-        el('appsPanel', 'rect', X, INST_CARD_Y, appW, INST_H, { color: 'none', radius: 14 }),
-        list('apps', X, INST_CARD_Y, appW, INST_H - 12, { rowH: 82, style: 'cards', titleSize: 26, subSize: 20, ctlK: 0.82, empty: 'No apps installed' }),
-        text('svcLabel', svcX + 4, SVC_Y - 28, 400, 24, 'HEAD-UNIT TOOLS', 19, 'bold', TEXT),
-        el('svcPanel', 'rect', svcX, SVC_Y, svcW, ROOT_B - SVC_Y, { glass: true, radius: 14 }),
-        list('services', svcX + 12, SVC_Y + 8, svcW - 24, ROOT_B - SVC_Y - 16,
-            { rowH: 78, style: 'cards', titleSize: 25, subSize: 18, ctlK: 0.78 }),
+        el('instTabs', 'tabs', X, HEAD + 2, 520, 54, { items: 'Apps,Tools', sel: 0, style: 'underline', size: 22 }),
+        // the design's section labels and second list, unused here
+        text('appsLabel', X, INST_Y, 10, 10, 'APPS', 19, 'bold', TEXT, { hidden: true }),
+        text('svcLabel', X, INST_Y, 10, 10, 'HEAD-UNIT TOOLS', 19, 'bold', TEXT, { hidden: true }),
+        el('svcPanel', 'rect', X, INST_Y, 10, 10, { hidden: true }),
+        list('services', X, INST_Y, 10, 10, { hidden: true }),
+        el('appsPanel', 'rect', X, INST_Y, CW, ROOT_B - INST_Y, { color: 'none', radius: 14 }),
+        list('apps', X, INST_Y, CW, ROOT_B - INST_Y, { rowH: 112, style: 'cards', titleSize: 27, subSize: 21, ctlK: 0.82,
+            empty: 'No apps installed' }),
         el('bottomNav', 'sideNav', X, 554, CW - 6, 90, { items: NAV_ITEMS, sel: 1, style: 'bottom' })
     ]);
 
@@ -148,7 +146,7 @@ function compact(W, H) {
     const CHK_W = 264;
     const RST_W = 316;
     const SET_BTN_H = 52;
-    const UNIT_H = 128;
+    const UNIT_H = 96;
     const CONN_LBL_Y = HEAD + UNIT_H + 18;
     const CONN_Y = CONN_LBL_Y + 26;
     const CONN_H = ROOT_B - CONN_Y;
@@ -162,16 +160,16 @@ function compact(W, H) {
         text('note', X + 250, M + 25, R - RST_W - 14 - CHK_W - 16 - (X + 250), 28, '', 22, 'label', AMBER, { after: 'title' }),
         text('reposLabel', rx + 4, HEAD + 12, rw - ADD_W - 20, 24, 'SOURCES', 19, 'bold', TEXT),
         el('reposPanel', 'rect', rx, REPO_Y, rw, ROOT_B - REPO_Y, { color: 'none', radius: 14 }),
-        list('repos', rx, REPO_Y, rw, ROOT_B - REPO_Y, { rowH: 170, style: 'cards', titleSize: 30, subSize: 23, ctlK: 0.88, empty: '' }),
+        list('repos', rx, REPO_Y, rw, ROOT_B - REPO_Y, { rowH: 112, cols: 2, style: 'cards', titleSize: 28, subSize: 21, ctlK: 0.88, empty: '' }),
         button('addRepo', R - ADD_W, HEAD, ADD_W, ADD_H, 'Add source', 'tinted', 21, { vicon: 'plus', color: RED }),
         text('connLabel', X + 4, CONN_LBL_Y, 400, 24, 'ACCESS', 19, 'bold', TEXT),
         el('connPanel', 'rect', X, CONN_Y, leftW, CONN_H, { glass: true, radius: 14 }),
-        list('access', X + 12, CONN_Y + 8, leftW - 24, CONN_H - 16, { rowH: 56, fit: true, style: 'grouped', valueRight: true,
-            titleSize: 23, subSize: 20, ctlK: 0.72 }),
+        list('access', X + 12, CONN_Y + 8, leftW - 24, CONN_H - 16, { rowH: 84, style: 'grouped', valueRight: true,
+            titleSize: 26, subSize: 21, ctlK: 0.8 }),
         el('unitPanel', 'rect', X, HEAD + 4, leftW, UNIT_H, { glass: true, radius: 14, accent: 'scoc' }),
         text('unitLabel', X + 22, HEAD + 10, 400, 20, 'HEAD UNIT', 19, 'bold', TEXT),
-        text('unit', X + 22, HEAD + 40, leftW - 130, 32, '', 23, 'bold'),
-        text('versions', X + 22, HEAD + 76, leftW - 130, 42, '', 18, 'label', DIM, { wrap: true }),
+        text('unit', X + 22, HEAD + 36, leftW - 44, 32, '', 23, 'bold'),
+        text('versions', X + 22, HEAD + 70, leftW - 44, 26, '', 18, 'label', DIM),
         button('checkNow', R - RST_W - 14 - CHK_W, M + 2, CHK_W, SET_BTN_H, 'Check now', 'outline', 22, { vicon: 'refresh' }),
         button('restart', R - RST_W, M + 2, RST_W, SET_BTN_H, 'Restart head unit', 'tinted', 22, { vicon: 'power', color: RED }),
         el('bottomNav', 'sideNav', X, 554, CW - 6, 90, { items: NAV_ITEMS, sel: 4, style: 'bottom' })

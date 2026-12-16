@@ -152,10 +152,9 @@ function gridView(b, o) {
     const shown = b.h / th, max = Math.max(0, rows - shown), top = Math.max(0, Math.min(max, +o.top || 0));
     return { cols, th, tw: b.w / cols, all, rows, shown, max, top, first: Math.floor(top), end: Math.min(rows, Math.ceil(top + shown)) };
 }
-// Card surfaces use the same fixed three-column rhythm on every page and HMI.
-// rowH remains the authored vertical rhythm for compatibility with existing layouts.
+// Card surfaces: o.cols columns (three by default), rows o.tileH or o.rowH tall.
 function cardGridView(b, o) {
-    const cols = 3, th = o.tileH || o.rowH || 180, gap = Math.max(12, Math.round(th * 0.075));
+    const cols = Math.max(1, o.cols | 0 || 3), th = o.tileH || o.rowH || 180, gap = Math.max(12, Math.round(th * 0.075));
     const all = rowItems(o), rows = Math.ceil(all.length / cols), shown = b.h / th;
     const max = Math.max(0, rows - shown), top = Math.max(0, Math.min(max, +o.top || 0));
     return { cols, th, gap, tw: b.w / cols, all, rows, shown, max, top, first: Math.floor(top), end: Math.min(rows, Math.ceil(top + shown)) };

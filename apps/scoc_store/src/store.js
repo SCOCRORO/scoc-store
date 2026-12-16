@@ -1040,6 +1040,7 @@ class Store extends OnlineApp {
             this._drawn.setTab(act.tab);
             break;
         case 'filter': this._drawn.setFilter(act.filter); break;
+        case 'inst-tab': this._drawn.setInstTab(act.tab); break;
         case 'back': this._back(); break;
         case 'check': this._checkNow(); break;
         case 'search':

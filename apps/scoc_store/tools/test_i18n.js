@@ -421,7 +421,7 @@ ok(fonts.get('label', 30, 'Kaviareň') === skRu, 'Russian, then German: the Lati
 [['JAPANISCH', '東京 Škoda'], ['CHINESISCH_SIMPLE', '北京咖啡馆 Plzeň']].forEach(([h, s]) => {
     i18n.setHmiLanguage(h);
     const f = fonts.get('label', 30, s);
-    ok(Array.from(s).filter((ch) => /\p{Script=Han}/u.test(ch)).every((ch) => f.glyphs[ch.codePointAt(0)]),
+    ok(Array.from(s).filter((ch) => /[\u3400-\u9fff\uf900-\ufaff]/.test(ch)).every((ch) => f.glyphs[ch.codePointAt(0)]),
         `${h}: "${s}" keeps its own script`);
 });
 // a name no one font draws whole (two scripts): each part with a font that has it, all but what no font has
