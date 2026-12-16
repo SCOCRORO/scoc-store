@@ -36,7 +36,9 @@ Store and the phone page add and remove them:
   else its default branch. `https`: a `catalog.json` URL, or an App
   Manager index. `file`: a local folder.
 - `builtin`: the Store's own source (`builtin_repo`, id `mgu-store`),
-  always there.
+  always there. On a unit mgu-store's updater set up, robertnisipeanu/mgu-store
+  stays a source of its own, with what it installed; a source the owner added
+  for `builtin_repo` becomes the built-in one.
 - **Default sources** (`default_sources`): idrive7-apps, idrive-apps,
   car-apps and idrive7-system-monitor, each added once, at the first
   start of an updater that names it, unless a source of that repo is there
