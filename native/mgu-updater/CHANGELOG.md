@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.0.0
+
 - SCOC's updater: its built-in source reads SCOCRORO/scoc-store, and SCOC Store (`scoc_store`) is the Store app that
   gets the secret. Every catalog must be signed: the updater checks it against the root keys it ships, the online
   catalog key they delegate to, its expiry and that it is not older than the last one, takes recalled versions off,

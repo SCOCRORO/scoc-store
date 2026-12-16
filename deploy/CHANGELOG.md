@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.0.0
+
 - The Store app is the updater's `store_app` (its updater.conf, or updater.local.conf over it), so SCOC Store gets the
   Store's repair once per start, its place in safe mode and a fresh updater secret after a restore.
 
