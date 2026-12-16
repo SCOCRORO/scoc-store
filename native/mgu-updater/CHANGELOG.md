@@ -8,6 +8,9 @@
   and lists nothing from a source whose catalog fails (`trust_keys`, `require_signed`, `root_threshold`,
   `clock_grace_s`, `trust_state` in updater.conf). A source's `trust` says why its catalog was refused: `unsigned`,
   `expired`, `replayed` or `untrusted`.
+- `require_signed = builtin` (shipped): only the built-in source's catalog must be signed; the sources the owner adds and
+  USB sticks install as they are. `other_stores` (shipped: `robertn_store`): Store apps that get the secret too, so
+  mgu-store's Store keeps working beside SCOC Store.
 - Needs the deploy tool that takes the Store app from updater.conf.
 
 ## 0.8.86

@@ -726,7 +726,8 @@ function testShipped() {
         ['build', 'fetch', 'web'].every((r) => conf[`${r}_uid`] === undefined && conf[`${r}_gid`] === undefined) &&
         conf.socket_group === 'tm_oap_app' && conf.web_port === '8470' &&
         conf.web_iface === 'wlan_bridge' && conf.web_secret === '/run/mgu-updater/web-secret' &&
-        conf.usb_roots === '/media' && conf.store_app === 'scoc_store' && 'github_client_id' in conf);
+        conf.usb_roots === '/media' && conf.store_app === 'scoc_store' && conf.other_stores === 'robertn_store' &&
+        'github_client_id' in conf);
 }
 
 
@@ -2193,6 +2194,11 @@ function testSources(certs) {
     fs.writeFileSync(path.join(M, 'victim'), 'untouched');
     fs.symlinkSync(path.join(M, 'victim'), path.join(storeData, 'updater-secret'));
     sh(`chown -h 13050:13050 ${path.join(storeData, 'updater-secret')}`);
+    // another Store beside it (other_stores, uid 13051), and one named there that is not installed
+    fs.writeFileSync(path.join(oap, 'oap_12201', 'data', 'apps', 'scoc_store.json'), JSON.stringify({ userId: 13051 }));
+    const otherData = path.join(oap, 'oap_13051', 'data');
+    mkdirp(otherData);
+    sh(`chown 12201:13051 ${path.join(oap, 'oap_13051')} ${otherData} && chmod 0750 ${path.join(oap, 'oap_13051')} && chmod 0770 ${otherData}`);
     // a folder the build uid must not write to
     mkdirp(path.join(M, 'outside'));
     const mounts = path.join(M, 'mounts');
@@ -2349,7 +2355,8 @@ function testSources(certs) {
     const conf = {
         sources, credentials_dir: path.join(M, 'cred'), state_dir: state, scratch_dir: path.join(M, 'scratch'), tool_root: opt, oap_root: oap,
         mainapp_uid: '12201',
-        store_app: 'robertn_store', deploy: deploySh, lease: path.join(M, 'lease.json'), ca_file: path.join(M, 'ca.pem'),
+        store_app: 'robertn_store', other_stores: 'scoc_store not_installed robertn_store',
+        deploy: deploySh, lease: path.join(M, 'lease.json'), ca_file: path.join(M, 'ca.pem'),
         github_api: API, github_web: GH_WEB, github_raw: RAW, github_codeload: CODELOAD, github_client_id: 'Iv1.test', github_app_url: 'https://github.com/apps/mgu-store/', builtin_repo: 'robertnisipeanu/mgu-store',
         fetch_uid: String(FETCH_UID), fetch_gid: String(FETCH_UID), build_uid: '12995', build_gid: '12995',
         build_timeout_s: '3', build_max_bytes: String(8 << 20), repo_max_bytes: String(8 << 20),
@@ -2384,6 +2391,10 @@ function testSources(certs) {
             const wst = fs.statSync(conf.web_secret);
             ok('secret: the phone page\'s copy is the web uid\'s 0400 file', wst.uid === 12996 && wst.gid === 12202 &&
                 (wst.mode & 0o777) === 0o400 && fs.readFileSync(conf.web_secret, 'utf8') === u.secret);
+            const other = path.join(otherData, 'updater-secret');
+            const ost = fs.existsSync(other) && fs.lstatSync(other);
+            ok('secret: another Store beside it gets the same, its uid\'s own 0400 file', !!ost && ost.isFile() && ost.uid === 13051 &&
+                (ost.mode & 0o777) === 0o400 && fs.readFileSync(other, 'utf8') === u.secret, JSON.stringify(ost));
             ok('secret: 32 random bytes per start', /^[0-9a-f]{64}$/.test(u.secret) && new Updater({ state_dir: state }).secret !== u.secret);
             secret = fs.readFileSync(file, 'utf8');
             ok('secret: the Store\'s copy is seen as present', u.storeSecretGone() === false);

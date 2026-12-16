@@ -153,6 +153,10 @@ const targets = {
             fs.mkdirSync(WHERE, { recursive: true });
             fs.copyFileSync(catalogFile, path.join(WHERE, 'catalog.json.tmp'));
             fs.renameSync(path.join(WHERE, 'catalog.json.tmp'), path.join(WHERE, 'catalog.json'));
+            // MGU_COPY_OF (github:<owner>/<repo>): the folder counts as a copy of that source on a stick (its mgu-copy.json)
+            if (process.env.MGU_COPY_OF) {
+                fs.writeFileSync(path.join(WHERE, 'mgu-copy.json'), JSON.stringify({ copyOf: process.env.MGU_COPY_OF }) + '\n');
+            }
         }
     },
     github: {
@@ -248,4 +252,4 @@ if (!targets[KIND]) {
     throw new Error(`MGU_PUBLISH=${TARGET}: use github:<owner>/<repo> or dir:<path>`);
 }
 
-module.exports = Object.assign({ describe: () => TARGET, published }, targets[KIND]);
+module.exports = Object.assign({ describe: () => TARGET, kind: KIND, published }, targets[KIND]);

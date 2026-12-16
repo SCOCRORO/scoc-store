@@ -881,6 +881,9 @@ function testReleaseSigning() {
     }
     check('release signing: a delegation that expires within 14 days is warned of, a later one not',
         /delegation expires in 10 days/.test(said) && !/90/.test(said), said);
+    conf('require_signed = builtin\n');
+    check('release signing: only the built-in source signed: GitHub refused without the key, a folder unsigned',
+        /takes only signed catalogs/.test(threw(() => catalogSigner({}, root, 'github'))) && catalogSigner({}, root, 'dir') === null);
     conf('require_signed = off\n');
     check('release signing: an updater that takes unsigned catalogs: unsigned', catalogSigner({}, root) === null);
 }

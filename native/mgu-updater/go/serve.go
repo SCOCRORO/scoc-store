@@ -59,10 +59,48 @@ func (a *arrival) done() {
 
 /* ---- the secret ---- */
 
-// writeSecrets: the per-start secret, for the Store (in its data folder, its
-// uid's, 0400) and the phone page (web_secret, web_uid's, 0400). Locked.
+// otherStores: the Store apps besides store_app that get the secret too
+// (other_stores, ids separated by spaces), so they work beside it.
+func otherStores(conf map[string]string) []string {
+	var out []string
+	for _, id := range strings.Fields(conf["other_stores"]) {
+		if id != conf["store_app"] {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// writeOtherSecrets: the secret, for each of the other Stores installed
+// whose data folder lacks it (all of them: every). Locked.
+func (u *updater) writeOtherSecrets(every bool) {
+	for _, id := range otherStores(u.conf) {
+		uid := appUID(u.conf, id)
+		if uid == 0 || (!every && !u.storeSecretGone(uid) && !u.storeSecretOther(uid)) {
+			continue
+		}
+		store := u.storeDataOf(uid)
+		if store == nil {
+			continue
+		}
+		secret, name := u.secret, id
+		u.secretWrites.Add(1)
+		go func() {
+			defer logPanic("store secret")
+			defer u.secretWrites.Done()
+			if err := writeAs(filepath.Join(store.data, "updater-secret"), secret, store.uid, store.gid, store.groups); err != nil {
+				u.locked(func() { u.log("store secret (" + name + "): " + err.Error()) })
+			}
+		}()
+	}
+}
+
+// writeSecrets: the per-start secret, for the Store and the other Stores
+// (in each one's data folder, its uid's, 0400) and the phone page
+// (web_secret, web_uid's, 0400). Locked.
 func (u *updater) writeSecrets() {
 	conf := u.conf
+	u.writeOtherSecrets(true)
 	if ws := webSetting(conf, "web_secret"); conf["web_secret"] != "" || ws != "" {
 		if f := conf["web_secret"]; f != "" {
 			if err := func() error {
@@ -153,7 +191,11 @@ type storeDataT struct {
 
 // storeData: the Store's uid and data folder, or nil while it has none.
 func (u *updater) storeData() *storeDataT {
-	uid := storeUID(u.conf)
+	return u.storeDataOf(storeUID(u.conf))
+}
+
+// storeDataOf: an app's uid and data folder, or nil while it has none.
+func (u *updater) storeDataOf(uid int) *storeDataT {
 	if uid == 0 {
 		return nil
 	}
@@ -995,6 +1037,8 @@ func (u *updater) run() error {
 		uid := storeUID(u.conf)
 		if uid != u.storeSecretU || u.storeSecretGone(uid) || u.storeSecretOther(uid) {
 			u.writeSecrets()
+		} else {
+			u.writeOtherSecrets(false)
 		}
 		u.watchLost()
 		u.followCurrent(hereDir)

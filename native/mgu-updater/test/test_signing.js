@@ -125,8 +125,8 @@ ok('sign.js verify: 1 for a refused catalog', quiet(() => sign(['verify', plain,
 /* ---- what ships ---- */
 const confText = fs.readFileSync(path.join(__dirname, '..', 'updater.conf'), 'utf8');
 const confOf = (k) => (new RegExp(`^${k} = (.*)$`, 'm').exec(confText) || [])[1];
-ok('shipped conf: every source must be signed, 1 root key, 3 days of clock grace, keys next to updater.conf',
-    confOf('require_signed') === 'all' && confOf('root_threshold') === '1' && confOf('clock_grace_s') === '259200' && confOf('trust_keys') === 'keys');
+ok('shipped conf: the built-in source must be signed, 1 root key, 3 days of clock grace, keys next to updater.conf',
+    confOf('require_signed') === 'builtin' && confOf('root_threshold') === '1' && confOf('clock_grace_s') === '259200' && confOf('trust_keys') === 'keys');
 const shipped = path.join(__dirname, '..', 'keys');
 ok('no test key in the shipped keys folder', !fs.existsSync(shipped) ||
     fs.readdirSync(shipped).every((n) => ['test-key.pem', 'root-2.pem', 'catalog-key.pem', 'other-key.pem'].indexOf(n) < 0));

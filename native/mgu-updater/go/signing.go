@@ -67,24 +67,28 @@ type trustSource struct {
 // trustPolicy: updater.conf's trust settings, the root keys and what was
 // accepted so far.
 type trustPolicy struct {
-	required  bool
-	threshold int
-	graceMs   float64
-	keys      map[string]*ecdsa.PublicKey
-	stateFile string
-	state     trustState
-	now       func() float64
+	// required: every source's catalog is checked; builtinOnly: only the
+	// built-in source's (require_signed = builtin), the others list as they are
+	required    bool
+	builtinOnly bool
+	threshold   int
+	graceMs     float64
+	keys        map[string]*ecdsa.PublicKey
+	stateFile   string
+	state       trustState
+	now         func() float64
 }
 
 func newTrustPolicy(conf map[string]string) *trustPolicy {
 	p := &trustPolicy{
-		required:  strings.TrimSpace(conf["require_signed"]) == "all",
+		required:  strings.TrimSpace(conf["require_signed"]) == "all" || strings.TrimSpace(conf["require_signed"]) == "builtin",
 		threshold: 1,
 		graceMs:   3 * 86400 * 1000,
 		keys:      map[string]*ecdsa.PublicKey{},
 		stateFile: conf["trust_state"],
 		now:       nowMs,
 	}
+	p.builtinOnly = strings.TrimSpace(conf["require_signed"]) == "builtin"
 	if n, err := strconv.Atoi(strings.TrimSpace(conf["root_threshold"])); err == nil && n > 1 {
 		p.threshold = n
 	}
@@ -337,10 +341,15 @@ func (p *trustPolicy) save() {
 	}
 }
 
+// checks: whether a source's catalog must be signed.
+func (p *trustPolicy) checks(sourceID string) bool {
+	return p.required && (!p.builtinOnly || sourceID == selfSourceID)
+}
+
 // check: a source's listing, refused (with why) unless its catalog holds;
 // recalled versions are left out of it.
 func (p *trustPolicy) check(l *listing, sourceID string) error {
-	if !p.required {
+	if !p.checks(sourceID) {
 		return nil
 	}
 	if l == nil || l.Mode != "catalog" {

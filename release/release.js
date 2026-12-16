@@ -245,8 +245,9 @@ function components(root = REPO) {
         if (c.id !== id || c.kind !== 'tool' || !SEMVER.test(c.version || '')) {
             throw new Error(`${dir}/component.json: needs id "${id}", kind "tool" and a x.y.z version`);
         }
-        // SCOC Store: an updater that requires signed catalogs ships at least one key it lists, or it could
+        // SCOC Store: an updater that requires every catalog signed ships at least one key it lists, or it could
         // install nothing again, its own update included (native/mgu-updater/go/signing.go). Listed, never published.
+        // (With require_signed = builtin, another source or a USB stick still updates it.)
         let keyless = null;
         if (id === 'mgu-updater') {
             const confFile = path.join(root, dir, 'updater.conf');
@@ -633,18 +634,20 @@ const UPDATER_DIR = path.join(REPO, 'native', 'mgu-updater');
 const CATALOG_DAYS = 7;
 
 /* SCOC Store: what signs the catalog cars read (native/mgu-updater/go/signing.go), or null when the updater
- * takes unsigned ones. The online catalog key and the root-signed delegation to it come from the environment
+ * takes it unsigned: with require_signed = all it takes none unsigned, with builtin only the built-in source's
+ * (the github target) must be signed, so a folder or USB stick publishes unsigned without the key. The online catalog key and the root-signed delegation to it come from the environment
  * (the Release and Re-sign workflows' secrets): SCOC_CATALOG_KEY (its private PEM), SCOC_CATALOG_KEY_ID and
  * SCOC_DELEGATION (JSON, release/sign.js delegate and root-sign). sign(catalog): issued now, expiring in
  * CATALOG_DAYS, checked as the updater checks it, with its root keys and threshold, before it is used. */
-function catalogSigner(env, root) {
+function catalogSigner(env, root, kind) {
     const dir = root ? path.join(root, 'native', 'mgu-updater') : UPDATER_DIR;
     const confFile = path.join(dir, 'updater.conf');
     const conf = fs.existsSync(confFile) ? fs.readFileSync(confFile, 'utf8') : '';
     const key = env.SCOC_CATALOG_KEY, keyId = env.SCOC_CATALOG_KEY_ID, del = env.SCOC_DELEGATION;
     if (!key && !keyId && !del) {
-        if (/^\s*require_signed\s*=\s*all\s*$/m.test(conf)) {
-            throw new Error('the updater takes only signed catalogs: set SCOC_CATALOG_KEY, SCOC_CATALOG_KEY_ID and SCOC_DELEGATION');
+        const mode = (/^\s*require_signed\s*=\s*(\S+)\s*$/m.exec(conf) || [])[1];
+        if (mode === 'all' || (mode === 'builtin' && kind !== 'dir')) {
+            throw new Error('the updater takes only signed catalogs here: set SCOC_CATALOG_KEY, SCOC_CATALOG_KEY_ID and SCOC_DELEGATION');
         }
         return null;
     }
@@ -688,9 +691,9 @@ function warnDelegation(signer, now) {
  * cars never see it expire. */
 function cmdResign() {
     publishTarget.preflight(false);
-    const signer = catalogSigner(process.env);
+    const signer = catalogSigner(process.env, null, publishTarget.kind);
     if (!signer) {
-        console.log('the updater takes unsigned catalogs: nothing to sign');
+        console.log(`cars take the catalog at ${publishTarget.describe()} unsigned: nothing to sign`);
         return;
     }
     warnDelegation(signer);
@@ -1162,7 +1165,7 @@ function cmdPublish(ids, dryRun, stamped) {
     }
     // before anything is built or uploaded: publishing to GitHub runs in Actions, and the catalog can be signed
     publishTarget.preflight(dryRun);
-    const signer = dryRun ? null : catalogSigner(process.env);
+    const signer = dryRun ? null : catalogSigner(process.env, null, publishTarget.kind);
     if (signer) {
         warnDelegation(signer);
     }

@@ -727,9 +727,9 @@ func objList(v any) []O {
 // addRuntime: a source's runtime, with what it listed when last read.
 func (u *updater) addRuntime(def O) *runtime {
 	rt := &runtime{def: def, reader: newReader(def, u.ctx), status: "ok", channel: orNull(def["channel"]), components: []O{}, offers: []O{}}
-	// with signatures required, a listing kept from before is not shown again unchecked (it may have expired or
+	// a listing kept from before whose catalog must be signed is not shown again unchecked (it may have expired or
 	// been recalled since): the source is read again
-	if def["type"] != "usb" && !u.trust.required {
+	if def["type"] != "usb" && !u.trust.checks(str(def, "id")) {
 		// a listing kept from another repository under this id (the builtin moved) is not this source's
 		if c, err := readJSONObj(u.cacheFile(str(def, "id"))); err == nil && !foreignListing(def, c) {
 			checked := 0.0

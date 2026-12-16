@@ -2,9 +2,9 @@
 
 SCOC Store is a fork of [mgu-store](README.md) (GPL-3.0; this fork stays GPL-3.0, with its source public). It keeps mgu-store's install engine, proven on cars: the updater, the deploy tool with its snapshots and rollback, the renderer, the uplink and the MainApp / `oapcontroller` handling. It changes **who decides what reaches a car**, and it has its own Store app:
 
-- the updater installs **only from catalogs signed with a SCOC key** (`native/mgu-updater/go/signing.go`);
+- the updater installs **SCOC's own components only from a catalog signed with a SCOC key** (`native/mgu-updater/go/signing.go`); the sources the owner adds and USB sticks install as they do in mgu-store;
 - every app in the SCOC catalog was **built by us from source and passed `scoc-check`** (bmw-apps `tools/scoc_check`);
-- the Store on screen is **SCOC Store** (`apps/scoc_store`), which replaces mgu-store's (`apps/robertn_store`) on the car.
+- the Store on screen is **SCOC Store** (`apps/scoc_store`), and mgu-store's (`apps/robertn_store`) keeps working beside it.
 
 **Repository.** `upstream` is github.com/robertnisipeanu/mgu-store; `main` is ours. Upstream is merged in regularly, so its engine fixes reach our cars:
 
@@ -18,8 +18,8 @@ Then run the updater suite (below). SCOC's changes to the engine stay small and 
 
 | | mgu-store | SCOC Store |
 |---|---|---|
-| Who can be a source | any GitHub repo, URL or USB stick the owner adds | any, but only a **signed catalog** lists anything |
-| Catalog `signatures` | ignored | **required**: ECDSA P-256 / SHA-256, under the root keys the updater ships |
+| Who can be a source | any GitHub repo, URL or USB stick the owner adds | the same; the built-in source (SCOC's updater, deploy tool, Store and tools) lists only a **signed catalog** |
+| Catalog `signatures` | ignored | **required** of the built-in source (`require_signed = builtin`; `all`: of every source): ECDSA P-256 / SHA-256, under the root keys the updater ships |
 | Keys | none | **roles** (after TUF): offline root keys only vouch for an online catalog key (a delegation with a serial and an expiry); `root_threshold` root keys must sign (1 now, 2 of 3 later) |
 | A stolen catalog key | n/a | retired by a new delegation with a higher serial: every car that has seen it refuses the old key, on every source |
 | A source that keeps serving the same old catalog (freeze) | not noticed | the catalog **expires** (7 days, signed again before then); refused 3 days after (`clock_grace_s`: the unit's clock can lag) |
@@ -30,7 +30,7 @@ Then run the updater suite (below). SCOC's changes to the engine stay small and 
 | Default community sources | 4 GitHub repos | none |
 | Usage statistics ping | daily, to mgu-stats.nisipeanu.com | none (`stats_url` empty) |
 
-Where it is enforced: every source's listing, whatever reader made it (GitHub, HTTPS, a folder, USB), passes `trustPolicy.check` in `checkSource`. A source that is refused lists nothing, including what it listed before (fail closed), and a listing kept from an earlier start is not shown until the source has been read and checked again.
+Where it is enforced: every listing of a source whose catalog must be signed, whatever reader made it, passes `trustPolicy.check` in `checkSource`. A source that is refused lists nothing, including what it listed before (fail closed), and a listing kept from an earlier start is not shown until the source has been read and checked again.
 
 **Keys and the release ceremony** (`release/sign.js`, which signs with `native/mgu-updater/js/signing.js`):
 
@@ -59,14 +59,14 @@ node release/sign.js verify catalog.json
 - `sh native/mgu-updater/test/run.sh`: the whole updater on Node 8.16.2; `test_updater.js` "signed catalogs" runs the daemon against signed, unsigned and tampered sources.
 - `node native/mgu-updater/test/test_signing.js`: the signer.
 
-## One store on the car
+## On the car
 
-The car runs one updater and one Store, both SCOC's:
+The car runs one updater, SCOC's, and two Stores beside each other:
 
 - **The updater keeps the `mgu-updater` identity:** the same tool id and paths (`/var/opt/mgu-*`, its socket, port 8470), and the built-in source keeps its id `mgu-store` but reads `SCOCRORO/scoc-store`. The deploy tool's records, every app's uid, home and data, and the origin of the setup tools stay as they are, with nothing rewritten.
 - **SCOC versions are above upstream's** (1.x for what we change). The deploy tool refuses a lower version ("use rollback"), so SCOC installs over any mgu-store a car has.
-- **SCOC Store is the updater's Store** (`store_app = scoc_store`): it cannot be removed, and it gets the trial and rollback mgu-store's Store has. `robertn_store` leaves the car.
-- **The setup tools** (`mgu-deploy`, `mgu-render`, `mgu-uplink`, `app-privacy`, `mgu-python`) stay the same components, updated from the signed SCOC catalog only.
+- **SCOC Store is the updater's Store** (`store_app = scoc_store`): it cannot be removed, and it gets the trial and rollback mgu-store's Store has. **mgu-store's Store keeps working beside it** (`other_stores = robertn_store`: it gets the same secret), so a car always has a Store that reaches the updater, also while SCOC Store is not installed yet.
+- **The setup tools** (`mgu-deploy`, `mgu-render`, `mgu-uplink`, `app-privacy`, `mgu-python`) stay the same components, updated from the signed SCOC catalog.
 
 ### Moving a car from mgu-store
 

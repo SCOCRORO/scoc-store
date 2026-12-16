@@ -96,6 +96,18 @@ func TestSigningOff(t *testing.T) {
 	}
 }
 
+func TestSigningBuiltinOnly(t *testing.T) {
+	p := policyFor(t, fixtureKeys, map[string]string{"require_signed": "builtin"})
+	if err := p.check(&listing{Mode: "repo"}, "other-repo"); err != nil {
+		t.Fatalf("another source lists unsigned: %v", err)
+	}
+	wantRefused(t, p.check(&listing{Mode: "repo"}, selfSourceID), "has no catalog.json")
+	wantRefused(t, p.check(&listing{Mode: "catalog"}, selfSourceID), "not signed")
+	if err := p.check(listingOf(t, "direct.json"), selfSourceID); err != nil {
+		t.Fatalf("the built-in source's signed catalog: %v", err)
+	}
+}
+
 func TestSigningExpiry(t *testing.T) {
 	p := policyFor(t, fixtureKeys, nil)
 	// expires 2026-12-10T10:00; taken for clock_grace_s (3 days) after

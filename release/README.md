@@ -252,7 +252,8 @@ its asset checked against the new artifact's sha256.
 
 ## Signing
 
-SCOC's updater takes only signed catalogs (`require_signed = all`,
+SCOC's updater takes the built-in source's catalog only signed
+(`require_signed = builtin`; `all`: every source's;
 native/mgu-updater/go/signing.go): `publish` signs `catalog.json` with
 the online catalog key, which the root keys the updater ships delegate
 to (SCOC_STORE.md, "Keys and the release ceremony"). It comes from the
@@ -268,12 +269,17 @@ A signed catalog is issued at the publish and expires 7 days later; its
 `revoked` list carries over. It is checked as the updater checks it, with
 `native/mgu-updater/keys/` and `root_threshold`, before anything is
 uploaded with it, and a version it recalls is not published again.
-Without the secrets `publish` refuses to run (a dry run needs none);
+Without the secrets `publish` to GitHub refuses to run (a dry run needs
+none, and a `dir:` publish, which a car reads as another source, none
+under `builtin`);
 from 14 days before the delegation expires it warns that the next one is
 due. The Re-sign workflow (`.github/workflows/resign.yml`) runs
 `release.js resign` every day, so the published catalog never reaches its
-expiry on cars while nothing is released. A `dir:` publish for a head-unit
-test is signed the same way: give it the same three variables.
+expiry on cars while nothing is released. A `dir:` publish with the three
+variables is signed the same way. With `MGU_COPY_OF=github:<owner>/<repo>`
+it also writes `mgu-copy.json`, so a car counts the folder on a stick as a
+copy of that source: one that runs mgu-store updates its own components
+from a stick of `MGU_COPY_OF=github:robertnisipeanu/mgu-store`.
 
 The entries of the published catalog carry over into the next one;
 `publish` refuses a published catalog it cannot read (not schema 1 or 2,

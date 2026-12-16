@@ -754,8 +754,9 @@ right secret, `"error":"forbidden"`. The direct answer to a request
 
 **The secret.** At each start the daemon writes a new random secret, as
 the reader's own 0400 file, to the Store's data folder
-(`<oap_root>/oap_<uid>/data/updater-secret`) and to `web_secret` for the
-phone page. Every OAP app can reach the socket; only these two can change
+(`<oap_root>/oap_<uid>/data/updater-secret`), to each installed app of
+`other_stores` the same way (Stores beside it), and to `web_secret` for the
+phone page. Every OAP app can reach the socket; only these can change
 sources or tokens, sign in, remove components, read journals or change the
 uplink. While the phone page is on, `web-url` beside `updater-secret` holds
 its address with the access token, for the Store's QR code.
