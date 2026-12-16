@@ -265,6 +265,10 @@ to (SCOC_STORE.md, "Keys and the release ceremony"). It comes from the
 | `SCOC_CATALOG_KEY_ID` | its key id |
 | `SCOC_DELEGATION` | the root-signed delegation to it (`release/sign.js delegate`, then `root-sign`), JSON |
 
+Without `SCOC_DELEGATION`, `SCOC_CATALOG_KEY` is a root key the updater
+ships (`native/mgu-updater/keys/`, now `bench-1`), which signs the
+catalog itself.
+
 A signed catalog is issued at the publish and expires 7 days later; its
 `revoked` list carries over. It is checked as the updater checks it, with
 `native/mgu-updater/keys/` and `root_threshold`, before anything is

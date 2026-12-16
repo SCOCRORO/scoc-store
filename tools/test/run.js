@@ -865,7 +865,12 @@ function testReleaseSigning() {
         signing.verify(again, { 'test-key': read('test-key.pem') }, now + 86400000, { threshold: 1 }).ok);
     check('release signing: none while the updater takes only signed catalogs: refused',
         /takes only signed catalogs/.test(threw(() => catalogSigner({}, root))));
-    check('release signing: part of it: refused', /needs all of/.test(threw(() => catalogSigner(env({ SCOC_DELEGATION: '' }), root))));
+    check('release signing: a key without its id: refused', /needs SCOC_CATALOG_KEY and/.test(threw(() => catalogSigner(env({ SCOC_CATALOG_KEY_ID: '' }), root))));
+    const byRoot = catalogSigner({ SCOC_CATALOG_KEY: read('test-key.key'), SCOC_CATALOG_KEY_ID: 'test-key' }, root).sign(catalog, now);
+    check('release signing: without a delegation, a root key the updater ships signs the catalog itself',
+        !byRoot.delegation && signing.verify(byRoot, { 'test-key': read('test-key.pem') }, now, { threshold: 1 }).keyId === 'test-key');
+    check('release signing: a key that is no root key, without a delegation: refused',
+        /would be refused by cars/.test(threw(() => catalogSigner({ SCOC_CATALOG_KEY: read('online/catalog-key.key'), SCOC_CATALOG_KEY_ID: 'catalog-key' }, root).sign(catalog, now))));
     check('release signing: a delegation to another key: refused',
         /delegates to other-key/.test(threw(() => catalogSigner(env({ SCOC_DELEGATION: JSON.stringify(delegationFor(90, 'other-key')) }), root))));
     check('release signing: an expired delegation: refused before it is published',

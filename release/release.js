@@ -637,7 +637,8 @@ const CATALOG_DAYS = 7;
  * takes it unsigned: with require_signed = all it takes none unsigned, with builtin only the built-in source's
  * (the github target) must be signed, so a folder or USB stick publishes unsigned without the key. The online catalog key and the root-signed delegation to it come from the environment
  * (the Release and Re-sign workflows' secrets): SCOC_CATALOG_KEY (its private PEM), SCOC_CATALOG_KEY_ID and
- * SCOC_DELEGATION (JSON, release/sign.js delegate and root-sign). sign(catalog): issued now, expiring in
+ * SCOC_DELEGATION (JSON, release/sign.js delegate and root-sign); without SCOC_DELEGATION the key is a root key
+ * the updater ships, which signs the catalog itself. sign(catalog): issued now, expiring in
  * CATALOG_DAYS, checked as the updater checks it, with its root keys and threshold, before it is used. */
 function catalogSigner(env, root, kind) {
     const dir = root ? path.join(root, 'native', 'mgu-updater') : UPDATER_DIR;
@@ -651,11 +652,11 @@ function catalogSigner(env, root, kind) {
         }
         return null;
     }
-    if (!key || !keyId || !del) {
-        throw new Error('signing needs all of SCOC_CATALOG_KEY, SCOC_CATALOG_KEY_ID and SCOC_DELEGATION');
+    if (!key || !keyId) {
+        throw new Error('signing needs SCOC_CATALOG_KEY and SCOC_CATALOG_KEY_ID (and SCOC_DELEGATION for a delegated key)');
     }
-    const delegation = JSON.parse(del);
-    if (delegation.keyId !== keyId) {
+    const delegation = del ? JSON.parse(del) : null;
+    if (delegation && delegation.keyId !== keyId) {
         throw new Error(`SCOC_DELEGATION delegates to ${delegation.keyId}, not SCOC_CATALOG_KEY_ID ${keyId}`);
     }
     const m = /^\s*root_threshold\s*=\s*(\d+)\s*$/m.exec(conf);
@@ -667,7 +668,7 @@ function catalogSigner(env, root, kind) {
             const at = now || Date.now();
             const c = Object.assign({}, catalog);
             ['signatures', 'issued', 'expires', 'delegation'].forEach((k) => delete c[k]);
-            const signed = signing.signCatalog(c, key, keyId, { delegation, issued: new Date(at).toISOString(), days: CATALOG_DAYS });
+            const signed = signing.signCatalog(c, key, keyId, { delegation: delegation || undefined, issued: new Date(at).toISOString(), days: CATALOG_DAYS });
             const v = signing.verify(signed, keys, at, { threshold });
             if (!v.ok) {
                 throw new Error(`the signed catalog would be refused by cars: ${v.reason}`);
@@ -680,6 +681,9 @@ function catalogSigner(env, root, kind) {
 /* Days until the delegation to the catalog key expires, said as a warning from 14 on: time for the next
  * one (SCOC_STORE.md, "Keys and the release ceremony"). */
 function warnDelegation(signer, now) {
+    if (!signer.delegation) {
+        return null;
+    }
     const days = Math.floor((Date.parse(signer.delegation.expires) - (now || Date.now())) / 86400000);
     if (days <= 14) {
         console.log(`::warning::the catalog key ${signer.delegation.keyId}'s delegation expires in ${days} days: root-sign the next one`);

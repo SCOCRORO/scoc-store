@@ -13,7 +13,8 @@
     { "path": "mgu-updaterd", "from": "build/target/mgu-updaterd", "mode": "0755" },
     { "path": "updater.js", "from": "js/shim.js", "mode": "0644" },
     { "path": "py/sitecustomize.py", "from": "js/py/sitecustomize.py", "mode": "0644" },
-    { "path": "updater.conf", "from": "updater.conf", "mode": "0644" }
+    { "path": "updater.conf", "from": "updater.conf", "mode": "0644" },
+    { "path": "keys/bench-1.pem", "from": "keys/bench-1.pem", "mode": "0644" }
   ],
   "units": [{ "name": "mgu-updater.service", "from": "systemd/mgu-updater.service", "runsInSafeMode": true },
     { "name": "mgu-uid-recovery.service", "from": "systemd/mgu-uid-recovery.service" }],
