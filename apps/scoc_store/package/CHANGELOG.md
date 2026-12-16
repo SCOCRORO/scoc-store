@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2.0.2
+
 - SCOC DPF's look: obsidian cards with navy edges and the SCOC stripe; on iDrive 7 the Store shows two rows of
   larger cards (mark, name, publisher, facts and state), with larger state pills and buttons.
 
