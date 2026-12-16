@@ -4627,12 +4627,15 @@ function testBeside() {
     };
     installed('robertn_store', '0.9.0', 12470);
     installed('foreign_app', '1.0.0', 12471);
+    // SCOC Store, as mgu-store installed it from our repository
+    installed('scoc_store', '1.4.0', 12472);
     // SCOC's signed catalog: a new app, and newer versions of mgu-store's app and tool under the same ids
     const listed = [entry(appTgz(cat, 'scoc_test_app', '1.0.0'), 'app', 'SCOC test'), entry(appTgz(cat, 'foreign_app', '2.0.0'), 'app', 'Foreign'),
         entry(toolKit(cat, 'gate-tool', '2.0.0', {}, { uninstallable: true }), 'tool', 'Gate')].map((e) => Object.assign(e, { uninstallable: true }))
         // the move: SCOC's own updater and deploy tool, over mgu-store's
-        .concat([entry(toolKit(cat, 'mgu-updater', '1.0.0', {}), 'tool', 'Updater'), entry(toolKit(cat, 'mgu-deploy', '1.0.0', {}), 'tool', 'Deploy tool'),
-            entry(toolKit(cat, 'scoc-updater', '1.0.2', {}), 'tool', 'SCOC Store (test)')]);
+        .concat([Object.assign(entry(toolKit(cat, 'mgu-updater', '1.0.0', {}), 'tool', 'Updater'), { requires: { 'mgu-deploy': '1.0.0' } }),
+            entry(toolKit(cat, 'mgu-deploy', '1.0.0', {}), 'tool', 'Deploy tool'), entry(toolKit(cat, 'scoc-updater', '1.0.2', {}), 'tool', 'SCOC Store (test)'),
+            Object.assign(entry(appTgz(cat, 'scoc_store', '2.0.0'), 'app', 'SCOC Store'), { requires: { 'mgu-updater': '1.0.0' } })]);
     const signed = signing.signCatalog({ schema: 2, commit: 'test', components: listed }, fs.readFileSync(path.join(FIXK, 'test-key.key'), 'utf8'), 'test-key', { days: 7 });
     fs.writeFileSync(path.join(cat, 'catalog.json'), JSON.stringify(signed, null, 2));
     const sources = path.join(M, 'sources.json');
@@ -4708,16 +4711,18 @@ function testBeside() {
                 JSON.stringify([comp('mgu-updater'), comp('mgu-deploy')]));
             ok('move: this updater\'s own update, though mgu-store installed it, is an update here',
                 comp('scoc-updater').status === 'update' && !comp('scoc-updater').blocked, JSON.stringify(comp('scoc-updater')));
-            return ask(conf.socket, { op: 'install', id: 'mgu-updater' });
+            ok('move: SCOC Store\'s update, though mgu-store installed it, is an update here',
+                comp('scoc_store').status === 'update' && !comp('scoc_store').blocked, JSON.stringify(comp('scoc_store')));
+            // on the car: Update on SCOC Store, whose new version requires SCOC's updater
+            return ask(conf.socket, { op: 'install', id: 'scoc_store' });
         })
         .then((err) => idle('the move installed').then(() => err))
         .then((err) => {
-            ok('move: SCOC\'s updater installs over mgu-store\'s through the deploy tool, as from another source',
-                err === null && /^install .*mgu-updater@1\.0\.0.* --other-source/m.test(log()),
-                `${err} ${log()}`);
+            const order = log().split('\n').filter((l) => /^install /.test(l)).map((l) => (/(mgu-deploy|mgu-updater|scoc_store)@/.exec(l) || [])[1]).filter(Boolean);
+            ok('move: one Update on SCOC Store installs SCOC\'s deploy tool, then its updater (as from another source), then the Store',
+                err === null && order.join() === 'mgu-deploy,mgu-updater,scoc_store' && /^install .*mgu-updater@1\.0\.0.* --other-source/m.test(log()),
+                `${err} ${JSON.stringify(order)} ${log()}`);
             // the Store's secret: written while mgu-store's updater runs, left to SCOC's once the unit runs it
-            mkdirp(path.join(oap, 'oap_12201', 'data', 'apps'));
-            fs.writeFileSync(path.join(oap, 'oap_12201', 'data', 'apps', 'scoc_store.json'), JSON.stringify({ userId: 12472 }));
             mkdirp(path.join(oap, 'oap_12472', 'data'));
             sh(`chown -R 12472:12472 ${path.join(oap, 'oap_12472')}`);
             const secretFile = path.join(oap, 'oap_12472', 'data', 'updater-secret');
