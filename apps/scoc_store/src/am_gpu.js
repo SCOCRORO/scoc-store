@@ -46,9 +46,9 @@ const DRAW = Object.assign({
             cv.roundRect(b.x, b.y, b.w, b.h, r, t.panelTop || '#171A21');
             cv.fillRect(b.x + b.w - Math.max(5, Math.round(b.h * 0.045)), b.y + r, Math.max(5, Math.round(b.h * 0.045)), Math.max(1, b.h - r * 2), t.accent || '#0066B1');
         } else {
-            cv.roundRect(b.x, b.y, b.w, b.h, r, t.panelBottom || '#1B1D22');
+            cv.card(b.x, b.y, b.w, b.h, r, [[0, t.panelTop], [Math.min(0.22, 40 / b.h), t.panel], [1, t.panelBottom]]);
         }
-        cv.strokeRoundRect(b.x, b.y, b.w, b.h, r, 1, t[o.edge] || o.edge || t.panelEdge || '#3A3D44');
+        cv.strokeRoundRect(b.x, b.y, b.w, b.h, r, 1.5, t[o.edge] || o.edge || t.panelEdge || '#3A3D44');
     },
 }, W.DRAW, S.DRAW, Q.DRAW);
 

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- SCOC DPF's look: obsidian cards with navy edges and the SCOC stripe; on iDrive 7 the Store shows two rows of
+  larger cards (mark, name, publisher, facts and state), with larger state pills and buttons.
+
 ## 2.0.1
 
 - Search also finds a package by its source's repo (owner/name); the Store tab shows the whole catalog again, and on
