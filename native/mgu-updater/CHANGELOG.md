@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- On a unit mgu-store's updater set up, the built-in source reads `builtin_repo` from the first start:
+  robertnisipeanu/mgu-store stays a source of its own (`robertnisipeanu_mgu-store`), with what it installed, and a
+  source the owner added for `builtin_repo` becomes the built-in one.
+
 ## 1.0.0
 
 - SCOC's updater: its built-in source reads SCOCRORO/scoc-store, and SCOC Store (`scoc_store`) is the Store app that
@@ -13,9 +17,6 @@
 - `require_signed = builtin` (shipped): only the built-in source's catalog must be signed; the sources the owner adds and
   USB sticks install as they are. `other_stores` (shipped: `robertn_store`): Store apps that get the secret too, so
   mgu-store's Store keeps working beside SCOC Store.
-- On a unit mgu-store's updater set up, the built-in source reads `builtin_repo` from the first start:
-  robertnisipeanu/mgu-store stays a source of its own (`robertnisipeanu_mgu-store`), with what it installed, and a
-  source the owner added for `builtin_repo` becomes the built-in one.
 - Needs the deploy tool that takes the Store app from updater.conf.
 
 ## 0.8.86
