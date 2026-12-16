@@ -44,6 +44,11 @@ const HERE = __dirname;
 let SELF = 'mgu-updater';
 // the tools the Store's setup installs: the updater never removes them (the computer's uninstall does)
 let STORE_TOOLS = ['mgu-deploy', 'app-privacy', 'mgu-updater', 'mgu-python', 'mgu-render', 'mgu-uplink'];
+/* SCOC Store beside another store: the tools SCOC's signed catalog lists that install over that store's,
+ * so the car moves to SCOC's own updater (which keeps that store working beside SCOC Store). */
+const MOVES = ['mgu-updater', 'mgu-deploy'];
+/* Beside another store: what our signed catalog updates though that store installed it: the move, and this updater. */
+const movable = (id) => MOVES.indexOf(id) >= 0 || id === SELF;
 // the deploy tool's exit status when its MainApp guard stopped the run: what it changed stays
 const GUARD_STOPPED = 3;
 const HANDOVER_EXIT = 75;
@@ -1941,6 +1946,11 @@ class Updater {
             const other = this.identity && this.identity.beside;
             if (lead) {
                 map.set(id, { entry: lead.best.entry, source: lead.best.source });
+            } else if (installed && other && !holder && movable(id) && origins.length) {
+                // the move (SCOC's own updater and deploy tool update the other store's), and this updater's own update
+                const g = origins.find((x) => !x.aside) || origins[0];
+                map.set(id, { entry: g.best.entry, source: g.best.source });
+                return;
             } else if (installed && other && !holder && this.besideOwn().indexOf(id) < 0 && origins.length) {
                 // SCOC Store beside another store: what that store installed shows once, as our sources list it
                 // (its name, icon, text), installed and left to that store; not again as a second row that
@@ -3955,7 +3965,8 @@ class Updater {
                 }
                 // a tool installed from another origin: the version it replaces is deactivated first
                 const rec = this.origins[id];
-                const moved = entry.kind === 'tool' && !!this.installedVersion(id, 'tool') && !!rec && rec.source !== this.originOf(item.source);
+                const moved = entry.kind === 'tool' && !!this.installedVersion(id, 'tool') && ((!!rec && rec.source !== this.originOf(item.source)) ||
+                    (!!(this.identity && this.identity.beside) && movable(id) && this.besideOwn().indexOf(id) < 0));
                 return this.deploy(verified, moved, !!item.auto, false, id);
             })
             .then((code) => {
@@ -4636,7 +4647,7 @@ class Updater {
                 return 'an install without its id';
             }
             const there = this.installedVersion(id, 'app') || this.installedVersion(id, 'tool');
-            return !there || own.indexOf(id) >= 0 ? null : `${id} was installed by ${beside}, not by SCOC Store: left as it is`;
+            return !there || own.indexOf(id) >= 0 || movable(id) ? null : `${id} was installed by ${beside}, not by SCOC Store: left as it is`;
         }
         if (op === 'uninstall' || op === 'rollback') {
             return id && own.indexOf(id) >= 0 ? null : `${id} was not installed by SCOC Store: left to ${beside}`;
@@ -4768,6 +4779,11 @@ class Updater {
             this.storeSecretUid = null;
             return Promise.resolve();
         }
+        // the car moved: the unit's updater is SCOC's, and the Store's secret is its own
+        if (this.moved()) {
+            this.storeSecretUid = store.uid;
+            return Promise.resolve();
+        }
         this.storeSecretUid = store.uid;
         return writeAs(path.join(store.data, 'updater-secret'), this.secret, store.uid, store.gid, store.groups)
             .catch((e) => {
@@ -4775,6 +4791,20 @@ class Updater {
                 console.log(`store secret: ${e.message}`);
             })
             .then(() => this.syncWebUrl(true));
+    }
+
+    /* Beside another store: whether the unit's mgu-updater is SCOC's (its updater.conf names our Store). */
+    moved() {
+        if (!(this.identity && this.identity.beside)) {
+            return false;
+        }
+        try {
+            const conf = fs.readFileSync(path.join(this.conf.tool_root, 'mgu-updater', 'current', 'updater.conf'), 'utf8');
+            const m = /^\s*store_app\s*=\s*(\S+)\s*$/m.exec(conf);
+            return !!m && m[1] === this.conf.store_app;
+        } catch (e) {
+            return false;
+        }
     }
 
     /* The Store has a data folder without the secret in it. */

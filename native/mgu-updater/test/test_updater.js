@@ -4617,6 +4617,8 @@ function testBeside() {
     tool('mgu-deploy', '0.6.0');
     tool('mgu-updater', '0.8.0');
     tool('gate-tool', '1.0.0', { uninstallable: true });
+    // this updater, as mgu-store installed it from our repository
+    tool('scoc-updater', '1.0.1');
     const installed = (id, version, uid) => {
         mkdirp(path.join(oap, 'oap_12201', 'data', 'apps'));
         mkdirp(path.join(oap, `oap_${uid}`, 'source'));
@@ -4627,7 +4629,10 @@ function testBeside() {
     installed('foreign_app', '1.0.0', 12471);
     // SCOC's signed catalog: a new app, and newer versions of mgu-store's app and tool under the same ids
     const listed = [entry(appTgz(cat, 'scoc_test_app', '1.0.0'), 'app', 'SCOC test'), entry(appTgz(cat, 'foreign_app', '2.0.0'), 'app', 'Foreign'),
-        entry(toolKit(cat, 'gate-tool', '2.0.0', {}, { uninstallable: true }), 'tool', 'Gate')].map((e) => Object.assign(e, { uninstallable: true }));
+        entry(toolKit(cat, 'gate-tool', '2.0.0', {}, { uninstallable: true }), 'tool', 'Gate')].map((e) => Object.assign(e, { uninstallable: true }))
+        // the move: SCOC's own updater and deploy tool, over mgu-store's
+        .concat([entry(toolKit(cat, 'mgu-updater', '1.0.0', {}), 'tool', 'Updater'), entry(toolKit(cat, 'mgu-deploy', '1.0.0', {}), 'tool', 'Deploy tool'),
+            entry(toolKit(cat, 'scoc-updater', '1.0.2', {}), 'tool', 'SCOC Store (test)')]);
     const signed = signing.signCatalog({ schema: 2, commit: 'test', components: listed }, fs.readFileSync(path.join(FIXK, 'test-key.key'), 'utf8'), 'test-key', { days: 7 });
     fs.writeFileSync(path.join(cat, 'catalog.json'), JSON.stringify(signed, null, 2));
     const sources = path.join(M, 'sources.json');
@@ -4698,6 +4703,35 @@ function testBeside() {
                 `${err} ${log()}`);
             ok('beside: safe mode and the SDK donor (whole-unit actions) are refused', !!u.besideRefusal(['safe-mode', 'off', '--yes']) && !!u.besideRefusal(['sdk-donor']));
             ok('beside: the identity is scoc-updater, mgu-store\'s updater is another component', u.identity.self === 'scoc-updater' && u.identity.beside === 'mgu-store');
+            ok('move: SCOC\'s updater and deploy tool are updates of mgu-store\'s here, not blocked',
+                comp('mgu-updater').status === 'update' && !comp('mgu-updater').blocked && comp('mgu-deploy').status === 'update' && !comp('mgu-deploy').blocked,
+                JSON.stringify([comp('mgu-updater'), comp('mgu-deploy')]));
+            ok('move: this updater\'s own update, though mgu-store installed it, is an update here',
+                comp('scoc-updater').status === 'update' && !comp('scoc-updater').blocked, JSON.stringify(comp('scoc-updater')));
+            return ask(conf.socket, { op: 'install', id: 'mgu-updater' });
+        })
+        .then((err) => idle('the move installed').then(() => err))
+        .then((err) => {
+            ok('move: SCOC\'s updater installs over mgu-store\'s through the deploy tool, as from another source',
+                err === null && /^install .*mgu-updater@1\.0\.0.* --other-source/m.test(log()),
+                `${err} ${log()}`);
+            // the Store's secret: written while mgu-store's updater runs, left to SCOC's once the unit runs it
+            mkdirp(path.join(oap, 'oap_12201', 'data', 'apps'));
+            fs.writeFileSync(path.join(oap, 'oap_12201', 'data', 'apps', 'scoc_store.json'), JSON.stringify({ userId: 12472 }));
+            mkdirp(path.join(oap, 'oap_12472', 'data'));
+            sh(`chown -R 12472:12472 ${path.join(oap, 'oap_12472')}`);
+            const secretFile = path.join(oap, 'oap_12472', 'data', 'updater-secret');
+            return u.writeSecrets().then(() => {
+                ok('move: before it, the Store gets this updater\'s secret', fs.existsSync(secretFile) && fs.readFileSync(secretFile, 'utf8') === u.secret && !u.moved());
+                fs.unlinkSync(secretFile);
+                const cur = fs.realpathSync(path.join(opt, 'mgu-updater', 'current'));
+                fs.writeFileSync(path.join(cur, 'updater.conf'), 'store_app = scoc_store\n');
+                return u.writeSecrets();
+            }).then(() => {
+                ok('move: after it, the secret is SCOC\'s updater\'s to write, not this one\'s', u.moved() && !fs.existsSync(secretFile));
+            });
+        })
+        .then(() => {
             done();
         }, (e) => {
             done();
