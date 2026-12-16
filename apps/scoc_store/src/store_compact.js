@@ -19,9 +19,11 @@ const text = (name, x, y, w, h, t, size, font, color, extra) => el(name, 'text',
 const button = (name, x, y, w, h, t, style, size, extra) => el(name, 'vbutton', x, y, w, h,
     Object.assign({ text: t, vicon: '', style: style || 'outline', size }, extra || {}), `event:${name}`);
 
-function compact(W, H) {
-    // Reserve the left-hand stepped division spine; content must never sit beneath it.
+function compact(BOX_W, H) {
+    // The design's content starts at X; every screen moves it to the box's left margin (screen below), so the
+    // design is the box plus that shift wide, and its right edge lands on the box's.
     const X = 220;
+    const W = BOX_W + X - M;
     const R = W - M - 4;
     const B = H - M - 14;
     const ROOT_B = B - 70;          // reserve a fixed bottom navigation rail on root destinations
@@ -37,7 +39,8 @@ function compact(W, H) {
             hidden: !page || name === 'type' });
         return { kind: 'gpu', name, theme: 'scoc', bg: 'theme', components: [spine].concat(components).map((c) => {
             const x = Math.max(M, c.x - (X - M));
-            const w = c.w > 1200 || c.name === 'unit' || c.name === 'versions' ? c.w + c.x - x : c.w;
+            // content from just left of X keeps its right edge; the brand, left of it, its size
+            const w = Math.min(c.x >= X - 20 ? c.w - (x - (c.x - (X - M))) : c.w, BOX_W - M - x);
             const bar = c === spine || c.name === 'bottomNav';
             const scaled = name !== 'confirm' || bar;
             // a destination's content from the top down to where it ended under the old header bar
@@ -53,8 +56,8 @@ function compact(W, H) {
     const title = (t, x) => text('title', x === undefined ? X : x, M + 4, 620, 56, t, 46, 'bold');
     const status = (name, x, w, color) => text(name, x, M + 22, w, 28, '', 22, 'label', color || DIM);
     const after = (name, x, w, color) => text(name, x, M + 22, w, 28, '', 22, 'label', color || DIM, { after: 'title' });
-    const back = () => el('back', 'vbutton', X, M, 56, 56, { text: '', vicon: 'back', style: 'round', color: '#F4F4F2' }, 'event:back');
-    const BTN_H = 60;
+    const back = () => el('back', 'vbutton', X, M, 64, 64, { text: '', vicon: 'back', style: 'round', color: '#F4F4F2' }, 'event:back');
+    const BTN_H = 68;
     const GRID_Y = HEAD + 90;  // below readiness bar, filters and search term
     const grid = (rank) => el('grid', 'appGrid', X - 8, GRID_Y, CW + 12, B - GRID_Y, { items: '', cols: 3, tileH: 105,
         style: 'rows', rank: !!rank, titleSize: 25, subSize: 19, empty: '' });
@@ -66,7 +69,7 @@ function compact(W, H) {
     const list = (name, x, y, w, h, extra) => el(name, 'appList', x, y, w, h, Object.assign({ items: '' }, LIST, extra || {}));
 
     const HB_W = 316;
-    const HB_H = 52;
+    const HB_H = 60;
     const restartNow = (x, shift) => button('restartNow', x, M + 2, HB_W, HB_H, 'Restart now', 'primary', 23,
         { vicon: 'refresh', color: RED, hidden: true, shift });
 
@@ -128,7 +131,7 @@ function compact(W, H) {
         after('subtitle', X + 240, CW - 240 - 380),
         button('updateAll', R - HB_W, M + 2, HB_W, HB_H, '', 'primary', 23, { vicon: 'arrowDown', color: RED }),
         restartNow(R - HB_W, { updateAll: [-HB_W - 16, 0], subtitle: [0, -HB_W - 16] }),
-        el('instTabs', 'tabs', X, HEAD + 2, 520, 54, { items: 'Apps,Tools', sel: 0, style: 'underline', size: 22 }),
+        el('instTabs', 'tabs', X, HEAD - 2, 640, 62, { items: 'Apps,Tools', sel: 0, style: 'underline', size: 25 }),
         // the design's section labels and second list, unused here
         text('appsLabel', X, INST_Y, 10, 10, 'APPS', 19, 'bold', TEXT, { hidden: true }),
         text('svcLabel', X, INST_Y, 10, 10, 'HEAD-UNIT TOOLS', 19, 'bold', TEXT, { hidden: true }),
@@ -140,38 +143,36 @@ function compact(W, H) {
         el('bottomNav', 'sideNav', X, 554, CW - 6, 90, { items: NAV_ITEMS, sel: 1, style: 'bottom' })
     ]);
 
-    const leftW = Math.round(CW * 0.44);
-    const rx = X + leftW + 28;
+    // Settings: Access down the left, the sources (two columns) on the right, both lists down to the bottom bar;
+    // the head unit beside the title, Add source with the page's buttons
+    const leftW = Math.round(CW * 0.42);
+    const rx = X + leftW + 24;
     const rw = R - rx;
-    const CHK_W = 264;
-    const RST_W = 316;
-    const SET_BTN_H = 52;
-    const UNIT_H = 96;
-    const CONN_LBL_Y = HEAD + UNIT_H + 18;
-    const CONN_Y = CONN_LBL_Y + 26;
-    const CONN_H = ROOT_B - CONN_Y;
-    const ADD_W = 248;
-    const ADD_H = 44;
-    const REPO_Y = HEAD + 52;
+    const SET_BTN_H = 60;
+    const ADD_W = 250;
+    const CHK_W = 250;
+    const RST_W = 300;
+    const BTNS_X = R - RST_W - CHK_W - ADD_W - 28;
+    const COL_Y = HEAD + 40;
     const settings = screen('settings', 3, [
         el('brandLogo', 'logo', 14, 8, 180, 50, { color: 'text' }),
         text('brandLabel', 14, 54, 180, 20, 'STORE', 14, 'bold', DIM),
         text('title', 430, M + 7, 620, 56, 'Settings', 46, 'bold'),
-        text('note', X + 250, M + 25, R - RST_W - 14 - CHK_W - 16 - (X + 250), 28, '', 22, 'label', AMBER, { after: 'title' }),
-        text('reposLabel', rx + 4, HEAD + 12, rw - ADD_W - 20, 24, 'SOURCES', 19, 'bold', TEXT),
-        el('reposPanel', 'rect', rx, REPO_Y, rw, ROOT_B - REPO_Y, { color: 'none', radius: 14 }),
-        list('repos', rx, REPO_Y, rw, ROOT_B - REPO_Y, { rowH: 112, cols: 2, style: 'cards', titleSize: 28, subSize: 21, ctlK: 0.88, empty: '' }),
-        button('addRepo', R - ADD_W, HEAD, ADD_W, ADD_H, 'Add source', 'tinted', 21, { vicon: 'plus', color: RED }),
-        text('connLabel', X + 4, CONN_LBL_Y, 400, 24, 'ACCESS', 19, 'bold', TEXT),
-        el('connPanel', 'rect', X, CONN_Y, leftW, CONN_H, { glass: true, radius: 14 }),
-        list('access', X + 12, CONN_Y + 8, leftW - 24, CONN_H - 16, { rowH: 84, style: 'grouped', valueRight: true,
+        text('unit', 690, M + 8, BTNS_X - 20 - 690, 28, '', 19, 'bold'),
+        text('versions', 690, M + 36, BTNS_X - 20 - 690, 24, '', 17, 'label', DIM),
+        el('unitPanel', 'rect', X, M, 10, 10, { color: 'none', hidden: true }),
+        text('unitLabel', X, M, 10, 10, 'HEAD UNIT', 19, 'bold', TEXT, { hidden: true }),
+        button('addRepo', BTNS_X, M, ADD_W, SET_BTN_H, 'Add source', 'tinted', 22, { vicon: 'plus', color: RED }),
+        button('checkNow', R - RST_W - 14 - CHK_W, M, CHK_W, SET_BTN_H, 'Check now', 'outline', 22, { vicon: 'refresh' }),
+        button('restart', R - RST_W, M, RST_W, SET_BTN_H, 'Restart head unit', 'tinted', 22, { vicon: 'power', color: RED }),
+        text('connLabel', X + 4, HEAD + 12, 300, 24, 'ACCESS', 19, 'bold', TEXT),
+        text('note', X + 200, HEAD + 12, leftW - 204, 24, '', 19, 'label', AMBER, { align: 'right' }),
+        el('connPanel', 'rect', X, COL_Y, leftW, ROOT_B - COL_Y, { glass: true, radius: 14 }),
+        list('access', X + 12, COL_Y + 8, leftW - 24, ROOT_B - COL_Y - 16, { rowH: 84, style: 'grouped', valueRight: true,
             titleSize: 26, subSize: 21, ctlK: 0.8 }),
-        el('unitPanel', 'rect', X, HEAD + 4, leftW, UNIT_H, { glass: true, radius: 14, accent: 'scoc' }),
-        text('unitLabel', X + 22, HEAD + 10, 400, 20, 'HEAD UNIT', 19, 'bold', TEXT),
-        text('unit', X + 22, HEAD + 36, leftW - 44, 32, '', 23, 'bold'),
-        text('versions', X + 22, HEAD + 70, leftW - 44, 26, '', 18, 'label', DIM),
-        button('checkNow', R - RST_W - 14 - CHK_W, M + 2, CHK_W, SET_BTN_H, 'Check now', 'outline', 22, { vicon: 'refresh' }),
-        button('restart', R - RST_W, M + 2, RST_W, SET_BTN_H, 'Restart head unit', 'tinted', 22, { vicon: 'power', color: RED }),
+        text('reposLabel', rx + 4, HEAD + 12, rw, 24, 'SOURCES', 19, 'bold', TEXT),
+        el('reposPanel', 'rect', rx, COL_Y, rw, ROOT_B - COL_Y, { color: 'none', radius: 14 }),
+        list('repos', rx, COL_Y, rw, ROOT_B - COL_Y, { rowH: 116, cols: 2, style: 'cards', titleSize: 28, subSize: 21, ctlK: 0.88, empty: '' }),
         el('bottomNav', 'sideNav', X, 554, CW - 6, 90, { items: NAV_ITEMS, sel: 4, style: 'bottom' })
     ]);
 
@@ -412,19 +413,18 @@ function compact(W, H) {
         el('aboutPanel', 'rect', X, aboutY - 12, CW, ABOUT_H, { glass: true, radius: 18 }),
         text('about', X + 20, aboutY + 12, CW - 40, ABOUT_H - 40, '', 22, 'label', TEXT, { wrap: true })
     ]);
-    const storage = screen('storage', 3, [back(), title('Storage', titleX),
-        el('metricsPanel', 'rect', X, HEAD + 40, CW, 212 + 168, { glass: true, radius: 24 })]);
     const metrics = [['available', 'Available'], ['used', 'Used'], ['reserved', 'Reserved'],
         ['files', 'Free file slots'], ['ids', 'Free app IDs'], ['held', 'Unregistered IDs']];
-    metrics.forEach(([name, caption], i) => {
-        const col = (R - titleX) / 3;
-        const x = titleX + (i % 3) * col;
+    const metricCol = (R - titleX) / 3;
+    const storage = screen('storage', 3, [back(), title('Storage', titleX),
+        el('metricsPanel', 'rect', X, HEAD + 40, CW, 212 + 168, { glass: true, radius: 24 })].concat(...metrics.map(([name, caption], i) => {
+        const x = titleX + (i % 3) * metricCol;
         const y = HEAD + 66 + Math.floor(i / 3) * 212;
-        storage.components.push(text(name + 'Label', x, y, col - 20, 46, caption, 30, 'label', DIM),
-            text(name, x, y + 48, col - 20, 82, '', 56, 'bold'));
-    });
+        return [text(name + 'Label', x, y, metricCol - 20, 46, caption, 30, 'label', DIM),
+            text(name, x, y + 48, metricCol - 20, 82, '', 56, 'bold')];
+    })));
 
-    return { design: { w: W, h: H }, screens: [store, app, confirm, installed, usb, settings, source, accounts, offer, pick, branches, login, phone, type,
+    return { design: { w: BOX_W, h: H }, screens: [store, app, confirm, installed, usb, settings, source, accounts, offer, pick, branches, login, phone, type,
         wifi, prefer, dns, proxy, stats, storage, running] };
 }
 

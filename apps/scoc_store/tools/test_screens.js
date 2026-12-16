@@ -479,10 +479,10 @@ eq(text(screen('storage', {}, { capacity: { available: 0 } }), 'available'), '0 
 eq(text(screen('storage', {}, { capacity: { available: 0 } }), 'ids'), '–', 'missing ID counts are unknown');
 ok(!screen('settings', {}, { capacity: undefined }).values.access.items.some((r) => r.id === 'storage'), 'older updater without capacity information');
 
-// Settings: sources, Add source, Wi-Fi, Accounts, Preferred connection, Phone access, the unit; no restart while busy
+// Settings: the page's buttons, Access, the sources, the unit; no restart while busy
 f = screen('settings');
-eq(f.labels.slice(5), ['robertnisipeanu/mgu-store', 'cauliflower/idrive7-apps', 'IterioDev/car-apps', 'USB STICK', 'Add source',
-    'Wi-Fi', 'Accounts', 'Preferred connection', 'Proxy', 'Phone access', 'Check now']);
+eq(f.labels.slice(5), ['Add source', 'Check now', 'Wi-Fi', 'Accounts', 'Preferred connection', 'Proxy', 'Phone access',
+    'robertnisipeanu/mgu-store', 'cauliflower/idrive7-apps', 'IterioDev/car-apps', 'USB STICK']);
 eq(text(f, 'unit'), 'iDrive 7 · BMW MGU P18_23w44.2-1-3 mgu-high');
 // iDrive 8: the Access label clears the Access card and header buttons in every language, and the head unit card
 // holds its unit and versions lines without overlapping each other

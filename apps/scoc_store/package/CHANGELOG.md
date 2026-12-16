@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- iDrive 7, for touch: the pages use the screen's whole width; Settings has Access down the left and the sources
+  down the right, each to the bottom bar, the head unit beside the title and Add source with Check now; larger page
+  and card buttons, Back and state labels; lists show a scroll bar while they hold more than they show.
 - Running now shows why the updater refused a Stop.
 - Settings → Running now: the apps of ours that run, with the memory each holds and the memory free; Stop for one
   the car does not start again by itself. On iDrive 7 an app's page sets whether it starts with the car (from the next

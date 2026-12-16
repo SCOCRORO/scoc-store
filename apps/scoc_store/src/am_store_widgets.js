@@ -191,10 +191,14 @@ function appGrid(cv, t, b, o) {
     });
     cv.noclip();
     if (!g.all.length && o.empty) emptyGridState(cv, t, b, o.empty);
-    if (g.max > 0 && o.bar !== false) { // scroll bar (o.bar false: none, store_frame.js's drag rows)
-        const h = b.h * g.shown / g.rows, y = b.y + (b.h - h) * g.top / g.max;
-        cv.roundRect(b.x + b.w - 6, y, 6, h, 3, withAlpha(t.text, 0.25));
-    }
+    scrollBar(cv, t, b, g.shown, g.rows, g.top, g.max, o);
+}
+
+// a box's scroll bar while it holds more than it shows (o.bar false: none, store_frame.js's drag rows)
+function scrollBar(cv, t, b, shown, all, top, max, o) {
+    if (!(max > 0.25) || o.bar === false) return;
+    const h = Math.max(24, b.h * shown / all), y = b.y + (b.h - h) * top / max;
+    cv.roundRect(b.x + b.w - 6, y, 6, h, 3, withAlpha(t.text, 0.25));
 }
 
 /* Play-inspired product cards: the repository's real package artwork leads,
@@ -326,10 +330,7 @@ function appRows(cv, t, b, o) {
     });
     cv.noclip();
     if (!g.all.length && o.empty) mid(cv, o.empty, b.x + b.w / 2, b.y + b.h / 2, 32, t.dim, { align: 'center' });
-    if (g.max > 0 && o.bar !== false) {
-        const h = b.h * g.shown / g.rows, y = b.y + (b.h - h) * g.top / g.max;
-        cv.roundRect(b.x + b.w - 4, y, 4, h, 2, withAlpha(t.text, 0.22));
-    }
+    scrollBar(cv, t, b, g.shown, g.rows, g.top, g.max, o);
 }
 
 /**
@@ -445,12 +446,13 @@ function appList(cv, t, b, o) {
                 cv.roundRect(tx0, cy - th / 2, tw, th, th / 2, on ? GREEN : (t.fill2 || '#3A3D44'));
                 cv.circle(on ? tx0 + tw - th / 2 : tx0 + th / 2, cy, th / 2 - 8 * q, '#ffffff');
             } else if (rb.kind === 'chip') {
-                const ch = (grouped ? 44 : 50) * q;
+                const ch = (grouped ? 54 : 56) * q;
                 chip(cv, rb.arg, re, cy - ch / 2, ch, C(t, it.chipColor, BLUE), it.chipDot, true, !!it.chipAct, t.dim);
             }
         }
     });
     cv.noclip();
+    scrollBar(cv, t, b, v.n, v.all.length, v.top, v.max, o);
     if (!v.all.length && o.empty) mid(cv, W.fit(cv, o.empty, b.w, ts), b.x + b.w / 2, b.y + b.h / 2, ts, t.dim, { align: 'center' });
 }
 
@@ -476,8 +478,8 @@ function appCards(cv, t, b, o) {
         // ID7 cards never let the title collide with the accent or status.
         scocCard(cv, x, y, w, h, r);
         cv.roundRect(x + 1, y + 12, 3, h - 24, 1.5, withAlpha(stateC, 0.9));
-        const iconS = Math.min(compactCard ? 56 : 76, h * (compactCard ? 0.7 : 0.42), w * 0.22);
-        const ix = x + 16, iy = y + (h - iconS) / 2 - (compactCard ? 0 : 7);
+        const iconS = Math.min(compactCard ? 56 : 64, h * (compactCard ? 0.7 : 0.62), w * 0.22);
+        const ix = x + 16, iy = y + (h - iconS) / 2;
         if (it.icon || it.vicon || it.colors || it.letter) appIcon(cv, t, it, ix, iy, iconS, '#0F1218');
         else {
             cv.roundRect(ix, iy, iconS, iconS, 11, '#1B1D22');
@@ -514,7 +516,7 @@ function appCards(cv, t, b, o) {
         // Status lives in a restrained lower-right rail. Installed items get a
         // green confirmation mark; updates and exceptional states keep their action chip.
         if (statusBox) {
-            const edge = x + w - 14, ch = Math.min(34, h * (compactCard ? 0.46 : 0.38));
+            const edge = x + w - 14, ch = Math.min(42, h * (compactCard ? 0.46 : 0.4));
             if (progress) {
                 statePill(cv, t, { sub: statusBox.arg, progress: it.progress, subColor: 'dim' }, edge,
                     y + h - ch - 8, ch, Math.min(w * 0.36, Math.max(100, cv.textWidth(statusBox.arg, 16) + 32)), 16, 'right');
