@@ -1042,7 +1042,7 @@ func (u *updater) refresh(force bool) {
 			u.lastBounceAt = b
 		}
 		u.ownApps, u.tilesHidden = nil, nil
-		u.appUID, u.startTypes = map[string]int{}, map[string]string{}
+		u.appUID, u.startTypes, u.startRunning = map[string]int{}, map[string]string{}, map[string]string{}
 		for _, x := range arr(st["components"]) {
 			c := obj(x)
 			if c != nil && c["kind"] == "app" && contains(u.own, str(c, "id")) {
@@ -1050,6 +1050,12 @@ func (u *updater) refresh(force bool) {
 				u.appUID[str(c, "id")] = int(numOf(c["uid"]))
 				if t := str(c, "start_type"); t != "" {
 					u.startTypes[str(c, "id")] = t
+				}
+				// a deploy tool before 1.0.2 names the listed type alone
+				if t := str(c, "start_type_running"); t != "" {
+					u.startRunning[str(c, "id")] = t
+				} else if t := str(c, "start_type"); t != "" {
+					u.startRunning[str(c, "id")] = t
 				}
 				if c["tile_visible"] == false && c["tile_withheld"] != true {
 					u.tilesHidden = append(u.tilesHidden, str(c, "id"))

@@ -648,7 +648,8 @@ function hmiOf(m) {
 
 /* Running now: the apps of ours that run (the updater's apps-running,
  * m.running), each with the memory it holds; Stop for one the app
- * manager does not start again by itself. */
+ * manager does not start again by itself; the updater's refusal of a Stop
+ * (m.runningNote) in the status line. */
 function memSize(kb) {
     return storageSize(kb * 1024);
 }
@@ -664,7 +665,8 @@ function runningView(m) {
             chipAct: a.stoppable ? { do: 'app-stop', id: a.id } : null });
     });
     return {
-        status: { text: r ? tr("{0} free of {1}", memSize(r.memory.availableKB), memSize(r.memory.totalKB)) : tr("Checking"), color: DIM },
+        status: m.runningNote ? { text: m.runningNote, color: AMBER }
+            : { text: r ? tr("{0} free of {1}", memSize(r.memory.availableKB), memSize(r.memory.totalKB)) : tr("Checking"), color: DIM },
         listPanel: { hidden: false },
         list: { items, empty: r ? tr("None") : '' }
     };

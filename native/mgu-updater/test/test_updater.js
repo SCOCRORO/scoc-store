@@ -4715,9 +4715,14 @@ function testRunning() {
     installed('robertn_store', '0.9.0', 12480);
     installed('run_app', '1.0.0', 12481);
     installed('auto_app', '1.0.0', 12482);
+    installed('stubborn_app', '1.0.0', 12483);
+    installed('switched_app', '1.0.0', 12484);
     fs.writeFileSync(`${deployLog}.starttypes`, JSON.stringify({ auto_app: 'autostart' }));
+    // switched_app: listed manually, the app manager still runs it autostart (until the next start)
+    fs.writeFileSync(`${deployLog}.startrunning`, JSON.stringify({ switched_app: 'autostart' }));
     publish(cat, [entry(appTgz(cat, 'robertn_store', '0.9.0'), 'app', 'Store'), entry(appTgz(cat, 'run_app', '1.0.0'), 'app', 'Run'),
-        entry(appTgz(cat, 'auto_app', '1.0.0'), 'app', 'Auto'), entry(toolKit(cat, 'mgu-deploy', '0.6.0', {}), 'tool', 'Deploy tool'),
+        entry(appTgz(cat, 'auto_app', '1.0.0'), 'app', 'Auto'), entry(appTgz(cat, 'stubborn_app', '1.0.0'), 'app', 'Stubborn'),
+        entry(appTgz(cat, 'switched_app', '1.0.0'), 'app', 'Switched'), entry(toolKit(cat, 'mgu-deploy', '0.6.0', {}), 'tool', 'Deploy tool'),
         entry(toolKit(cat, 'mgu-updater', '0.8.0', {}), 'tool', 'Updater')].map((e) => Object.assign(e, { mguHmi: ['ID7', 'ID8'] })), { schema: 2 });
     const sources = path.join(M, 'sources.json');
     fs.writeFileSync(sources, JSON.stringify({ schema: 1, sources: [{ id: 'mgu-store', type: 'file', path: cat, builtin: true }] }));
@@ -4735,8 +4740,11 @@ function testRunning() {
     const u = new Updater(conf);
     const comp = (id) => u.state().components.find((c) => c.id === id) || {};
     const run = (uid) => cp.spawn('sleep', ['60'], { uid, gid: uid, stdio: 'ignore' });
-    const procs = [run(12480), run(12481), run(12482)];
+    // stubborn_app ignores SIGTERM
+    const stubborn = cp.spawn('sh', ['-c', 'trap "" TERM; exec sleep 60'], { uid: 12483, gid: 12483, stdio: 'ignore' });
+    const procs = [run(12480), run(12481), run(12482), stubborn, run(12484)];
     const exited = new Promise((resolve) => procs[1].on('exit', (code, signal) => resolve(signal)));
+    const killed = new Promise((resolve) => stubborn.on('exit', (code, signal) => resolve(signal)));
     const done = () => {
         procs.forEach((p) => { try { p.kill('SIGKILL'); } catch (e) { /* gone */ } });
         u.server.close();
@@ -4752,9 +4760,11 @@ function testRunning() {
         .then((r) => {
             const app = (id) => (r.apps || []).find((a) => a.id === id) || {};
             ok('running: each app of ours that runs, its memory and start type; Stop for one started when opened',
-                r.type === 'apps-running' && r.apps.length === 3 && app('run_app').memoryKB > 0 && app('run_app').startType === 'manually' &&
+                r.type === 'apps-running' && r.apps.length === 5 && app('run_app').memoryKB > 0 && app('run_app').startType === 'manually' &&
                 app('run_app').stoppable === true && app('auto_app').startType === 'autostart' && app('auto_app').stoppable === false &&
                 app('robertn_store').stoppable === false && r.memory.totalKB > 0 && r.memory.availableKB > 0, JSON.stringify(r));
+            ok('running: no Stop for an app the app manager runs autostart until the next start, whatever it is listed as now',
+                app('switched_app').startType === 'manually' && app('switched_app').stoppable === false, JSON.stringify(app('switched_app')));
             return Promise.all(['robertn_store', 'auto_app'].map((id) => ask(conf.socket, { op: 'app-stop', id, secret: u.secret })));
         })
         .then((errs) => {
@@ -4765,6 +4775,11 @@ function testRunning() {
         .then((err) => Promise.race([exited, sleep(5000).then(() => 'still running')]).then((sig) => [err, sig]))
         .then(([err, sig]) => {
             ok('running: Stop sends the app\'s processes SIGTERM', err === null && sig === 'SIGTERM', `${err} ${sig}`);
+            return ask(conf.socket, { op: 'app-stop', id: 'stubborn_app', secret: u.secret })
+                .then((e) => Promise.race([killed, sleep(8000).then(() => 'still running')]).then((s) => [e, s]));
+        })
+        .then(([err, sig]) => {
+            ok('running: an app still running 3 s after SIGTERM gets SIGKILL', err === null && sig === 'SIGKILL', `${err} ${sig}`);
             ok('start type: an installed app of ours has its start type in its state', comp('run_app').startType === 'manually' &&
                 comp('auto_app').startType === 'autostart', JSON.stringify([comp('run_app'), comp('auto_app')]));
             return ask(conf.socket, { op: 'start-type', id: 'run_app', type: 'boot', secret: u.secret });

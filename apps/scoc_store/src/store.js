@@ -437,6 +437,7 @@ class Store extends OnlineApp {
         // Running now's apps, while the page is open (_pollRunning)
         this._running = null;
         this._runningTimer = null;
+        this._runningNote = null;           // the updater's refusal of the last Stop
         this._client.on('apps-running', (r) => {
             this._running = { apps: Array.isArray(r.apps) ? r.apps : [], memory: r.memory || {} };
             this._render();
@@ -498,6 +499,9 @@ class Store extends OnlineApp {
                 this._probed({ type: 'probe', repo: this._pick.repo, status: 'refused', error: String(msg) });
             } else if (UPLINK_OPS.indexOf(forOp) >= 0) {
                 this._uplinkNote = { text: String(msg), wifi: forOp.startsWith('wifi-') };
+                this._render();
+            } else if (forOp === 'app-stop') {
+                this._runningNote = String(msg);
                 this._render();
             } else if (forOp === 'uninstall') {
                 // the component that needs it, by the untranslated title the updater names it with
@@ -1022,7 +1026,7 @@ class Store extends OnlineApp {
             pick: this._pick && { repo: this._pick.repo, probe: this._pick.probe, query: this._pick.query,
                 selected: this._pick.selected, searchError: this._pick.searchError, tokenNote: !!this._pick.tokenNote },
             uplinkNote: this._uplinkNote && this._uplinkNote.text, dnsNote: this._dnsNote, proxyNote: this._proxyNote, removeNote: this._removeNote,
-            codeNote: this._codeNote, running: this._running, language: i18n.language() };
+            codeNote: this._codeNote, running: this._running, runningNote: this._runningNote, language: i18n.language() };
     }
 
     /* A press on the drawn screens (src/store_ui.js acts). */
@@ -1117,6 +1121,7 @@ class Store extends OnlineApp {
             break;
         }
         case 'app-stop':
+            this._runningNote = null;
             this._privileged({ op: 'app-stop', id: act.id });
             // the list again soon after, while Running now is open
             setTimeout(() => this._runningTimer && this._askRunning(), RUNNING_AFTER_STOP_MS);
@@ -2429,6 +2434,7 @@ class Store extends OnlineApp {
         } else if (!on && this._runningTimer) {
             clearInterval(this._runningTimer);
             this._runningTimer = null;
+            this._runningNote = null;
         }
     }
 

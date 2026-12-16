@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strconv"
 	"syscall"
+	"time"
 )
 
 var vmRSSRe = regexp.MustCompile(`(?m)^VmRSS:\s+(\d+) kB`)
@@ -73,8 +74,8 @@ func (u *updater) stoppable(id string) string {
 		return id + " is not an installed app of ours"
 	case id == u.conf["store_app"]:
 		return id + " is this Store"
-	case u.startTypes[id] == "autostart":
-		return id + " starts with the head unit: the app manager starts it again"
+	case u.startRunning[id] == "autostart":
+		return id + " starts with the head unit until its next start: the app manager starts it again"
 	}
 	return ""
 }
@@ -110,8 +111,12 @@ func (u *updater) appsRunning(reply replyFn) any {
 	return answeredLater
 }
 
-// appStop: the app's processes sent SIGTERM; the app manager starts it
-// again when it is opened. Locked.
+// stopGrace: how long an app has to end on SIGTERM before SIGKILL ends it.
+const stopGrace = 3 * time.Second
+
+// appStop: the app's processes sent SIGTERM, and SIGKILL those still
+// running stopGrace later; the app manager starts it again when it is
+// opened. Locked.
 func (u *updater) appStop(id string) any {
 	if why := u.stoppable(id); why != "" {
 		return why
@@ -127,7 +132,31 @@ func (u *updater) appStop(id string) any {
 		}
 	}
 	u.log(fmt.Sprintf("%s: stopped (%d processes)", id, len(pids[uid])))
+	sent := pids[uid]
+	go func() {
+		defer logPanic("app-stop")
+		time.Sleep(stopGrace)
+		left, _ := uidProcs(confOr(u.conf, "proc", "/proc"), map[int]bool{uid: true})
+		killed := 0
+		for _, pid := range left[uid] {
+			if containsInt(sent, pid) && syscall.Kill(pid, syscall.SIGKILL) == nil {
+				killed++
+			}
+		}
+		if killed > 0 {
+			u.locked(func() { u.log(fmt.Sprintf("%s: %d processes still running after SIGTERM: killed", id, killed)) })
+		}
+	}()
 	return nil
+}
+
+func containsInt(list []int, v int) bool {
+	for _, x := range list {
+		if x == v {
+			return true
+		}
+	}
+	return false
 }
 
 // requestStartType: the start type queued for the deploy tool. Locked.

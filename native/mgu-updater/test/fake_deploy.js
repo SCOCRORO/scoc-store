@@ -210,6 +210,7 @@ function apps() {
             const p = JSON.parse(fs.readFileSync(path.join(process.env.OAP_ROOT, `oap_${uid}`, 'source', 'package.json'), 'utf8'));
             return { id: p.name, kind: 'app', version: p.version, uid, previous: readPrevious()[p.name] || null,
                 start_type: readOr('starttypes', {})[p.name] || 'manually',
+                start_type_running: readOr('startrunning', {})[p.name] || readOr('starttypes', {})[p.name] || 'manually',
                 tile_visible: [false, 'withheld'].indexOf(readOr('tiles', {})[p.name]) < 0, tile_withheld: readOr('tiles', {})[p.name] === 'withheld' };
         } catch (e) {
             return null;

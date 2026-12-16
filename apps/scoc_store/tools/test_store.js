@@ -1568,6 +1568,29 @@ function runDrawn() {
         eq([dropped.slice(d2).sort(), drawn.timing.timer], [ahead, null], 'hidden: the drag\'s layers dropped and timing paused');
         drawn.suspend(false);
         eq(!!drawn.timing.timer, true, 'shown again: timing restarted');
+        // a finger on Running now's Stop and on an app page's Starts with the car: each sends its request
+        if (HMI === 'ID7') {
+            app._client.emit('state', Object.assign({}, st, { components: st.components.map((c) => (c.id === 'doom'
+                ? Object.assign({}, c, { startType: 'manually' }) : c)) }));
+            app._client.emit('apps-running', { type: 'apps-running', apps: [{ id: 'doom', memoryKB: 2048, startType: 'manually', stoppable: true }],
+                memory: { totalKB: 4096, availableKB: 1024 } });
+            drawn.push({ name: 'running' });
+            reset();
+            tap('Stop');
+            eq(sent.map(secretless).filter((r) => r.op !== 'apps-running'), [{ op: 'app-stop', id: 'doom' }], 'a finger on Stop stops the app');
+            app._client.emit('reply-error', 'doom starts with the head unit until its next start: the app manager starts it again', 'app-stop');
+            eq(app._drawnModel().runningNote, 'doom starts with the head unit until its next start: the app manager starts it again',
+                'the updater\'s refusal of Stop on the page');
+            app._pollRunning(false);
+            eq(app._drawnModel().runningNote, null, 'and gone once the page closes');
+            drawn.pop();
+            drawn.push({ name: 'app', id: 'doom' });
+            reset();
+            tap('Starts with the car');
+            eq(sent.map(secretless), [{ op: 'start-type', id: 'doom', type: 'autostart' }], 'a finger on Starts with the car sets it');
+            drawn.pop();
+            app._client.emit('state', st);
+        }
         // BACK (the HMI's focus back on the page below) ends a touch on the page left
         drawn.push({ name: 'app', id: 'doom' });
         gpu.emit('touch', 'down', 300, 300);

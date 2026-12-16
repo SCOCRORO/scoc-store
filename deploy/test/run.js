@@ -851,6 +851,14 @@ function testApps() {
         chose.status === 0 && custom().other_app['-appStartType'] === 'autostart' &&
         root.state().pending_reboot.some((p) => p.id === 'other_app') &&
         root.status().components.find((c) => c.id === 'other_app').start_type === 'autostart', `${chose.out}\n${JSON.stringify(custom())}`);
+    const runs = () => root.status().components.find((c) => c.id === 'other_app').start_type_running;
+    check('start-type: until then the app manager runs the app manually', runs() === 'manually', JSON.stringify(root.status().components));
+    const undo = root.run(['start-type', 'other_app', 'manually', '--yes']);
+    const startPending = () => root.state().pending_reboot.some((p) => p.id === 'other_app' && /start type/.test(p.reason));
+    check('start-type: back to the type the app manager runs: no restart pending', undo.status === 0 && !startPending() &&
+        /as the head unit runs it/.test(undo.out) && custom().other_app['-appStartType'] === 'manually', `${undo.out}\n${JSON.stringify(root.state().pending_reboot)}`);
+    const again = root.run(['start-type', 'other_app', 'autostart', '--yes']);
+    check('start-type: and autostart again: pending again', again.status === 0 && startPending() && runs() === 'manually', again.out);
     root.run(['install', '--artifact', appArtifact('other_app', '1.3.0', true), '--yes']);
     check('start-type: an update naming no start type keeps the owner\'s choice',
         custom().other_app['-appStartType'] === 'autostart', JSON.stringify(custom()));

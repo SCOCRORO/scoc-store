@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `start-type` asks for a restart only for a type other than the one the running app manager runs the app with (it
+  reads custom_apps.json at its start), and takes the pending restart back when the choice returns to it; `status
+  --json` gives each app's `start_type_running` beside its listed `start_type`.
 - `start-type <id> <autostart|manually>` (iDrive 7): whether an app of ours starts with the head unit or when it is
   opened, from the next start; the choice is kept over the package's `mguAppStartType` when it updates. `status --json`
   gives each app's `start_type`.

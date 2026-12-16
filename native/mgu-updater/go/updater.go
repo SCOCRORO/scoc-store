@@ -224,6 +224,7 @@ type updater struct {
 	lastBounceAt      any
 	ownApps           []string
 	appUID            map[string]int
+	startRunning      map[string]string // the start type the app manager runs each app with
 	startTypes        map[string]string
 	tilesHidden       []string
 	own               []string

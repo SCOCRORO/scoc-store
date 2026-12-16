@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Stop goes by the start type the app manager runs an app with (the deploy tool's `start_type_running`, else its
+  `start_type`): no Stop for an app it starts again until the next start of the head unit. An app still running 3 s
+  after SIGTERM gets SIGKILL.
 - Running now: `apps-running` (the apps of ours that run, the memory each holds, its start type), `app-stop` and
   `start-type` (iDrive 7, the deploy tool's); an installed app's `startType` in the state. Requires the deploy tool with
   `start-type`.

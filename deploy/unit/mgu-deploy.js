@@ -4957,6 +4957,26 @@ function startTypeOf(a) {
     var s = readJsonOrNull(STATE_FILE), chosen = s && s.start_types && s.start_types[a.id];
     return START_TYPES.indexOf(chosen) >= 0 ? chosen : a.pkg.mguAppStartType || 'manually';
 }
+/* The start types of custom_apps.json, by app id. */
+function listedStartTypes() {
+    var c = readCustomApps(), out = {};
+    Object.keys(c).forEach(function (id) {
+        if (c[id] && START_TYPES.indexOf(c[id]['-appStartType']) >= 0) out[id] = c[id]['-appStartType'];
+    });
+    return out;
+}
+/* The start types the running app manager read at its start:
+ * state.start_loaded ({ manager: its pid and start, types }), taken before
+ * the first start-type change under that manager; null once another manager
+ * runs (it read custom_apps.json as it is) or while none runs. */
+function managerKey() {
+    var m = managerStart();
+    return m ? m.pid + ':' + m.started : null;
+}
+function loadedStartTypes(state) {
+    var l = state.start_loaded, key = managerKey();
+    return l && key && l.manager === key && l.types && typeof l.types === 'object' ? l.types : null;
+}
 
 function filesOwnedBy(uid) {
     if (FAKE) return null;
@@ -9246,7 +9266,9 @@ function collectStatusNow(state) {
         var k = id + ':' + reason;
         if (!seen[k]) { seen[k] = true; pending.push({ id: id, reason: reason }); }
     }
-    state.pending_reboot.forEach(function (p) { pend(p.id, p.reason); });
+    var loadedTypes = isId8() ? null : loadedStartTypes(state);
+    // a start type the running manager already runs with is no restart's to wait for
+    state.pending_reboot.forEach(function (p) { if (p.reason !== PENDING_START_TYPE || loadedTypes) pend(p.id, p.reason); });
     readPending().forEach(function (c) { pend(c.id, c.action === 'install' ? ID8_INSTALLS : ID8_REMOVES); });
     readRecover().forEach(function (r) { pend(r.id, ID8_RECOVERS); });
     var tools = installedTools(), names = [];
@@ -9275,6 +9297,9 @@ function collectStatusNow(state) {
         components.push({ id: app.id, kind: 'app', version: app.version, uid: app.uid,
             installationSource: app.installationSource, running: appRunning(app.uid),
             start_type: listed && START_TYPES.indexOf(listed['-appStartType']) >= 0 ? listed['-appStartType'] : null,
+            // the start type the running app manager treats the app by
+            start_type_running: listed && START_TYPES.indexOf(listed['-appStartType']) >= 0
+                ? loadedTypes && loadedTypes[app.id] || listed['-appStartType'] : null,
             tile_provisioned: tile.provisioned, tile_fallback: tile.fallback, tile_visible: tile.visible, tile_withheld: tile.withheld,
             previous: backInPlace ? (keptPrevious(app.id, app.version) || {}).version || null : null,
             stale: appStale(app) });
@@ -11252,16 +11277,24 @@ function cmdStartType(args) {
     if (isId8()) throw refuse('start-type is for iDrive 7: on iDrive 8 the das files list our apps');
     var c = readCustomApps();
     if (!c[id] || !readJsonOrNull(appEntryFile(id))) throw refuse(id + ': not an app of ours that is installed');
-    var state = loadState(), was = c[id]['-appStartType'];
+    var state = loadState(), was = c[id]['-appStartType'], loaded = loadedStartTypes(state);
+    if (!loaded) {
+        loaded = listedStartTypes();
+        var key = managerKey();
+        if (key) state.start_loaded = { manager: key, types: loaded };
+    }
     state.start_types = Object.assign({}, state.start_types);
     state.start_types[id] = type;
     if (was !== type) {
         c[id] = Object.assign({}, c[id], { '-appStartType': type });
         if (!writeCustomApps(c)) throw fail(customAppsFile() + ' is not written: the app manager has no data folder');
-        addPending(state, id, PENDING_START_TYPE);
     }
+    // a restart only for a type other than the one the app manager runs the app with
+    var runs = loaded[id] || was;
+    state.pending_reboot = state.pending_reboot.filter(function (p) { return p.id !== id || p.reason !== PENDING_START_TYPE; });
+    if (type !== runs) addPending(state, id, PENDING_START_TYPE);
     saveState(state);
-    say(id + ': ' + type + (was !== type ? ' from the next start of the head unit' : ', as it was'));
+    say(id + ': ' + type + (type !== runs ? ' from the next start of the head unit' : ', as the head unit runs it'));
     return 0;
 }
 function cmdFallback(args) {
