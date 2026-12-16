@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- iDrive 7: the buttons on the driver's side (left): an app's page has its actions down the left beside the
+  description, Wi-Fi its panel left of the networks, Store and Installed Restart now then Update all, Settings Check
+  now then Add source; Restart head unit stays at the far right.
 - iDrive 7, for touch: the pages use the screen's whole width; Settings has Access down the left and the sources
   down the right, each to the bottom bar, the head unit beside the title and Add source with Check now; cards about
   half as tall again, with larger icons, titles and state labels; larger page buttons, Back and Access rows; lists show a scroll bar while they hold more than they show.

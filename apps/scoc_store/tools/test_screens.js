@@ -124,7 +124,8 @@ f = frame(fixture.model({}, many), { textScale: 1, focus: -1, scroll: half, layo
 const g = f.regions.find((r) => r.key === 'store.grid');
 eq(f.items[T].y, g.y - g.step / 2, 'the first row half scrolled out');
 eq(hit(f.items, f.items[T].x + 5, g.y + 5), T, 'its shown half takes a tap');
-eq(hit(f.items, f.items[T].x + 5, f.items[T].y + 5), -1, 'the hidden half of a scrolled row does not take a tap');
+eq(hit(f.items, f.items[T].x + 5, g.y - 3), -1, 'the hidden half of a scrolled row does not take a tap');
+ok(hit(f.items, f.items[T].x + 5, f.items[T].y + 5) !== T, 'nor its top, under the page\'s buttons');
 ok(g.max > 0, 'the three-column catalogue scrolls beyond the visible viewport');
 ok(Number.isInteger(g.max) && g.max > 0, 'the discovery shelf scrolls by complete card rows');
 
@@ -481,7 +482,7 @@ ok(!screen('settings', {}, { capacity: undefined }).values.access.items.some((r)
 
 // Settings: the page's buttons, Access, the sources, the unit; no restart while busy
 f = screen('settings');
-eq(f.labels.slice(5), ['Add source', 'Check now', 'Wi-Fi', 'Accounts', 'Preferred connection', 'Proxy', 'Phone access',
+eq(f.labels.slice(5), ['Check now', 'Add source', 'Wi-Fi', 'Accounts', 'Preferred connection', 'Proxy', 'Phone access',
     'robertnisipeanu/mgu-store', 'cauliflower/idrive7-apps', 'IterioDev/car-apps', 'USB STICK']);
 eq(text(f, 'unit'), 'iDrive 7 · BMW MGU P18_23w44.2-1-3 mgu-high');
 // iDrive 8: the Access label clears the Access card and header buttons in every language, and the head unit card
@@ -607,11 +608,14 @@ Object.keys(UNITS).forEach((unit) => {
     const both = at('installed-restart');
     const [all, now] = [item(both, 'Update all (3)'), item(both, 'Restart now')];
     eq([now.w, now.h, now.y], [all.w, all.h, all.y], `${unit} Installed: Restart now as wide, high and placed as Update all`);
-    ok(all.x + all.w < now.x, `${unit} Installed: Update all, then Restart now, side by side`);
+    const driver = unit !== 'iDrive 8';     // iDrive 7: the actions on the driver's side, Restart now first
+    const [first, second] = driver ? [now, all] : [all, now];
+    ok(first.x + first.w < second.x, `${unit} Installed: ${driver ? 'Restart now, then Update all' : 'Update all, then Restart now'}, side by side`);
     eq(item(at('installed-restart', { components: idle.components.map((c) => Object.assign({}, c, { status: 'installed' })) }), 'Restart now').x,
         now.x, `${unit} Installed: Restart now alone where it is beside Update all`);
-    eq(item(at('installed-restart', restarted), 'Update all (3)').x + all.w, now.x + now.w,
-        `${unit} Installed: Update all alone at the right edge`);
+    const alone = item(at('installed-restart', restarted), 'Update all (3)');
+    if (driver) eq(alone.x, now.x, `${unit} Installed: Update all alone in Restart now's place`);
+    else eq(alone.x + all.w, now.x + now.w, `${unit} Installed: Update all alone at the right edge`);
     const st = at('store-restart');
     const filters = item(st, 'For you');
     ok(item(st, 'Restart now').y > filters.y, `${unit} Store: Restart now below the category rail`);

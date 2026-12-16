@@ -83,19 +83,21 @@ function compact(BOX_W, H) {
         el('brandLogo', 'logo', 14, 8, 180, 50, { color: 'text' }),
         text('brandLabel', 14, 54, 180, 20, 'STORE', 14, 'bold', DIM),
         el('filter', 'tabs', 430, 10, W - 450, 62, { items: 'For you,New,Apps,Tools,Updates', sel: 0, style: 'underline', size: 19 }),
-        text('shelfTitle', 14, 92, 940, 48, 'Discover apps for your BMW', 34, 'bold'),
-        text('shelfSubtitle', 14, 136, 1100, 32, 'Explore apps, upgrades and tools for your iDrive', 18, 'label', DIM),
+        // the page's buttons on the driver's side (the left), the shelf's title at the far end
+        text('shelfTitle', X + 740, 92, R - X - 740, 48, 'Discover apps for your BMW', 34, 'bold', TEXT, { align: 'right' }),
+        text('shelfSubtitle', X + 740, 136, R - X - 740, 32, 'Explore apps, upgrades and tools for your iDrive', 18, 'label', DIM,
+            { align: 'right' }),
         el('bindingRule', 'rect', 242, 0, 4, H, { color: 'accent', radius: 0, hidden: true }),
         el('readinessBar', 'rect', 266, 26, W - 266 - 34, 76, { color: 'panel', radius: 10, hidden: true }),
         el('readinessPunch', 'rect', 286, 46, 24, 24, { color: 'accent', radius: 12, hidden: true }),
         text('readinessTitle', 308, 38, 380, 40, '', 24, 'bold', TEXT, { hidden: true }),
-        button('updateAll', W - 760, 96, 340, 64, 'Update all ({0})', 'primary', 23,
+        button('updateAll', X, 96, 340, 64, 'Update all ({0})', 'primary', 23,
             { vicon: 'arrowDown', color: RED }),
         button('searchBtn', W - 480, 34, 180, 46, 'Search', 'outline', 17, { hidden: true }),
-        button('restartBtn', W - 400, 96, 340, 64, 'Restart now', 'primary', 23,
-            { vicon: 'refresh', color: RED }),
-        button('safeModeOff', W - 400, 96, 340, 64, 'Leave safe mode', 'primary', 20,
-            { vicon: 'unlock', color: RED, hidden: true }),
+        button('restartBtn', X, 96, 340, 64, 'Restart now', 'primary', 23,
+            { vicon: 'refresh', color: RED, shift: { updateAll: [356, 0] } }),
+        button('safeModeOff', X, 96, 340, 64, 'Leave safe mode', 'primary', 20,
+            { vicon: 'unlock', color: RED, hidden: true, shift: { updateAll: [356, 0] } }),
         text('searchStatus', 14, 176, W - 40, 28, '', 16, 'label', BLUE),
         el('hero', 'hero', X, 205, CW, 1, { hidden: true }),
         el('chartPanel', 'rect', X - 4, 205, CW + 4, 320, { color: 'none', radius: 18, hidden: true }),
@@ -124,13 +126,15 @@ function compact(BOX_W, H) {
 
     // Installed: Apps or Tools (instTabs), one list of tall cards down to the bottom bar
     const INST_Y = HEAD + 58;
+    const INST_BTN_X = 1120;
     const installed = screen('installed', 1, [
         el('brandLogo', 'logo', 14, 8, 180, 50, { color: 'text' }),
         text('brandLabel', 14, 54, 180, 20, 'STORE', 14, 'bold', DIM),
         title('Installed', 430),
-        after('subtitle', X + 240, CW - 240 - 380),
-        button('updateAll', R - HB_W, M + 2, HB_W, HB_H, '', 'primary', 26, { vicon: 'arrowDown', color: RED }),
-        restartNow(R - HB_W, { updateAll: [-HB_W - 16, 0], subtitle: [0, -HB_W - 16] }),
+        // the page's buttons on the driver's side, after the title
+        after('subtitle', X + 240, INST_BTN_X - 20 - (X + 240)),
+        button('updateAll', INST_BTN_X, M + 2, HB_W, HB_H, '', 'primary', 26, { vicon: 'arrowDown', color: RED }),
+        restartNow(INST_BTN_X, { updateAll: [HB_W + 16, 0] }),
         el('instTabs', 'tabs', X, HEAD - 2, 640, 62, { items: 'Apps,Tools', sel: 0, style: 'underline', size: 25 }),
         // the design's section labels and second list, unused here
         text('appsLabel', X, INST_Y, 10, 10, 'APPS', 19, 'bold', TEXT, { hidden: true }),
@@ -152,17 +156,19 @@ function compact(BOX_W, H) {
     const ADD_W = 280;
     const CHK_W = 270;
     const RST_W = 340;
-    const BTNS_X = R - RST_W - CHK_W - ADD_W - 28;
+    // Check now and Add source on the driver's side, after the title; Restart head unit at the far end
+    const BTNS_X = 700;
     const COL_Y = HEAD + 40;
     const settings = screen('settings', 3, [
         el('brandLogo', 'logo', 14, 8, 180, 50, { color: 'text' }),
         text('brandLabel', 14, 54, 180, 20, 'STORE', 14, 'bold', DIM),
         text('title', 430, M + 7, 620, 56, 'Settings', 46, 'bold'),
-        text('note', 680, M + 8, BTNS_X - 20 - 680, 56, '', 19, 'label', AMBER, { wrap: true }),
+        text('note', BTNS_X + CHK_W + ADD_W + 48, M + 8, R - RST_W - 20 - (BTNS_X + CHK_W + ADD_W + 48), 56, '', 19, 'label', AMBER,
+            { wrap: true }),
         el('unitPanel', 'rect', X, M, 10, 10, { color: 'none', hidden: true }),
         text('unitLabel', X, M, 10, 10, 'HEAD UNIT', 19, 'bold', TEXT, { hidden: true }),
-        button('addRepo', BTNS_X, M, ADD_W, SET_BTN_H, 'Add source', 'tinted', 26, { vicon: 'plus', color: RED }),
-        button('checkNow', R - RST_W - 14 - CHK_W, M, CHK_W, SET_BTN_H, 'Check now', 'outline', 26, { vicon: 'refresh' }),
+        button('checkNow', BTNS_X, M, CHK_W, SET_BTN_H, 'Check now', 'outline', 26, { vicon: 'refresh' }),
+        button('addRepo', BTNS_X + CHK_W + 14, M, ADD_W, SET_BTN_H, 'Add source', 'tinted', 26, { vicon: 'plus', color: RED }),
         button('restart', R - RST_W, M, RST_W, SET_BTN_H, 'Restart head unit', 'tinted', 26, { vicon: 'power', color: RED }),
         text('connLabel', X + 4, HEAD + 12, 300, 24, 'ACCESS', 19, 'bold', TEXT),
         text('unit', X + 150, HEAD + 12, leftW - 154, 24, '', 18, 'label', DIM, { align: 'right' }),
@@ -176,38 +182,41 @@ function compact(BOX_W, H) {
         el('bottomNav', 'sideNav', X, 554, CW - 6, 90, { items: NAV_ITEMS, sel: 4, style: 'bottom' })
     ]);
 
+    // a page's actions in a panel on the driver's side (the left), its content beside it
     const PW = 470;
-    const px = R - PW;
-    const lw = px - X - 24;
+    const px = X;
+    const cx = X + PW + 24;
+    const lw = R - cx;
     const ix = X + 216;
-    const APP_PAN_H = 382;
-    const appSecondaryY = M + APP_PAN_H - 18 - BTN_H;
+    const PT = M + 168;
+    const PH = B - PT;
+    const appSecondaryY = PT + PH - 18 - BTN_H;
     const appPrimaryY = appSecondaryY - 12 - BTN_H;
     const INFO_H = 196;
     const app = screen('app', 0, [
         back(),
         el('icon', 'appIcon', X + 76, M, 120, 120, { vicon: '', colors: '#171A21,#111317' }),
-        text('name', ix, M + 18, lw - 216, 58, '', 54, 'bold'),
-        text('author', ix, M + 80, lw - 216, 28, '', 24, 'label', DIM),
-        el('facts', 'chips', ix, M + 116, lw - 216, 42, { items: '' }),
-        el('infoPanel', 'rect', X, M + 168, lw, INFO_H, { glass: true, radius: 24 }),
-        el('errorPanel', 'rect', X, M + 168, lw, INFO_H, { glass: true, radius: 24, hidden: true }),
-        el('errorAccent', 'rect', X + 24, M + 168, lw - 48, 3, { color: RED, radius: 2, hidden: true }),
-        text('desc', X + 24, M + 190, lw - 48, INFO_H - 42, '', 26, 'label', TEXT, { wrap: true }),
-        text('problem', X + 4, M + 168 + INFO_H + 14, lw - 8, 90, '', 25, 'label', AMBER, { wrap: true }),
+        text('name', ix, M + 18, R - ix, 58, '', 54, 'bold'),
+        text('author', ix, M + 80, R - ix, 28, '', 24, 'label', DIM),
+        el('facts', 'chips', ix, M + 116, R - ix, 42, { items: '' }),
+        el('infoPanel', 'rect', cx, PT, lw, INFO_H, { glass: true, radius: 24 }),
+        el('errorPanel', 'rect', cx, PT, lw, INFO_H, { glass: true, radius: 24, hidden: true }),
+        el('errorAccent', 'rect', cx + 24, PT, lw - 48, 3, { color: RED, radius: 2, hidden: true }),
+        text('desc', cx + 24, PT + 22, lw - 48, INFO_H - 42, '', 26, 'label', TEXT, { wrap: true }),
+        text('problem', cx + 4, PT + INFO_H + 14, lw - 8, 90, '', 25, 'label', AMBER, { wrap: true }),
         // Start with the car, between the description and the problem, which it moves down
-        el('startPanel', 'rect', X, M + 168 + INFO_H + 14, lw, LIST.rowH + 14, { glass: true, radius: 24, hidden: true }),
-        list('startRow', X + 12, M + 168 + INFO_H + 21, lw - 24, LIST.rowH, { style: 'grouped', hidden: true,
+        el('startPanel', 'rect', cx, PT + INFO_H + 14, lw, LIST.rowH + 14, { glass: true, radius: 24, hidden: true }),
+        list('startRow', cx + 12, PT + INFO_H + 21, lw - 24, LIST.rowH, { style: 'grouped', hidden: true,
             shift: { problem: [0, 0, LIST.rowH + 26, 0] } }),
-        el('panel', 'rect', px, M, PW, APP_PAN_H, { glass: true, radius: 24 }),
-        el('releaseDivider', 'rect', px + 24, M + 112, PW - 48, 1, { color: '#343943', radius: 1 }),
-        text('instLabel', px + 24, M + 40, 200, 26, '', 20, 'label', DIM),
-        text('instValue', px + 24, M + 66, 200, 46, '', 38, 'num'),
-        text('availLabel', px + 236, M + 40, 212, 26, '', 20, 'label', DIM),
-        text('availValue', px + 236, M + 66, 212, 46, '', 38, 'num', BLUE),
-        text('note1', px + 24, M + 124, PW - 48, 28, '', 21, 'label', DIM),
-        text('note2', px + 24, M + 154, PW - 48, 28, '', 21, 'label', DIM),
-        text('note3', px + 24, M + 184, PW - 48, 28, '', 21, 'label', AMBER),
+        el('panel', 'rect', px, PT, PW, PH, { glass: true, radius: 24 }),
+        el('releaseDivider', 'rect', px + 24, PT + 88, PW - 48, 1, { color: '#343943', radius: 1 }),
+        text('instLabel', px + 24, PT + 16, 200, 26, '', 20, 'label', DIM),
+        text('instValue', px + 24, PT + 42, 200, 46, '', 38, 'num'),
+        text('availLabel', px + 236, PT + 16, 212, 26, '', 20, 'label', DIM),
+        text('availValue', px + 236, PT + 42, 212, 46, '', 38, 'num', BLUE),
+        text('note1', px + 24, PT + 98, PW - 48, 28, '', 21, 'label', DIM),
+        text('note2', px + 24, PT + 126, PW - 48, 28, '', 21, 'label', DIM),
+        text('note3', px + 24, PT + 154, PW - 48, 28, '', 21, 'label', AMBER),
         el('progress', 'progress', px + 24, appPrimaryY - 96, PW - 48, 84, { label: '', right: '', sub: '', value: 0, percent: false,
             size: 23, hidden: true }),
         button('primary', px + 24, appPrimaryY, PW - 48, BTN_H, '', 'primary', 27, { vicon: 'arrowDown', color: RED }),
@@ -354,21 +363,21 @@ function compact(BOX_W, H) {
     ]);
 
     const wbY = (k) => B - 16 - (3 - k) * BTN_H - (2 - k) * 12;
-    const wifiW = px - X - 24;
+    const wifiW = lw;
     const NET_Y = HEAD + 10 + LIST.rowH + 20;
     const wifi = screen('wifi', 3, [
         back(),
         title('Wi-Fi', titleX),
-        after('subtitle', titleX + 170, px - titleX - 194),
-        el('allowPanel', 'rect', X, HEAD + 10, wifiW, LIST.rowH + 14, { glass: true, radius: 24 }),
-        list('allow5', X + 12, HEAD + 17, wifiW - 24, LIST.rowH, { style: 'grouped' }),
-        el('netPanel', 'rect', X, NET_Y, wifiW, B - NET_Y, { glass: true, radius: 24 }),
-        list('networks', X + 12, NET_Y + 8, wifiW - 24, B - NET_Y - 16, { style: 'grouped', empty: '' }),
-        el('panel', 'rect', px, M, PW, B - M, { glass: true, radius: 24 }),
-        el('icon', 'appIcon', px + 22, M + 20, 96, 96, { vicon: 'wifi', kind: 'app', colors: '#171A21,#111317' }),
-        text('state', px + 134, M + 30, PW - 154, 36, '', 28, 'bold'),
-        text('info', px + 134, M + 72, PW - 154, 30, '', 23, 'label', DIM),
-        text('note', px + 22, M + 132, PW - 44, wbY(0) - 12 - M - 132, '', 23, 'label', AMBER, { wrap: true }),
+        after('subtitle', titleX + 170, R - titleX - 194),
+        el('allowPanel', 'rect', cx, HEAD + 10, wifiW, LIST.rowH + 14, { glass: true, radius: 24 }),
+        list('allow5', cx + 12, HEAD + 17, wifiW - 24, LIST.rowH, { style: 'grouped' }),
+        el('netPanel', 'rect', cx, NET_Y, wifiW, B - NET_Y, { glass: true, radius: 24 }),
+        list('networks', cx + 12, NET_Y + 8, wifiW - 24, B - NET_Y - 16, { style: 'grouped', empty: '' }),
+        el('panel', 'rect', px, HEAD + 10, PW, B - HEAD - 10, { glass: true, radius: 24 }),
+        el('icon', 'appIcon', px + 22, HEAD + 30, 96, 96, { vicon: 'wifi', kind: 'app', colors: '#171A21,#111317' }),
+        text('state', px + 134, HEAD + 40, PW - 154, 36, '', 28, 'bold'),
+        text('info', px + 134, HEAD + 82, PW - 154, 30, '', 23, 'label', DIM),
+        text('note', px + 22, HEAD + 142, PW - 44, wbY(0) - 12 - HEAD - 142, '', 23, 'label', AMBER, { wrap: true }),
         button('power', px + 22, wbY(0), PW - 44, BTN_H, '', 'outline', 25, { vicon: 'wifi' }),
         button('scan', px + 22, wbY(1), PW - 44, BTN_H, 'Scan', 'outline', 25, { vicon: 'refresh' })
     ]);
