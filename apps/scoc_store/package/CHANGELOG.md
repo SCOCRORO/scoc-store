@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Search also finds a package by its source's repo (owner/name); the Store tab shows the whole catalog again, and on
+  iDrive 7 the speller opens empty.
 - The car's only store: SCOC Store works with the car's updater (mgu-updater, which it requires), on mgu-store's Store
   engine 0.9.60, in its own look.
 - Offers: apps a source sells show on Store as Not owned (or Pending); an offer's page has Scan to buy and Enter licence
