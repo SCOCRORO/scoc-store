@@ -718,8 +718,8 @@ function testShipped() {
         sources: path.join(dir, 'sources.json'), lease: path.join(dir, 'lease.json'), log_file: '' })).state();
     ok('shipped: GitHub sign-in is offered, with the App\'s install page', shippedState.signin === true &&
         JSON.stringify(shippedState.signinApp) === JSON.stringify({ installUrl: 'https://github.com/apps/mgu-store/installations/new' }));
-    ok('shipped: no catalog key and no signing settings',
-        !shipped.some((f) => /\.pem$/.test(f)) && conf.public_key === undefined && conf.catalog === undefined &&
+    ok('shipped: no catalog key and no signing settings, only the root keys',
+        !shipped.some((f) => /\.pem$/.test(f) && !/^keys\/[^/]+\.pem$/.test(f)) && conf.public_key === undefined && conf.catalog === undefined &&
         !fs.readdirSync(ROOT).some((f) => /\.pem$/.test(f)));
     ok('shipped: sources, credentials and the secrets have their places; the service uids are picked on the unit',
         conf.sources === '/var/opt/mgu-updater/sources.json' && conf.credentials_dir === '/var/opt/mgu-updater/credentials' &&
@@ -6063,6 +6063,7 @@ function testFirstStart() {
     ok('default sources: none added while sources.json cannot be read', u.stored.length === 1 &&
         fs.readFileSync(path.join(D, 'sources.json'), 'utf8') === newer && !fs.existsSync(path.join(D, 'state', 'default-sources.json')));
     testDefaultSources();
+    testBuiltinRepo();
     testConversion();
     return Promise.resolve();
 }
@@ -6128,6 +6129,43 @@ function testDefaultSources() {
     u = new Updater(conf());
     ok('default sources: without sources.json, written with the built-in source first', stored().map((s) => `${s.id}:${s.repo}`).join() ===
         'mgu-store:robertnisipeanu/mgu-store,cauliflowermossgrape_idrive7-apps:cauliflowermossgrape/idrive7-apps', JSON.stringify(stored()));
+}
+
+/* A unit whose sources.json another updater wrote, its built-in source on
+ * another repo: the built-in source reads builtin_repo, the other repo stays
+ * a source of its own with what it installed, and a source the owner added
+ * for builtin_repo is the built-in one. */
+function testBuiltinRepo() {
+    const { Updater } = require('./native');
+    const D = path.join(T, 'builtin-repo');
+    mkdirp(path.join(D, 'state'));
+    const file = path.join(D, 'sources.json');
+    const conf = () => ({ state_dir: path.join(D, 'state'), sources: file, credentials_dir: path.join(D, 'cred'),
+        builtin_repo: 'SCOCRORO/scoc-store', deploy_tool: 'mgu-deploy', store_app: 'scoc_store' });
+    const stored = () => JSON.parse(fs.readFileSync(file, 'utf8')).sources;
+    const origins = () => JSON.parse(fs.readFileSync(path.join(D, 'state', 'origins.json'), 'utf8'));
+    fs.writeFileSync(file, JSON.stringify({ schema: 1, sources: [
+        { id: 'mgu-store', type: 'github', repo: 'robertnisipeanu/mgu-store', builtin: true },
+        { id: 'idrive7-apps', type: 'github', repo: 'cauliflowermossgrape/idrive7-apps', channel: 'branch' },
+        { id: 'scocroro_scoc-store', type: 'github', repo: 'SCOCRORO/scoc-store', channel: 'releases' }] }));
+    const was = (source) => ({ source, commit: null, requires: {} });
+    fs.writeFileSync(path.join(D, 'state', 'origins.json'), JSON.stringify({ robertn_store: was('mgu-store'), 'mgu-render': was('mgu-store'),
+        'mgu-updater': was('mgu-store'), 'mgu-deploy': was('mgu-store'), scoc_store: was('scocroro_scoc-store'), draggy: was('idrive7-apps') }));
+    fs.writeFileSync(path.join(D, 'state', 'aliases.json'), JSON.stringify({ 'mgu-store:old_app': 'old_app2' }));
+    let u = new Updater(conf());
+    ok('built-in source: reads builtin_repo; the other repo a source of its own; the owner\'s for builtin_repo is the built-in one',
+        stored().map((s) => `${s.id}:${s.repo}:${!!s.builtin}`).join() ===
+        'mgu-store:SCOCRORO/scoc-store:true,idrive7-apps:cauliflowermossgrape/idrive7-apps:false,robertnisipeanu_mgu-store:robertnisipeanu/mgu-store:false' &&
+        u.stored.length === 3 && u.src.has('robertnisipeanu_mgu-store') && !u.src.has('scocroro_scoc-store'), JSON.stringify(stored()));
+    const o = origins();
+    ok('built-in source: what the other repo installed stays its own; the updater, deploy tool and Store are the built-in source\'s',
+        o.robertn_store.source === 'robertnisipeanu_mgu-store' && o['mgu-render'].source === 'robertnisipeanu_mgu-store' &&
+        o['mgu-updater'].source === 'mgu-store' && o['mgu-deploy'].source === 'mgu-store' && o.scoc_store.source === 'mgu-store' &&
+        o.draggy.source === 'idrive7-apps', JSON.stringify(o));
+    ok('built-in source: aliases follow their source', JSON.parse(fs.readFileSync(path.join(D, 'state', 'aliases.json'), 'utf8'))['robertnisipeanu_mgu-store:old_app'] === 'old_app2');
+    const once = fs.readFileSync(file, 'utf8');
+    u = new Updater(conf());
+    ok('built-in source: moved once', fs.readFileSync(file, 'utf8') === once && u.stored.length === 3);
 }
 
 /* A default source of a repo whose catalog release is read through the API,

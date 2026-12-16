@@ -530,6 +530,9 @@ func under(entry O, id string) O {
 	return e
 }
 
+// mguStoreRepo: mgu-store's repo, the built-in source without builtin_repo.
+const mguStoreRepo = "robertnisipeanu/mgu-store"
+
 func (u *updater) builtin() O {
 	return O{"id": selfSourceID, "type": "github", "repo": confOr(u.conf, "builtin_repo", "robertnisipeanu/mgu-store"), "builtin": true}
 }
@@ -549,9 +552,67 @@ func (u *updater) loadSources() {
 		list = append([]O{u.builtin()}, list...)
 	}
 	u.stored = list
+	u.takeBuiltin()
+	list = u.stored
 	for _, def := range list {
 		u.addRuntime(def)
 	}
+}
+
+// takeBuiltin: on a unit mgu-store's updater set up, the built-in source
+// reads builtin_repo instead of mgu-store's repo, which stays a source of
+// its own with what it installed, except this updater, its deploy tool and
+// its Store, which builtin_repo lists; a source the owner added for
+// builtin_repo becomes the built-in one, with what it installed. Stored at once.
+func (u *updater) takeBuiltin() {
+	want := u.builtin()
+	repo := str(want, "repo")
+	at := -1
+	for i, s := range u.stored {
+		if truthy(s["builtin"]) {
+			at = i
+		}
+	}
+	if at < 0 || u.sourcesError != "" || strings.EqualFold(repo, mguStoreRepo) ||
+		u.stored[at]["type"] != "github" || !strings.EqualFold(str(u.stored[at], "repo"), mguStoreRepo) {
+		return
+	}
+	kept := O{"id": u.freeSourceID(repoID(mguStoreRepo), mguStoreRepo), "type": "github", "repo": str(u.stored[at], "repo")}
+	rename := map[string]string{selfSourceID: str(kept, "id")}
+	var list []O
+	for i, s := range u.stored {
+		switch {
+		case i == at:
+			list = append(list, want)
+		case s["type"] == "github" && strings.EqualFold(str(s, "repo"), repo):
+			rename[str(s, "id")] = selfSourceID
+		default:
+			list = append(list, s)
+		}
+	}
+	u.stored = append(list, kept)
+	ours := []string{self, u.conf["deploy_tool"], u.conf["store_app"]}
+	for _, c := range sortedKeys(u.origins) {
+		o := obj(u.origins[c])
+		if to, ok := rename[str(o, "source")]; o != nil && ok {
+			o["source"] = to
+		}
+		if o != nil && contains(ours, c) {
+			o["source"] = selfSourceID
+		}
+	}
+	for _, k := range sortedKeys(u.aliases) {
+		if src, id, _ := strings.Cut(k, ":"); rename[src] != "" {
+			u.aliases[rename[src]+":"+id] = u.aliases[k]
+			delete(u.aliases, k)
+		}
+	}
+	if err := saveSources(u.conf["sources"], u.stored); err != nil {
+		u.log("sources: " + err.Error())
+	}
+	u.saveOrigins()
+	u.saveAliases()
+	u.log(fmt.Sprintf("built-in source: %s; %s is %s", repo, mguStoreRepo, str(kept, "id")))
 }
 
 // freeSourceID: the id a removed source of the same repo or URL had, else
