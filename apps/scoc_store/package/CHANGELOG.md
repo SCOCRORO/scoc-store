@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Search also finds a package by its source's repo (owner/name); the Store tab shows the whole catalog again, and on
+  iDrive 7 the speller opens empty.
+
 ## 2.0.0
 
 - The car's only store: SCOC Store works with the car's updater (mgu-updater, which it requires), on mgu-store's Store

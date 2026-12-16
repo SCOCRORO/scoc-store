@@ -40,7 +40,6 @@ function fakeApp(script, opts) {
         start: (args) => {
             log.started = args;
             log.starts.push(args);
-            if (o.rejectInput && args.startParameters.has(102)) return Promise.reject(new Error('unsupported start parameter'));
             setTimeout(() => script((state, entries) => log.cb({ interactionState: state, interactionParameters: params(entries) })), 1);
             return Promise.resolve({ UseCaseError: 'STATUS_OK' });
         }
@@ -89,14 +88,13 @@ cases.push((() => {
     return spell(f.app, 'Add source').then((text) => assert.strictEqual(text, ''));
 })());
 
-// Some HMI versions reject PARAM.input as a start parameter; Search must still open without prefill.
+// Search opens the speller empty: its title only
 cases.push((() => {
-    const f = fakeApp((emit) => emit('COMPLETED', [[102, 'new query'], [105, true]]), { rejectInput: true });
-    return spell(f.app, 'Search', 'ID7', 'old query').then((text) => {
+    const f = fakeApp((emit) => emit('COMPLETED', [[102, 'new query'], [105, true]]));
+    return spell(f.app, 'Search', 'ID7').then((text) => {
         assert.strictEqual(text, 'new query');
-        assert.strictEqual(f.log.starts.length, 2);
-        assert.strictEqual(f.log.starts[0].startParameters.get(102), 'old query');
-        assert.strictEqual(f.log.starts[1].startParameters.has(102), false);
+        assert.strictEqual(f.log.starts.length, 1);
+        assert.deepStrictEqual(Array.from(f.log.starts[0].startParameters.keys()), [4]);
     });
 })());
 

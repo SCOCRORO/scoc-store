@@ -1340,7 +1340,7 @@ function testSearchActions(drawn, tap, host) {
         return tick().then(() => {
             eq(app._searchQuery, query, 'Accept stores the Search query');
             if (HMI === 'ID7' && previousQuery) {
-                eq(spellerPrefills[spellerPrefills.length - 1], previousQuery, 'ID7 HMI speller starts with the existing query');
+                eq(spellerPrefills[spellerPrefills.length - 1], '', 'ID7 HMI speller opens empty');
             }
             eq(drawn.items.some((i) => i.label.toLowerCase() === query), true, 'Accept refreshes matching catalog results');
             eq(drawn.items.some((i) => i.label === (query === 'doom' ? 'Gauges' : 'DOOM')), false,
@@ -1364,8 +1364,9 @@ function testSearchActions(drawn, tap, host) {
         });
     };
     return accept('doom').then(cancel).then(() => accept('gauges')).then(() => {
-        app._searchQuery = '';
-        drawn.refresh();
+        app._act({ do: 'tab', tab: 'store' });
+        eq(app._searchQuery, '', 'the Store tab shows the whole catalog again');
+        eq(drawn.items.some((i) => i.label === 'DOOM'), true, 'with every result');
     });
 }
 

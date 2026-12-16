@@ -296,7 +296,8 @@ function storeView(m) {
         if (m.filter === 'tool' && !isTool(c)) return false;
         if (m.filter === 'updates' && (c.status !== 'update' || notForUnit(c) || c.blocked || startPending(c))) return false;
         if (!query) return true;
-        const haystack = [c.title, c.id, c.description, c.version, c.author, nameOf(c)]
+        const src = (srcs || []).find((x) => x.id === c.source);
+        const haystack = [c.title, c.id, c.description, c.version, c.author, nameOf(c), src && src.label]
             .map((v) => String(v || '')).join(' ').toLowerCase();
         return haystack.indexOf(query) >= 0;
     };

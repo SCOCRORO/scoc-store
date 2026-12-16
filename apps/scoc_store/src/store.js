@@ -1023,7 +1023,13 @@ class Store extends OnlineApp {
         }
         logger.info(`press ${act.do}${act.id ? ` ${act.id}` : ''}`);
         switch (act.do) {
-        case 'tab': this._drawn.setTab(act.tab); break;
+        case 'tab':
+            // the Store tab shows the whole catalog again
+            if (act.tab === 'store') {
+                this._searchQuery = '';
+            }
+            this._drawn.setTab(act.tab);
+            break;
         case 'filter': this._drawn.setFilter(act.filter); break;
         case 'back': this._back(); break;
         case 'check': this._checkNow(); break;
@@ -1621,7 +1627,7 @@ class Store extends OnlineApp {
             }
         };
         // loaded with the first speller (mgu-app.json onDemand)
-        return require('./speller.js').spell(this, title, this._hmi, opts && opts.text).then((text) => {
+        return require('./speller.js').spell(this, title, this._hmi).then((text) => {
             closed();
             return text;
         }, (err) => {

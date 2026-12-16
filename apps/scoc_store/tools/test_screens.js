@@ -98,6 +98,9 @@ const offline = screen('offline');
 eq(text(offline, 'readinessTitle'), 'Offline', 'offline must never be presented as up to date');
 eq([offline.values.searchBtn.hidden, offline.values.filter.hidden], [true, true], 'Search and catalog filters are hidden without a local catalog');
 eq(offline.values.grid.empty, 'Offline', 'offline catalog state is explicit in the content area');
+ok(screen('store', { searchQuery: 'cauliflower' }).values.grid.items.length > 0 &&
+    screen('store', { searchQuery: 'cauliflower' }).values.grid.items.every((t) => fixture.state().components.find((c) => c.id === t.id).source === 'idrive7-apps'),
+    'Search finds a source\'s packages by its repo');
 const noResults = screen('store', { searchQuery: 'not-a-package' });
 eq(noResults.values.grid.items.length, 0, 'Search can return no results');
 ok(screen('store-apps').values.grid.items.every((t) => t.kind === 'app'), 'Apps leaves the tools out');
