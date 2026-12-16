@@ -57,7 +57,7 @@ function compact(BOX_W, H) {
     const status = (name, x, w, color) => text(name, x, M + 22, w, 28, '', 22, 'label', color || DIM);
     const after = (name, x, w, color) => text(name, x, M + 22, w, 28, '', 22, 'label', color || DIM, { after: 'title' });
     const back = () => el('back', 'vbutton', X, M, 64, 64, { text: '', vicon: 'back', style: 'round', color: '#F4F4F2' }, 'event:back');
-    const BTN_H = 68;
+    const BTN_H = 80;
     const GRID_Y = HEAD + 90;  // below readiness bar, filters and search term
     const grid = (rank) => el('grid', 'appGrid', X - 8, GRID_Y, CW + 12, B - GRID_Y, { items: '', cols: 3, tileH: 105,
         style: 'rows', rank: !!rank, titleSize: 25, subSize: 19, empty: '' });
@@ -68,9 +68,9 @@ function compact(BOX_W, H) {
     const LIST = { rowH: 85, titleSize: 26, subSize: 20, ctlK: 0.82 };
     const list = (name, x, y, w, h, extra) => el(name, 'appList', x, y, w, h, Object.assign({ items: '' }, LIST, extra || {}));
 
-    const HB_W = 316;
-    const HB_H = 60;
-    const restartNow = (x, shift) => button('restartNow', x, M + 2, HB_W, HB_H, 'Restart now', 'primary', 23,
+    const HB_W = 340;
+    const HB_H = 72;
+    const restartNow = (x, shift) => button('restartNow', x, M + 2, HB_W, HB_H, 'Restart now', 'primary', 26,
         { vicon: 'refresh', color: RED, hidden: true, shift });
 
     const FILTER_W = 420;
@@ -89,12 +89,12 @@ function compact(BOX_W, H) {
         el('readinessBar', 'rect', 266, 26, W - 266 - 34, 76, { color: 'panel', radius: 10, hidden: true }),
         el('readinessPunch', 'rect', 286, 46, 24, 24, { color: 'accent', radius: 12, hidden: true }),
         text('readinessTitle', 308, 38, 380, 40, '', 24, 'bold', TEXT, { hidden: true }),
-        button('updateAll', W - 680, 102, 300, 50, 'Update all ({0})', 'primary', 20,
+        button('updateAll', W - 760, 96, 340, 64, 'Update all ({0})', 'primary', 23,
             { vicon: 'arrowDown', color: RED }),
         button('searchBtn', W - 480, 34, 180, 46, 'Search', 'outline', 17, { hidden: true }),
-        button('restartBtn', W - 360, 102, 300, 50, 'Restart now', 'primary', 20,
+        button('restartBtn', W - 400, 96, 340, 64, 'Restart now', 'primary', 23,
             { vicon: 'refresh', color: RED }),
-        button('safeModeOff', W - 360, 102, 300, 50, 'Leave safe mode', 'primary', 18,
+        button('safeModeOff', W - 400, 96, 340, 64, 'Leave safe mode', 'primary', 20,
             { vicon: 'unlock', color: RED, hidden: true }),
         text('searchStatus', 14, 176, W - 40, 28, '', 16, 'label', BLUE),
         el('hero', 'hero', X, 205, CW, 1, { hidden: true }),
@@ -129,7 +129,7 @@ function compact(BOX_W, H) {
         text('brandLabel', 14, 54, 180, 20, 'STORE', 14, 'bold', DIM),
         title('Installed', 430),
         after('subtitle', X + 240, CW - 240 - 380),
-        button('updateAll', R - HB_W, M + 2, HB_W, HB_H, '', 'primary', 23, { vicon: 'arrowDown', color: RED }),
+        button('updateAll', R - HB_W, M + 2, HB_W, HB_H, '', 'primary', 26, { vicon: 'arrowDown', color: RED }),
         restartNow(R - HB_W, { updateAll: [-HB_W - 16, 0], subtitle: [0, -HB_W - 16] }),
         el('instTabs', 'tabs', X, HEAD - 2, 640, 62, { items: 'Apps,Tools', sel: 0, style: 'underline', size: 25 }),
         // the design's section labels and second list, unused here
@@ -138,7 +138,7 @@ function compact(BOX_W, H) {
         el('svcPanel', 'rect', X, INST_Y, 10, 10, { hidden: true }),
         list('services', X, INST_Y, 10, 10, { hidden: true }),
         el('appsPanel', 'rect', X, INST_Y, CW, ROOT_B - INST_Y, { color: 'none', radius: 14 }),
-        list('apps', X, INST_Y, CW, ROOT_B - INST_Y, { rowH: 112, style: 'cards', titleSize: 27, subSize: 21, ctlK: 0.82,
+        list('apps', X, INST_Y, CW, ROOT_B - INST_Y, { rowH: 168, style: 'cards', titleSize: 32, subSize: 23, ctlK: 0.9,
             empty: 'No apps installed' }),
         el('bottomNav', 'sideNav', X, 554, CW - 6, 90, { items: NAV_ITEMS, sel: 1, style: 'bottom' })
     ]);
@@ -148,31 +148,31 @@ function compact(BOX_W, H) {
     const leftW = Math.round(CW * 0.42);
     const rx = X + leftW + 24;
     const rw = R - rx;
-    const SET_BTN_H = 60;
-    const ADD_W = 250;
-    const CHK_W = 250;
-    const RST_W = 300;
+    const SET_BTN_H = 72;
+    const ADD_W = 280;
+    const CHK_W = 270;
+    const RST_W = 340;
     const BTNS_X = R - RST_W - CHK_W - ADD_W - 28;
     const COL_Y = HEAD + 40;
     const settings = screen('settings', 3, [
         el('brandLogo', 'logo', 14, 8, 180, 50, { color: 'text' }),
         text('brandLabel', 14, 54, 180, 20, 'STORE', 14, 'bold', DIM),
         text('title', 430, M + 7, 620, 56, 'Settings', 46, 'bold'),
-        text('unit', 690, M + 8, BTNS_X - 20 - 690, 28, '', 19, 'bold'),
-        text('versions', 690, M + 36, BTNS_X - 20 - 690, 24, '', 17, 'label', DIM),
+        text('note', 680, M + 8, BTNS_X - 20 - 680, 56, '', 19, 'label', AMBER, { wrap: true }),
         el('unitPanel', 'rect', X, M, 10, 10, { color: 'none', hidden: true }),
         text('unitLabel', X, M, 10, 10, 'HEAD UNIT', 19, 'bold', TEXT, { hidden: true }),
-        button('addRepo', BTNS_X, M, ADD_W, SET_BTN_H, 'Add source', 'tinted', 22, { vicon: 'plus', color: RED }),
-        button('checkNow', R - RST_W - 14 - CHK_W, M, CHK_W, SET_BTN_H, 'Check now', 'outline', 22, { vicon: 'refresh' }),
-        button('restart', R - RST_W, M, RST_W, SET_BTN_H, 'Restart head unit', 'tinted', 22, { vicon: 'power', color: RED }),
+        button('addRepo', BTNS_X, M, ADD_W, SET_BTN_H, 'Add source', 'tinted', 26, { vicon: 'plus', color: RED }),
+        button('checkNow', R - RST_W - 14 - CHK_W, M, CHK_W, SET_BTN_H, 'Check now', 'outline', 26, { vicon: 'refresh' }),
+        button('restart', R - RST_W, M, RST_W, SET_BTN_H, 'Restart head unit', 'tinted', 26, { vicon: 'power', color: RED }),
         text('connLabel', X + 4, HEAD + 12, 300, 24, 'ACCESS', 19, 'bold', TEXT),
-        text('note', X + 200, HEAD + 12, leftW - 204, 24, '', 19, 'label', AMBER, { align: 'right' }),
+        text('unit', X + 150, HEAD + 12, leftW - 154, 24, '', 18, 'label', DIM, { align: 'right' }),
         el('connPanel', 'rect', X, COL_Y, leftW, ROOT_B - COL_Y, { glass: true, radius: 14 }),
-        list('access', X + 12, COL_Y + 8, leftW - 24, ROOT_B - COL_Y - 16, { rowH: 84, style: 'grouped', valueRight: true,
-            titleSize: 26, subSize: 21, ctlK: 0.8 }),
+        list('access', X + 12, COL_Y + 8, leftW - 24, ROOT_B - COL_Y - 16, { rowH: 112, style: 'grouped', valueRight: true,
+            titleSize: 29, subSize: 23, ctlK: 0.95 }),
         text('reposLabel', rx + 4, HEAD + 12, rw, 24, 'SOURCES', 19, 'bold', TEXT),
+        text('versions', rx + 160, HEAD + 12, rw - 164, 24, '', 18, 'label', DIM, { align: 'right' }),
         el('reposPanel', 'rect', rx, COL_Y, rw, ROOT_B - COL_Y, { color: 'none', radius: 14 }),
-        list('repos', rx, COL_Y, rw, ROOT_B - COL_Y, { rowH: 116, cols: 2, style: 'cards', titleSize: 28, subSize: 21, ctlK: 0.88, empty: '' }),
+        list('repos', rx, COL_Y, rw, ROOT_B - COL_Y, { rowH: 168, cols: 2, style: 'cards', titleSize: 32, subSize: 23, ctlK: 0.9, empty: '' }),
         el('bottomNav', 'sideNav', X, 554, CW - 6, 90, { items: NAV_ITEMS, sel: 4, style: 'bottom' })
     ]);
 
@@ -182,7 +182,7 @@ function compact(BOX_W, H) {
     const ix = X + 216;
     const APP_PAN_H = 382;
     const appSecondaryY = M + APP_PAN_H - 18 - BTN_H;
-    const appPrimaryY = appSecondaryY - 12 - 66;
+    const appPrimaryY = appSecondaryY - 12 - BTN_H;
     const INFO_H = 196;
     const app = screen('app', 0, [
         back(),
@@ -210,8 +210,8 @@ function compact(BOX_W, H) {
         text('note3', px + 24, M + 184, PW - 48, 28, '', 21, 'label', AMBER),
         el('progress', 'progress', px + 24, appPrimaryY - 96, PW - 48, 84, { label: '', right: '', sub: '', value: 0, percent: false,
             size: 23, hidden: true }),
-        button('primary', px + 24, appPrimaryY, PW - 48, 66, '', 'primary', 25, { vicon: 'arrowDown', color: RED }),
-        button('secondary', px + 24, appSecondaryY, PW - 48, BTN_H, '', 'outline', 24, { vicon: 'trash' })
+        button('primary', px + 24, appPrimaryY, PW - 48, BTN_H, '', 'primary', 27, { vicon: 'arrowDown', color: RED }),
+        button('secondary', px + 24, appSecondaryY, PW - 48, BTN_H, '', 'outline', 26, { vicon: 'trash' })
     ]);
 
     const SW = Math.min(1120, CW);
@@ -224,9 +224,9 @@ function compact(BOX_W, H) {
         el('icon', 'appIcon', sx + 36, sy + 26, 88, 88, { vicon: '', colors: '#171A21,#111317' }),
         text('title', sx + 146, sy + 26, SW - 186, 44, '', 36, 'bold'),
         text('text', sx + 146, sy + 76, SW - 186, 60, '', 24, 'label', DIM, { wrap: true }),
-        button('also', sx + 146, sy + 138, SW - 186, 48, '', 'outline', 23, { vicon: 'trash', hidden: true }),
-        button('now', sx + 36, sy + SH - 84, BW, 56, '', 'primary', 24, { color: RED }),
-        button('later', sx + 56 + BW, sy + SH - 84, BW, 56, 'Cancel', 'outline', 24),
+        button('also', sx + 146, sy + 138, SW - 186, 60, '', 'outline', 24, { vicon: 'trash', hidden: true }),
+        button('now', sx + 36, sy + SH - 96, BW, 72, '', 'primary', 26, { color: RED }),
+        button('later', sx + 56 + BW, sy + SH - 96, BW, 72, 'Cancel', 'outline', 26),
         text('note', sx + 36, sy + SH - 22, SW - 72, 20, '', 18, 'label', DIM, { align: 'center' })
     ]);
 
@@ -314,7 +314,7 @@ function compact(BOX_W, H) {
     const branches = screen('branches', 3, [
         back(),
         text('title', titleX, M + 4, CW - 76 - 440, 56, '', 46, 'bold'),
-        button('search', R - 420, M + 2, 420, 52, '', 'tinted', 22, { vicon: 'search' }),
+        button('search', R - 420, M + 2, 420, 64, '', 'tinted', 24, { vicon: 'search' }),
         el('listPanel', 'rect', X, HEAD + 10, LIST_MAX_W, LIST_BOX_H, { glass: true, radius: 24 }),
         list('list', X + 12, HEAD + 18, LIST_MAX_W - 24, LIST_BOX_H - 16, { style: 'grouped', rowH: Math.floor((LIST_BOX_H - 16) / 3), empty: '' }),
         button('prev', X, B - BTN_H, 340, BTN_H, '', 'outline', 26, { vicon: 'back' }),

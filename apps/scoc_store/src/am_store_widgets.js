@@ -478,7 +478,7 @@ function appCards(cv, t, b, o) {
         // ID7 cards never let the title collide with the accent or status.
         scocCard(cv, x, y, w, h, r);
         cv.roundRect(x + 1, y + 12, 3, h - 24, 1.5, withAlpha(stateC, 0.9));
-        const iconS = Math.min(compactCard ? 56 : 64, h * (compactCard ? 0.7 : 0.62), w * 0.22);
+        const iconS = Math.min(compactCard ? 56 : 96, h * (compactCard ? 0.7 : 0.62), w * 0.22);
         const ix = x + 16, iy = y + (h - iconS) / 2;
         if (it.icon || it.vicon || it.colors || it.letter) appIcon(cv, t, it, ix, iy, iconS, '#0F1218');
         else {
@@ -516,18 +516,19 @@ function appCards(cv, t, b, o) {
         // Status lives in a restrained lower-right rail. Installed items get a
         // green confirmation mark; updates and exceptional states keep their action chip.
         if (statusBox) {
-            const edge = x + w - 14, ch = Math.min(42, h * (compactCard ? 0.46 : 0.4));
+            const edge = x + w - 14, ch = Math.min(52, h * (compactCard ? 0.46 : 0.34));
             if (progress) {
                 statePill(cv, t, { sub: statusBox.arg, progress: it.progress, subColor: 'dim' }, edge,
-                    y + h - ch - 8, ch, Math.min(w * 0.36, Math.max(100, cv.textWidth(statusBox.arg, 16) + 32)), 16, 'right');
+                    y + h - ch - 8, ch, Math.min(w * 0.42, Math.max(120, cv.textWidth(statusBox.arg, Math.round(ch * 0.42)) + 36)),
+                    Math.round(ch * 0.42), 'right');
             } else {
                 chip(cv, statusBox.arg, edge, y + h - ch - 8, ch, C(t, it.chipColor, BLUE), false, true, !!it.chipAct, t.dim);
             }
         } else if (hasChevron) {
             const label = String(it.cardState || tr('Installed'));
-            const labelSize = Math.round(compactCard ? 16 : 17);
+            const labelSize = Math.round(compactCard ? 16 : Math.min(21, h * 0.14));
             const cy = y + h - (compactCard ? 13 : 17);
-            const labelRoom = Math.min(150, w * 0.36);
+            const labelRoom = Math.min(260, w * 0.44);
             const labelText = W.fit(cv, label, labelRoom, labelSize, 'bold');
             const labelX = x + w - 34 - cv.textWidth(labelText, labelSize, { font: 'bold' });
             cv.circle(labelX - 10, cy - labelSize * 0.28, 3, C(t, it.cardStateColor, GREEN));
