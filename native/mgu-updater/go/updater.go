@@ -223,6 +223,8 @@ type updater struct {
 	guard             any
 	lastBounceAt      any
 	ownApps           []string
+	appUID            map[string]int
+	startTypes        map[string]string
 	tilesHidden       []string
 	own               []string
 	boot              O
@@ -1927,6 +1929,7 @@ func (u *updater) makeState() O {
 			"pendingReboot": placed || (ours && contains(u.pending, unit)), "problem": problem, "repair": repair, "needsSetup": needsSetup,
 			"nextStart": nextStart, "queued": queued, "cancellable": canCancel, "previous": previous, "requiredAlone": requiredAlone,
 			"tileHidden": truthy(row["installed"]) && ours && entry["kind"] == "app" && contains(strList(u.boot["hidden"]), unit),
+			"startType":  startTypeOut(truthy(row["installed"]) && ours && entry["kind"] == "app", u.startTypes[unit]),
 			"error":      errv, "applyFailed": applyFailed})
 	}
 	sources := []any{}

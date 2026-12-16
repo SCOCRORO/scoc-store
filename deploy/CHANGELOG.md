@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `start-type <id> <autostart|manually>` (iDrive 7): whether an app of ours starts with the head unit or when it is
+  opened, from the next start; the choice is kept over the package's `mguAppStartType` when it updates. `status --json`
+  gives each app's `start_type`.
 - The Store app is the updater's `store_app` (its updater.conf, or updater.local.conf over it), so SCOC Store gets the
   Store's repair once per start, its place in safe mode and a fresh updater secret after a restore.
 

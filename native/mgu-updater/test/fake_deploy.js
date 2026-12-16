@@ -166,6 +166,13 @@ if (cmd === 'sdk-donor') {
         process.env.FAKE_SDK_MODULE ? { module: process.env.FAKE_SDK_MODULE } : {})));
     process.exit(0);
 }
+if (cmd === 'start-type') {
+    const types = readOr('starttypes', {});
+    types[process.argv[3]] = process.argv[4];
+    fs.writeFileSync(`${process.env.FAKE_DEPLOY_LOG}.starttypes`, JSON.stringify(types));
+    console.log(`${process.argv[3]}: ${process.argv[4]}`);
+    process.exit(0);
+}
 if (cmd === 'uninstall') {
     const id = process.argv[3];
     const am = readAm();
@@ -202,6 +209,7 @@ function apps() {
             const uid = JSON.parse(fs.readFileSync(path.join(dir, n), 'utf8')).userId;
             const p = JSON.parse(fs.readFileSync(path.join(process.env.OAP_ROOT, `oap_${uid}`, 'source', 'package.json'), 'utf8'));
             return { id: p.name, kind: 'app', version: p.version, uid, previous: readPrevious()[p.name] || null,
+                start_type: readOr('starttypes', {})[p.name] || 'manually',
                 tile_visible: [false, 'withheld'].indexOf(readOr('tiles', {})[p.name]) < 0, tile_withheld: readOr('tiles', {})[p.name] === 'withheld' };
         } catch (e) {
             return null;

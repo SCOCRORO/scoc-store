@@ -775,7 +775,7 @@ func (u *updater) accept(conn net.Conn, turn uint64) {
 
 /* ---- handing over, and the trial ---- */
 
-var takeQueueOps = []string{"install", "uninstall", "rollback", "adopt", "restore", "relay", "setup"}
+var takeQueueOps = []string{"install", "uninstall", "rollback", "adopt", "restore", "relay", "setup", "start-type"}
 var usbIDRe = regexp.MustCompile(`^usb:[^\x00\r\n]+$`)
 
 // takeQueue: what the version before left queued. Locked.

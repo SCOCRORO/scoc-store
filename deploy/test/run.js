@@ -846,6 +846,21 @@ function testApps() {
     root.run(['install', '--artifact', appArtifact('other_app', '1.2.0', true), '--yes']);
     check('app: an update naming no start type lists the app as manually again',
         custom().other_app['-appStartType'] === 'manually', JSON.stringify(custom()));
+    const chose = root.run(['start-type', 'other_app', 'autostart', '--yes']);
+    check('start-type: the owner\'s choice lists the app as autostart, from the next start',
+        chose.status === 0 && custom().other_app['-appStartType'] === 'autostart' &&
+        root.state().pending_reboot.some((p) => p.id === 'other_app') &&
+        root.status().components.find((c) => c.id === 'other_app').start_type === 'autostart', `${chose.out}\n${JSON.stringify(custom())}`);
+    root.run(['install', '--artifact', appArtifact('other_app', '1.3.0', true), '--yes']);
+    check('start-type: an update naming no start type keeps the owner\'s choice',
+        custom().other_app['-appStartType'] === 'autostart', JSON.stringify(custom()));
+    const back = root.run(['start-type', 'other_app', 'manually', '--yes']);
+    check('start-type: back to manually', back.status === 0 && custom().other_app['-appStartType'] === 'manually', back.out);
+    const bad = root.run(['start-type', 'other_app', 'boot', '--yes']);
+    const none = root.run(['start-type', 'stock_app', 'manually', '--yes']);
+    check('start-type: refused for another start type or an app that is not ours, exit 2',
+        bad.status === 2 && none.status === 2 && custom().other_app['-appStartType'] === 'manually' && !('stock_app' in custom()),
+        `${bad.out}\n${none.out}`);
     st = root.status();
     check('status: the uninstalled app is gone', !st.components.some((c) => c.id === 'fixture_app'));
 }

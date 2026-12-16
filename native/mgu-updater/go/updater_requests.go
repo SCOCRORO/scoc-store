@@ -23,9 +23,9 @@ import (
 
 var privileged = []string{"home-list", "home-preview", "home-queue", "home-cancel", "reboot", "safe-mode-off", "uninstall", "rollback", "setup", "cancel", "source-add", "source-probe", "source-remove", "login-start",
 	"login-cancel", "token-add", "token-remove", "web", "logs", "code-add", "code-remove", "uplink-prefer", "usb-phone", "wifi-enable", "wifi-5ghz",
-	"wifi-scan", "wifi-connect", "wifi-forget", "proxy-set", "dns-set", "dns-test", "stats"}
+	"wifi-scan", "wifi-connect", "wifi-forget", "proxy-set", "dns-set", "dns-test", "stats", "apps-running", "app-stop", "start-type"}
 
-var changes = []string{"install", "uninstall", "rollback", "setup"}
+var changes = []string{"install", "uninstall", "rollback", "setup", "start-type"}
 
 var (
 	kindRe  = regexp.MustCompile(`^[a-z]{0,16}$`)
@@ -165,6 +165,12 @@ func (u *updater) handle(req O, reply replyFn, c *client) any {
 		return u.homes(req, reply)
 	case "logs":
 		return u.logs(req, reply)
+	case "apps-running":
+		return u.appsRunning(reply)
+	case "app-stop":
+		return idOr("app-stop needs an id", u.appStop)
+	case "start-type":
+		return idOr("start-type needs an id", func(id string) any { return u.requestStartType(id, req["type"]) })
 	case "dns-set", "dns-test", "uplink-prefer", "wifi-enable", "wifi-5ghz", "usb-phone", "wifi-scan", "wifi-connect", "wifi-forget":
 		return u.uplinkRequest(req, reply)
 	}

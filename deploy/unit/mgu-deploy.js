@@ -4951,6 +4951,12 @@ var APP_FLAGS = { '-enabled': 'true', '-allowed': 'true', '-appStartType': 'manu
  * autostart app starts with the platform, the manager starts it again when
  * it stops, and never stops it for being inactive in the background. */
 var START_TYPES = ['autostart', 'lum', 'manually'];
+/* The owner's choice (start-type), kept in state.json's start_types over
+ * the package's start type for every listing of the app. */
+function startTypeOf(a) {
+    var s = readJsonOrNull(STATE_FILE), chosen = s && s.start_types && s.start_types[a.id];
+    return START_TYPES.indexOf(chosen) >= 0 ? chosen : a.pkg.mguAppStartType || 'manually';
+}
 
 function filesOwnedBy(uid) {
     if (FAKE) return null;
@@ -6212,7 +6218,7 @@ function cleanInterrupted(state) {
  * manager installs no app the listing disables. */
 function listApp(a, entry) {
     return customAppsPut(a.id, Object.assign({}, entry ? entry.provisioningCache : null, { '-enabled': 'true', '-allowed': 'true' }),
-        a.pkg.mguAppStartType || 'manually');
+        startTypeOf(a));
 }
 /* The code cache the stock OAP entry point (package.json main, the
  * firmware's runner.js) keeps of an app's bundle: <data>/<bundle>.bytecode,
@@ -9265,8 +9271,10 @@ function collectStatusNow(state) {
     var hook = isId8() ? hookNow() : null, backInPlace = !hook || (!!hook.pid && !hook.early);
     installedApps().forEach(function (app) {
         var tile = tileState(app, fb);
+        var listed = readCustomApps()[app.id];
         components.push({ id: app.id, kind: 'app', version: app.version, uid: app.uid,
             installationSource: app.installationSource, running: appRunning(app.uid),
+            start_type: listed && START_TYPES.indexOf(listed['-appStartType']) >= 0 ? listed['-appStartType'] : null,
             tile_provisioned: tile.provisioned, tile_fallback: tile.fallback, tile_visible: tile.visible, tile_withheld: tile.withheld,
             previous: backInPlace ? (keptPrevious(app.id, app.version) || {}).version || null : null,
             stale: appStale(app) });
@@ -10372,6 +10380,7 @@ function cmdUninstall(args) {
     if (!isTool && !args.keepPackages && (state.apps[id] || (state.held || {})[id])) {
         delete state.apps[id];
         if (state.held) delete state.held[id];
+        if (state.start_types) delete state.start_types[id];
         saveState(state);
     }
     try {
@@ -11233,6 +11242,28 @@ function cmdBackups() {
     });
     return 0;
 }
+/* iDrive 7: whether an app of ours starts with the head unit (autostart)
+ * or when it is opened (manually). MainApp reads custom_apps.json at its
+ * start: the change takes effect at the next start of the head unit. */
+var PENDING_START_TYPE = 'its start type takes effect at the next start';
+function cmdStartType(args) {
+    var id = args.positional[0], type = args.positional[1];
+    if (!id || ['autostart', 'manually'].indexOf(type) < 0) throw refuse('start-type needs an app id and autostart or manually');
+    if (isId8()) throw refuse('start-type is for iDrive 7: on iDrive 8 the das files list our apps');
+    var c = readCustomApps();
+    if (!c[id] || !readJsonOrNull(appEntryFile(id))) throw refuse(id + ': not an app of ours that is installed');
+    var state = loadState(), was = c[id]['-appStartType'];
+    state.start_types = Object.assign({}, state.start_types);
+    state.start_types[id] = type;
+    if (was !== type) {
+        c[id] = Object.assign({}, c[id], { '-appStartType': type });
+        if (!writeCustomApps(c)) throw fail(customAppsFile() + ' is not written: the app manager has no data folder');
+        addPending(state, id, PENDING_START_TYPE);
+    }
+    saveState(state);
+    say(id + ': ' + type + (was !== type ? ' from the next start of the head unit' : ', as it was'));
+    return 0;
+}
 function cmdFallback(args) {
     var sub = args.positional[0], state = loadState();
     if (sub === 'status') {
@@ -11272,6 +11303,8 @@ var HELP = [
     '  restore [name] [--yes]           restore a backup (default stock); verified',
     '  backups                          list backups (stock marked)',
     '  fallback <on|off|status>         provisioning fallback for our apps',
+    '  start-type <id> <autostart|manually> --yes',
+    '                                    iDrive 7: an app starts with the head unit or when opened, from its next start',
     '  fallback migrate                 move our apps off the retired installer\'s leftovers onto the fallback',
     '  updater-token                    store a token for the updater from stdin',
     '  updater-token --list [--json]    the updater\'s tokens: id, label, account',
@@ -11322,7 +11355,7 @@ function main() {
 function runCommand() {
     var args = parseArgs(process.argv.slice(2)), locked = false;
     buildCaches = args.command === 'install' || args.command === 'rollback';
-    var rootOnly = ['install', 'relay', 'setup', 'uninstall', 'remove-all', 'rollback', 'restore', 'fallback', 'updater-token', 'updater-sources', 'apply-pending',
+    var rootOnly = ['install', 'relay', 'setup', 'start-type', 'uninstall', 'remove-all', 'rollback', 'restore', 'fallback', 'updater-token', 'updater-sources', 'apply-pending',
         'appmanager', 'verify', 'remove-unused', 'safe-mode']
         .indexOf(args.command) >= 0;
     try {
@@ -11395,6 +11428,7 @@ function runCommand() {
         if (args.command === 'restore') return cmdRestore(args);
         if (args.command === 'backups') return cmdBackups();
         if (args.command === 'fallback') return cmdFallback(args);
+        if (args.command === 'start-type') return cmdStartType(args);
         if (args.command === 'updater-token') return cmdUpdaterToken(args);
         if (args.command === 'updater-sources') return cmdUpdaterSources();
         if (args.command === 'sdk-donor') return cmdSdkDonor(args);

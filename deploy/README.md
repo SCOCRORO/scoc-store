@@ -342,6 +342,7 @@ mgu-deploy.sh rollback <id> [--keep-safe-mode] [--yes]
 mgu-deploy.sh restore [name] [--yes]
 mgu-deploy.sh backups
 mgu-deploy.sh fallback <on|off|status|migrate> [--yes]
+mgu-deploy.sh start-type <id> <autostart|manually> --yes   # iDrive 7: from the next start; kept over the package's
 mgu-deploy.sh updater-token                   # a token on stdin
 mgu-deploy.sh updater-token --list [--json] | --remove <id>
 mgu-deploy.sh updater-sources                 # sources.json on stdin

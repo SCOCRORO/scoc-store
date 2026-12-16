@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Settings → Running now: the apps of ours that run, with the memory each holds and the memory free; Stop for one
+  the car does not start again by itself. On iDrive 7 an app's page sets whether it starts with the car (from the next
+  start of the head unit). Needs the updater's apps-running.
 - SCOC DPF's look: obsidian cards with navy edges and the SCOC stripe; on iDrive 7 the Store shows two rows of
   larger cards (mark, name, publisher, facts and state), with larger state pills and buttons.
 - Search also finds a package by its source's repo (owner/name); the Store tab shows the whole catalog again, and on

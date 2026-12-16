@@ -656,6 +656,8 @@ whenever it changes (at most every
 - `tileHidden`: an installed app of ours whose tile does not show after an
   install restarted the app manager, until the next start of the head
   unit; else false.
+- `startType`: an installed app of ours' start type, `autostart`,
+  `manually` or `lum` (iDrive 7, the app manager's listing); else null.
 - `previous`: the version Undo update returns to, else null.
 - `requiredAlone`: of an installed app, the installed tools only it
   requires, which its removal may take along; else `[]`.
@@ -741,6 +743,9 @@ sends it the state again.
 | `{"op":"proxy-set","url"}` | the proxy downloads go through (`""`: none), kept in `updater.local.conf`; the sources are read again |
 | `{"op":"web","enable":true\|false}` | the phone page on or off, kept across restarts |
 | `{"op":"stats","on":true\|false}` | usage statistics on or off (off drops what waits to be sent). The state's `stats`: `{ "on" }`, `null` without a `stats_url` |
+| `{"op":"apps-running"}` | `{"type":"apps-running","apps":[{ "id","memoryKB","startType","stoppable" }],"memory":{ "totalKB","availableKB" }}`: the installed apps of ours that run, the resident memory of their processes |
+| `{"op":"app-stop","id"}` | the app's processes sent SIGTERM; the app manager starts it again when it is opened. Refused for the Store app and an `autostart` app |
+| `{"op":"start-type","id","type"}` | iDrive 7: `autostart` or `manually`, queued for the deploy tool's `start-type`; from the next start (`pendingReboot`) |
 | `{"op":"logs","unit","lines"}` | `{"type":"logs","unit","text"}`: a journal (the updater's, the uplink's, the renderer's and the deploy tool's units; 1–1000 lines), or the phone page's `journal` or `system` ("Phone page") |
 | `{"op":"uplink-prefer","kind"}` | the uplink's preferred connection: `wifi`, `usb`, `phone` (`""` for none) ("The uplink") |
 | `{"op":"wifi-enable","on":true\|false}`, `{"op":"wifi-5ghz","on":true\|false}`, `{"op":"wifi-scan"}`, `{"op":"wifi-connect","ssid","psk"?}`, `{"op":"wifi-forget","ssid"}` | the uplink's Wi-Fi ("The uplink") |

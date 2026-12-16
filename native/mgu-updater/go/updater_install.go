@@ -952,6 +952,8 @@ func (u *updater) next() {
 			handover = u.rollback(item)
 		case "relay", "setup":
 			handover = u.setUpTool(item)
+		case "start-type":
+			handover = u.setStartType(item)
 		case "adopt":
 			handover = u.adopt()
 		case "restore":

@@ -207,6 +207,11 @@ function screens() {
         ['offer-status', { stack: main.concat([{ name: 'offer', source: 'shop', id: 'lap_timer' }]) }, offersSt(st)],
         ['offer-long-status', { stack: main.concat([{ name: 'offer', source: 'shop', id: 'night_view' }]) }, offersSt(st)],
         ['source-codes', { tab: 'settings', stack: main.concat([{ name: 'source', id: 'shop' }]) }, offersSt(st)],
+        // Running now (the updater's apps-running): its row in Settings, its page, an app's Starts with the car
+        ['settings-running', { tab: 'settings', stack: main, running: RUNNING }, startSt(st)],
+        ['running', { tab: 'settings', stack: main.concat([{ name: 'running' }]), running: RUNNING }, startSt(st)],
+        ['running-checking', { tab: 'settings', stack: main.concat([{ name: 'running' }]) }, startSt(st)],
+        ['app-start-type', { tab: 'installed', stack: main.concat([{ name: 'app', id: 'vehicle_control' }]) }, startSt(st)],
         ['confirm-code', { tab: 'settings', stack: main.concat([{ name: 'source', id: 'shop' },
             { name: 'confirm', kind: 'code-remove', source: 'shop', id: 'c2' }]), focus: 0 }, offersSt(st)]
     ];
@@ -231,6 +236,17 @@ function offersSt(st) {
                 status: 'Your licence is being prepared for this car. This page shows the app once it is ready to install.',
                 source: 'shop', from: 'https://apps.example.com/catalog.json' }]
     };
+}
+
+/* The updater's apps-running answer: two apps of ours, one it starts with the car. */
+const RUNNING = { apps: [{ id: 'gauges', memoryKB: 48212, startType: 'manually', stoppable: true },
+    { id: 'vehicle_control', memoryKB: 131072, startType: 'autostart', stoppable: false },
+    { id: 'scoc_store', memoryKB: 61440, startType: 'manually', stoppable: false }], memory: { totalKB: 3891200, availableKB: 976896 } };
+
+/* State overrides: the installed apps' start types (iDrive 7). */
+function startSt(st) {
+    return { components: st.components.map((c) => (c.kind === 'app' && c.installed
+        ? Object.assign({}, c, { startType: c.id === 'vehicle_control' ? 'autostart' : 'manually' }) : c)) };
 }
 
 /* State overrides: nothing installing or waiting. */

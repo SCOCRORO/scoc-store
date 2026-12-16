@@ -4681,6 +4681,109 @@ function testAppRemove() {
         });
 }
 
+/* Running now: the apps of ours that run, with their memory and start
+ * type; Stop sends their processes SIGTERM (never this Store's, nor an
+ * autostart app's, which the app manager starts again); and the start
+ * type, the deploy tool's start-type, in the app's state. */
+function testRunning() {
+    const { Updater } = require('./native');
+    const M = path.join(T, 'running');
+    const opt = path.join(M, 'opt');
+    const oap = path.join(M, 'oap');
+    const state = path.join(M, 'state');
+    const cat = path.join(M, 'cat');
+    [M, opt, oap, state, cat, path.join(M, 'shm'), path.join(M, 'media')].forEach(mkdirp);
+    const deployLog = path.join(M, 'deploy.log');
+    fs.writeFileSync(deployLog, '');
+    Object.assign(process.env, { TOOL_ROOT: opt, OAP_ROOT: oap, FAKE_DEPLOY_LOG: deployLog });
+    delete process.env.FAKE_LEASE;
+    const deploySh = path.join(M, 'mgu-deploy.sh');
+    fs.writeFileSync(deploySh, DEPLOY_SH, { mode: 0o755 });
+    const tool = (id, version) => {
+        mkdirp(path.join(opt, id, 'versions', version));
+        fs.writeFileSync(path.join(opt, id, 'versions', version, 'component.json'), JSON.stringify({ id, kind: 'tool', version }));
+        fs.symlinkSync(`versions/${version}`, path.join(opt, id, 'current'));
+    };
+    tool('mgu-deploy', '0.6.0');
+    tool('mgu-updater', '0.8.0');
+    const installed = (id, version, uid) => {
+        mkdirp(path.join(oap, 'oap_12201', 'data', 'apps'));
+        mkdirp(path.join(oap, `oap_${uid}`, 'source'));
+        fs.writeFileSync(path.join(oap, 'oap_12201', 'data', 'apps', `${id}.json`), JSON.stringify({ userId: uid }));
+        fs.writeFileSync(path.join(oap, `oap_${uid}`, 'source', 'package.json'), JSON.stringify({ name: id, version, mguLocalOnly: true }));
+    };
+    installed('robertn_store', '0.9.0', 12480);
+    installed('run_app', '1.0.0', 12481);
+    installed('auto_app', '1.0.0', 12482);
+    fs.writeFileSync(`${deployLog}.starttypes`, JSON.stringify({ auto_app: 'autostart' }));
+    publish(cat, [entry(appTgz(cat, 'robertn_store', '0.9.0'), 'app', 'Store'), entry(appTgz(cat, 'run_app', '1.0.0'), 'app', 'Run'),
+        entry(appTgz(cat, 'auto_app', '1.0.0'), 'app', 'Auto'), entry(toolKit(cat, 'mgu-deploy', '0.6.0', {}), 'tool', 'Deploy tool'),
+        entry(toolKit(cat, 'mgu-updater', '0.8.0', {}), 'tool', 'Updater')].map((e) => Object.assign(e, { mguHmi: ['ID7', 'ID8'] })), { schema: 2 });
+    const sources = path.join(M, 'sources.json');
+    fs.writeFileSync(sources, JSON.stringify({ schema: 1, sources: [{ id: 'mgu-store', type: 'file', path: cat, builtin: true }] }));
+    const conf = {
+        sources, credentials_dir: path.join(M, 'cred'), state_dir: state, tool_root: opt, oap_root: oap, mainapp_uid: '12201',
+        store_app: 'robertn_store', deploy: deploySh, lease: path.join(M, 'lease.json'), ca_file: '',
+        github_api: API, github_web: GH_WEB, github_raw: RAW, github_codeload: CODELOAD, github_client_id: '', builtin_repo: 'robertnisipeanu/mgu-store',
+        fetch_uid: String(FETCH_UID), fetch_gid: String(FETCH_UID), build_uid: '12995', build_gid: '12995',
+        build_timeout_s: '3', build_max_bytes: String(8 << 20), repo_max_bytes: String(8 << 20),
+        mounts: path.join(M, 'mounts'), usb_roots: path.join(M, 'media'), web_secret: path.join(M, 'web-secret'), web_uid: '12996', web_gid: '12202',
+        socket: path.join(M, 'shm', 'updater.sock'), socket_group: 'staff', deploy_tool: 'mgu-deploy', uplink_tool: 'mgu-uplink',
+        bootstrap_check_s: '6', privacy_tool: '', reboot: ''
+    };
+    fs.writeFileSync(conf.mounts, 'proc /proc proc rw 0 0\n');
+    const u = new Updater(conf);
+    const comp = (id) => u.state().components.find((c) => c.id === id) || {};
+    const run = (uid) => cp.spawn('sleep', ['60'], { uid, gid: uid, stdio: 'ignore' });
+    const procs = [run(12480), run(12481), run(12482)];
+    const exited = new Promise((resolve) => procs[1].on('exit', (code, signal) => resolve(signal)));
+    const done = () => {
+        procs.forEach((p) => { try { p.kill('SIGKILL'); } catch (e) { /* gone */ } });
+        u.server.close();
+    };
+    return u.serve()
+        .then(() => u.refresh())
+        .then(() => u.check())
+        .then(() => askRaw(conf.socket, { op: 'apps-running', secret: 'wrong', rid: 1 }))
+        .then((r) => {
+            ok('running: apps-running needs the secret', r.type === 'error' && r.error === 'forbidden', JSON.stringify(r));
+            return askRaw(conf.socket, { op: 'apps-running', secret: u.secret, rid: 2 });
+        })
+        .then((r) => {
+            const app = (id) => (r.apps || []).find((a) => a.id === id) || {};
+            ok('running: each app of ours that runs, its memory and start type; Stop for one started when opened',
+                r.type === 'apps-running' && r.apps.length === 3 && app('run_app').memoryKB > 0 && app('run_app').startType === 'manually' &&
+                app('run_app').stoppable === true && app('auto_app').startType === 'autostart' && app('auto_app').stoppable === false &&
+                app('robertn_store').stoppable === false && r.memory.totalKB > 0 && r.memory.availableKB > 0, JSON.stringify(r));
+            return Promise.all(['robertn_store', 'auto_app'].map((id) => ask(conf.socket, { op: 'app-stop', id, secret: u.secret })));
+        })
+        .then((errs) => {
+            ok('running: Stop is refused for this Store and an autostart app', /is this Store/.test(errs[0] || '') &&
+                /starts with the head unit/.test(errs[1] || '') && procs[0].exitCode === null && procs[2].exitCode === null, JSON.stringify(errs));
+            return ask(conf.socket, { op: 'app-stop', id: 'run_app', secret: u.secret });
+        })
+        .then((err) => Promise.race([exited, sleep(5000).then(() => 'still running')]).then((sig) => [err, sig]))
+        .then(([err, sig]) => {
+            ok('running: Stop sends the app\'s processes SIGTERM', err === null && sig === 'SIGTERM', `${err} ${sig}`);
+            ok('start type: an installed app of ours has its start type in its state', comp('run_app').startType === 'manually' &&
+                comp('auto_app').startType === 'autostart', JSON.stringify([comp('run_app'), comp('auto_app')]));
+            return ask(conf.socket, { op: 'start-type', id: 'run_app', type: 'boot', secret: u.secret });
+        })
+        .then((err) => {
+            ok('start type: another type is refused', /autostart or manually/.test(err || ''), String(err));
+            return ask(conf.socket, { op: 'start-type', id: 'run_app', type: 'autostart', secret: u.secret });
+        })
+        .then((err) => until(() => comp('run_app'), (c) => !u.busy && c.startType === 'autostart', 30000, 'run_app autostart').then(() => err))
+        .then((err) => {
+            ok('start type: the deploy tool\'s start-type runs and the state has the new type', err === null &&
+                /^start-type run_app autostart --yes$/m.test(fs.readFileSync(deployLog, 'utf8')), String(err));
+            done();
+        }, (e) => {
+            done();
+            throw e;
+        });
+}
+
 /* Apps of ours oapcontroller's wipe took, installed again from the package
  * the deploy tool keeps (once per start, not while its guard holds app
  * changes back, never one removed on purpose); and the tile line after an
@@ -7369,7 +7472,7 @@ function main() {
         ['index v2', () => testIndexV2(certs, pubDir)], ['codes', () => testCodes(certs, pubDir)], ['cross-source requirements', () => testCrossSource(certs)], ['signed catalogs', testSigned],
         ['left behind', testLeftBehind],
         ['App Manager', () => testAppManager(certs, pubDir)], ['idrive7-apps installer', () => testIdrive7(certs)], ['icons', testIcons],
-        ['app remove', testAppRemove], ['self-repair', testSelfRepair], ['firmware setup', testFirmwareSetup], ['undo', testUndo],
+        ['app remove', testAppRemove], ['running', testRunning], ['self-repair', testSelfRepair], ['firmware setup', testFirmwareSetup], ['undo', testUndo],
         ['python repo', testPythonRepo], ['build proxy lease', testProxyLease], ['id clash', testIdClash],
         ['default private source', () => testDefaultPrivate(certs)], ['anonymous GitHub', () => testAnonymous(certs)],
         ['car-apps default source', () => testCarApps(certs)], ['usage statistics', () => testStats(certs)], ['daemon', () => testDaemon(certs, pubDir)]];

@@ -196,6 +196,10 @@ function compact(W, H) {
         el('errorAccent', 'rect', X + 24, M + 168, lw - 48, 3, { color: RED, radius: 2, hidden: true }),
         text('desc', X + 24, M + 190, lw - 48, INFO_H - 42, '', 26, 'label', TEXT, { wrap: true }),
         text('problem', X + 4, M + 168 + INFO_H + 14, lw - 8, 90, '', 25, 'label', AMBER, { wrap: true }),
+        // Start with the car, between the description and the problem, which it moves down
+        el('startPanel', 'rect', X, M + 168 + INFO_H + 14, lw, LIST.rowH + 14, { glass: true, radius: 24, hidden: true }),
+        list('startRow', X + 12, M + 168 + INFO_H + 21, lw - 24, LIST.rowH, { style: 'grouped', hidden: true,
+            shift: { problem: [0, 0, LIST.rowH + 26, 0] } }),
         el('panel', 'rect', px, M, PW, APP_PAN_H, { glass: true, radius: 24 }),
         el('releaseDivider', 'rect', px + 24, M + 112, PW - 48, 1, { color: '#343943', radius: 1 }),
         text('instLabel', px + 24, M + 40, 200, 26, '', 20, 'label', DIM),
@@ -285,6 +289,14 @@ function compact(W, H) {
         list('list', X + 12, HEAD + 18, LIST_MAX_W - 24, LIST_BOX_H - 16, { style: 'grouped', empty: 'None' }),
         button('signIn', X, B - BTN_H, 500, BTN_H, 'Sign in with GitHub', 'primary', 26, { vicon: 'plus', color: RED }),
         button('addToken', X + 520, B - BTN_H, 340, BTN_H, 'Add token', 'outline', 26, { vicon: 'plus' })
+    ]);
+    const RUN_H = B - HEAD - 10;
+    const running = screen('running', 3, [
+        back(),
+        title('Running now', titleX),
+        after('status', titleX + 330, CW - 430),
+        el('listPanel', 'rect', X, HEAD + 10, CW, RUN_H, { glass: true, radius: 24 }),
+        list('list', X + 12, HEAD + 18, CW - 24, RUN_H - 16, { style: 'grouped', empty: '' })
     ]);
     const pick = screen('pick', 3, [
         back(),
@@ -415,7 +427,7 @@ function compact(W, H) {
     });
 
     return { design: { w: W, h: H }, screens: [store, app, confirm, installed, usb, settings, source, accounts, offer, pick, branches, login, phone, type,
-        wifi, prefer, dns, proxy, stats, storage] };
+        wifi, prefer, dns, proxy, stats, storage, running] };
 }
 
 

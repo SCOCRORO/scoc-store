@@ -106,6 +106,8 @@ const UPDATER_AWAY_MS = 20000;
 const PRESS_DEDUPE_MS = 400;
 const HIDE_SETTLE_MS = 800;
 const WEB_URL_POLL_MS = 1000;           // web-url re-read while Phone access is open and on
+const RUNNING_POLL_MS = 3000;           // Running now's apps asked again while it is open
+const RUNNING_AFTER_STOP_MS = 1500;     // and once this long after a Stop
 const ROW_KEY = 2;                      // a press's row in a raw userEvent's parameterMap
 const VALUE_KEY = 0;                    // a focus event's value
 const QR_PREFIX = 'qr_';
@@ -432,6 +434,13 @@ class Store extends OnlineApp {
             this._render();
         });
         this._client.on('probe', (answer) => this._probed(answer));
+        // Running now's apps, while the page is open (_pollRunning)
+        this._running = null;
+        this._runningTimer = null;
+        this._client.on('apps-running', (r) => {
+            this._running = { apps: Array.isArray(r.apps) ? r.apps : [], memory: r.memory || {} };
+            this._render();
+        });
         // a download's progress, between states
         this._client.on('progress', (p) => {
             const busy = this._stRaw && this._stRaw.busy;
@@ -1013,7 +1022,7 @@ class Store extends OnlineApp {
             pick: this._pick && { repo: this._pick.repo, probe: this._pick.probe, query: this._pick.query,
                 selected: this._pick.selected, searchError: this._pick.searchError, tokenNote: !!this._pick.tokenNote },
             uplinkNote: this._uplinkNote && this._uplinkNote.text, dnsNote: this._dnsNote, proxyNote: this._proxyNote, removeNote: this._removeNote,
-            codeNote: this._codeNote, language: i18n.language() };
+            codeNote: this._codeNote, running: this._running, language: i18n.language() };
     }
 
     /* A press on the drawn screens (src/store_ui.js acts). */
@@ -1106,6 +1115,14 @@ class Store extends OnlineApp {
             }
             break;
         }
+        case 'app-stop':
+            this._privileged({ op: 'app-stop', id: act.id });
+            // the list again soon after, while Running now is open
+            setTimeout(() => this._runningTimer && this._askRunning(), RUNNING_AFTER_STOP_MS);
+            break;
+        case 'start-type':
+            this._privileged({ op: 'start-type', id: act.id, type: act.type });
+            break;
         case 'wifi-5ghz': {
             const w = wifiOf({ connected: this._connected, st: this._st });
             if (w) {
@@ -2114,6 +2131,7 @@ class Store extends OnlineApp {
             this._showPick();
             this._closeDoneLogin(this._loginState(connected ? st.login : null));
             this._pollWebUrl(!!(web && web.enabled && this._pageShown('phone', isPage('phone'))));
+            this._pollRunning(connected && this._pageShown('running', isPage('running')));
             this._drawn.refresh();
             return;
         }
@@ -2402,6 +2420,23 @@ class Store extends OnlineApp {
         }
     }
 
+    /* While Running now is open its apps are asked for every RUNNING_POLL_MS. */
+    _pollRunning(on) {
+        if (on && !this._runningTimer) {
+            this._askRunning();
+            this._runningTimer = setInterval(() => this._askRunning(), RUNNING_POLL_MS);
+        } else if (!on && this._runningTimer) {
+            clearInterval(this._runningTimer);
+            this._runningTimer = null;
+        }
+    }
+
+    _askRunning() {
+        if (this._connected) {
+            this._privileged({ op: 'apps-running' });
+        }
+    }
+
     /* A list's row count follows its rows ([name, state], in the columns
      * _cols gives). A cell written to a row past the count makes the SDK
      * grow the list to that row, which would undo a larger count still being
@@ -2495,6 +2530,7 @@ class Store extends OnlineApp {
             this._entryOpen = null;
         }
         this._pollWebUrl(false);
+        this._pollRunning(false);
         logger.info(`screen ${visible ? 'visible' : 'hidden'}`);
         if (visible) {
             this._render();
@@ -2523,6 +2559,7 @@ class Store extends OnlineApp {
         clearTimeout(this._awayTimer);
         this._endPick();
         this._pollWebUrl(false);
+        this._pollRunning(false);
         this._client.close();
         this._drawn.close();
         this._shutdownPromise = Promise.resolve()

@@ -429,6 +429,22 @@ function run() {
         app._client.emit('state', ST);
         return tick();
     }).then(() => {
+        // Running now: asks apps-running while its page is open, and no more after; Stop and Starts with the car carry the secret
+        reset();
+        app._pollRunning(true);
+        app._pollRunning(true);
+        eq(sent.map(secretless), [{ op: 'apps-running' }], 'Running now asks once on opening');
+        app._pollRunning(false);
+        eq(app._runningTimer, null, 'and stops asking once closed');
+        app._client.emit('apps-running', { type: 'apps-running', apps: [{ id: 'doom', memoryKB: 1024, startType: 'manually', stoppable: true }],
+            memory: { totalKB: 4096, availableKB: 2048 } });
+        eq(app._running.apps.map((a) => a.id), ['doom'], 'its answer kept for the page');
+        reset();
+        app._act({ do: 'app-stop', id: 'doom' });
+        app._act({ do: 'start-type', id: 'doom', type: 'autostart' });
+        eq(sent.map(secretless), [{ op: 'app-stop', id: 'doom' }, { op: 'start-type', id: 'doom', type: 'autostart' }]);
+        eq(sent.map((r) => r.secret), ['deadbeef', 'deadbeef']);
+    }).then(() => {
         // safe mode: the status line says so, Leave safe mode is shown, and it sends safe-mode-off with the secret
         app._client.emit('state', Object.assign({}, ST, { safeMode: { at: '2026-11-09T10:00:00Z', reason: 'test' } }));
         return tick();

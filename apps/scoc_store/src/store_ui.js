@@ -493,6 +493,12 @@ function settingsView(m) {
             : tr("Unavailable")), subColor: warning ? AMBER : DIM, vicon: warning ? 'warning' : 'gauge', colors: SQUIRCLE,
             glyphColor: warning ? AMBER : SCOC_BLUE, right: 'chevron', act: { do: 'open', page: { name: 'storage' } } });
     }
+    // with an updater that answers apps-running (its state's startType)
+    if (m.connected && st && comps(m).some((x) => x.startType !== undefined)) {
+        access.push({ id: 'running', title: tr("Running now"), sub: m.running ? tr("{0} free of {1}", memSize(m.running.memory.availableKB),
+            memSize(m.running.memory.totalKB)) : '', vicon: 'gauge', colors: SQUIRCLE, glyphColor: SCOC_BLUE,
+            right: 'chevron', act: { do: 'open', page: { name: 'running' } } });
+    }
     const unit = st && st.unit;
     const renderers = st && st.allProviders && Array.isArray(st.allProviders.renderer) ? st.allProviders.renderer : [];
     const unitText = unit && unit.hmi ? [hmiNames([unit.hmi]), unit.firmware].filter(Boolean).join(' · ') : '';
@@ -623,7 +629,42 @@ function appView(m, page) {
     }
     v.secondary = removable(c, busy) && !retryRemove ? button(tr("Remove"), { do: 'open', page: { name: 'confirm', kind: 'remove', id: c.id } },
         { vicon: 'trash', style: 'outline' }) : c.cancellable ? button(tr("Cancel"), { do: 'cancel', id: c.id }, { vicon: 'back', style: 'outline' }) : hidden;
+    // iDrive 7: whether an installed app of ours starts with the car (the updater's startType), from the next start
+    const auto = c.startType === 'autostart';
+    const startShown = c.installed && (auto || c.startType === 'manually') && hmiOf(m) === 'ID7';
+    v.startPanel = startShown ? { hidden: false } : hidden;
+    v.startRow = startShown ? { hidden: false, items: [{ id: 'start', title: tr("Starts with the car"), vicon: 'power', colors: SQUIRCLE,
+        glyphColor: auto ? SCOC_BLUE : '#92969E', right: `toggle:${auto ? 'on' : 'off'}`,
+        act: mine || c.queued ? null : { do: 'start-type', id: c.id, type: auto ? 'manually' : 'autostart' } }] } : hidden;
     return v;
+}
+
+function hmiOf(m) {
+    return m.connected && m.st && m.st.unit ? m.st.unit.hmi : null;
+}
+
+/* Running now: the apps of ours that run (the updater's apps-running,
+ * m.running), each with the memory it holds; Stop for one the app
+ * manager does not start again by itself. */
+function memSize(kb) {
+    return storageSize(kb * 1024);
+}
+function runningView(m) {
+    const r = m.running;
+    const all = comps(m);
+    const items = (r ? r.apps : []).map((a) => {
+        const c = all.find((x) => x.installed && x.id === a.id) || all.find((x) => x.installed && x.installAs === a.id);
+        return Object.assign(c ? iconOf(c) : { vicon: 'module', colors: SQUIRCLE }, { id: a.id, title: c ? named(m, c) : a.id,
+            sub: [memSize(a.memoryKB), a.startType === 'autostart' ? tr("Starts with the car") : ''].filter(Boolean).join(' · '), subColor: DIM,
+            act: c ? { do: 'open', page: pageOf(c) } : null,
+            right: a.stoppable ? 'chip:' + tr("Stop") : c ? 'chevron' : '', chipColor: '#171A21',
+            chipAct: a.stoppable ? { do: 'app-stop', id: a.id } : null });
+    });
+    return {
+        status: { text: r ? tr("{0} free of {1}", memSize(r.memory.availableKB), memSize(r.memory.totalKB)) : tr("Checking"), color: DIM },
+        listPanel: { hidden: false },
+        list: { items, empty: r ? tr("None") : '' }
+    };
 }
 
 const RUBY = RED;
@@ -1158,6 +1199,7 @@ function view(m) {
     case 'dns': values = dnsView(m); break;
     case 'proxy': values = proxyView(m); break;
     case 'storage': values = storageView(m); break;
+    case 'running': values = runningView(m); break;
     case 'stats': values = statsView(m); break;
     default: screen = 'store'; values = storeView(m);
     }
