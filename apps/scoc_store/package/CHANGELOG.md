@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2.0.1
+
 - Search also finds a package by its source's repo (owner/name); the Store tab shows the whole catalog again, and on
   iDrive 7 the speller opens empty.
 
