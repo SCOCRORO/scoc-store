@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.0.2
+
 - Running now: `apps-running` (the apps of ours that run, the memory each holds, its start type), `app-stop` and
   `start-type` (iDrive 7, the deploy tool's); an installed app's `startType` in the state. Requires the deploy tool with
   `start-type`.

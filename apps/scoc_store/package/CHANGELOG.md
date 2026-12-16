@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2.0.3
+
 - Settings → Running now: the apps of ours that run, with the memory each holds and the memory free; Stop for one
   the car does not start again by itself. On iDrive 7 an app's page sets whether it starts with the car (from the next
   start of the head unit). Needs the updater's apps-running.
