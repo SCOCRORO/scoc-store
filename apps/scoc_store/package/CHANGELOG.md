@@ -1,5 +1,40 @@
 # Changelog
 
+## Unreleased
+
+- Installs on a car with mgu-store: it requires scoc-updater, SCOC's updater beside mgu-store's (met by SCOC's own
+  updater where the car has it), and talks to scoc-updater while that one runs.
+
+## 2.0.4
+
+- iDrive 7: the buttons on the driver's side (left): an app's page has its actions down the left beside the
+  description, Wi-Fi its panel left of the networks, Store and Installed Restart now then Update all, Settings Check
+  now then Add source; Restart head unit stays at the far right.
+- iDrive 7, for touch: the pages use the screen's whole width; Settings has Access down the left and the sources
+  down the right, each to the bottom bar, the head unit beside the title and Add source with Check now; cards about
+  half as tall again, with larger icons, titles and state labels; larger page buttons, Back and Access rows; lists show a scroll bar while they hold more than they show.
+- Running now shows why the updater refused a Stop.
+
+## 2.0.3
+
+- Settings → Running now: the apps of ours that run, with the memory each holds and the memory free; Stop for one
+  the car does not start again by itself. On iDrive 7 an app's page sets whether it starts with the car (from the next
+  start of the head unit). Needs the updater's apps-running.
+- SCOC DPF's look: obsidian cards with navy edges and the SCOC stripe; on iDrive 7 the Store shows two rows of
+  larger cards (mark, name, publisher, facts and state), with larger state pills and buttons.
+- Search also finds a package by its source's repo (owner/name); the Store tab shows the whole catalog again, and on
+  iDrive 7 the speller opens empty.
+- The car's only store: SCOC Store works with the car's updater (mgu-updater, which it requires), on mgu-store's Store
+  engine 0.9.60, in its own look.
+- Offers: apps a source sells show on Store as Not owned (or Pending); an offer's page has Scan to buy and Enter licence
+  code. An https source's page lists its licence codes, each removable, and Add licence code.
+- Cancel on a waiting update's page, and Cancel all on Installed while updates wait.
+- Settings: DNS (the network's, Google, Cloudflare, Quad9 or your own, with Test connection) and Storage (space, file
+  slots and app IDs); the Store's status line warns when the head unit runs low.
+- Adding a GitHub source on a branch: Branch opens its branches, three at a time, with Find branch.
+- A source whose catalog is refused says why: Not signed, Catalog expired, Old catalog or Not trusted.
+- Starts faster: each screen's starting values as it first opens, pictures decoded by the renderer where it can.
+
 ## 1.4.0
 
 - The Store in a Play Store-like look: category tabs (For you, New, Apps, Tools, Updates) beside the SCOC mark, product

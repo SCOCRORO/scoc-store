@@ -2,7 +2,7 @@
 'use strict';
 /**
  * Stand-in for the deploy tool's on-unit script in the updater tests:
- *   fake_deploy.js install --artifact <file> --yes
+ *   fake_deploy.js install --artifact <file> --yes [--older]
  *   fake_deploy.js uninstall <id> --yes
  *   fake_deploy.js rollback <id> --yes
  *   fake_deploy.js status --json
@@ -19,7 +19,8 @@
  * an app (package.json at the root or under package/, a source package's
  * mgu-app.json, an .mgu's meta.json) is recorded the way MainApp records
  * one: an $OAP_ROOT/oap_12201 registry entry naming its uid (one per app)
- * and that uid's source/package.json. Every call is logged
+ * and that uid's source/package.json; an app older than the one installed
+ * only with --older. Every call is logged
  * to $FAKE_DEPLOY_LOG; while $FAKE_DEPLOY_LOG.fail exists, install exits
  * with the status it holds, giving "test failure <status>" as its reason;
  * while $FAKE_DEPLOY_LOG.failafter exists, a tool install exits 1 once the
@@ -49,6 +50,7 @@
  * $FAKE_DEPLOY_LOG.tiles ({ <app id>: false | "withheld" }) names the apps
  * whose tile does not show (tile_visible), "withheld" by provisioning's own
  * section (tile_withheld).
+ * $FAKE_DEPLOY_LOG.appuids holds status --json's app_uids (left out without it).
  * $FAKE_DEPLOY_LOG.setup holds { <id>: why }: status --json's needs_setup
  * of that tool; relay <id> --yes moves a kept stale tool there, and setup
  * <id> --yes and an install of it clear it; while $FAKE_DEPLOY_LOG.setupfail
@@ -164,6 +166,13 @@ if (cmd === 'sdk-donor') {
         process.env.FAKE_SDK_MODULE ? { module: process.env.FAKE_SDK_MODULE } : {})));
     process.exit(0);
 }
+if (cmd === 'start-type') {
+    const types = readOr('starttypes', {});
+    types[process.argv[3]] = process.argv[4];
+    fs.writeFileSync(`${process.env.FAKE_DEPLOY_LOG}.starttypes`, JSON.stringify(types));
+    console.log(`${process.argv[3]}: ${process.argv[4]}`);
+    process.exit(0);
+}
 if (cmd === 'uninstall') {
     const id = process.argv[3];
     const am = readAm();
@@ -200,6 +209,8 @@ function apps() {
             const uid = JSON.parse(fs.readFileSync(path.join(dir, n), 'utf8')).userId;
             const p = JSON.parse(fs.readFileSync(path.join(process.env.OAP_ROOT, `oap_${uid}`, 'source', 'package.json'), 'utf8'));
             return { id: p.name, kind: 'app', version: p.version, uid, previous: readPrevious()[p.name] || null,
+                start_type: readOr('starttypes', {})[p.name] || 'manually',
+                start_type_running: readOr('startrunning', {})[p.name] || readOr('starttypes', {})[p.name] || 'manually',
                 tile_visible: [false, 'withheld'].indexOf(readOr('tiles', {})[p.name]) < 0, tile_withheld: readOr('tiles', {})[p.name] === 'withheld' };
         } catch (e) {
             return null;
@@ -267,7 +278,7 @@ if (cmd === 'status') {
         idrive7: { apps: fs.existsSync(`${process.env.FAKE_DEPLOY_LOG}.idrive7`) ? JSON.parse(fs.readFileSync(`${process.env.FAKE_DEPLOY_LOG}.idrive7`, 'utf8')) : [] },
         lost_apps: readOr('lost', []).filter((a) => !apps().some((x) => x.id === a.id)),
         mainapp_guard: fs.existsSync(`${process.env.FAKE_DEPLOY_LOG}.guard`) ? fs.readFileSync(`${process.env.FAKE_DEPLOY_LOG}.guard`, 'utf8').trim() : null,
-        last_bounce_at: readOr('bounce-at', null) }));
+        last_bounce_at: readOr('bounce-at', null), app_uids: readOr('appuids', undefined) }));
     process.exit(0);
 }
 if (fs.existsSync(`${process.env.FAKE_DEPLOY_LOG}.fail`)) {
@@ -322,6 +333,13 @@ if (fs.existsSync(path.join(tmp, 'component.json'))) {
     mkdirp(apps);
     const reg = path.join(apps, `${pkg.name}.json`);
     const uid = fs.existsSync(reg) ? JSON.parse(fs.readFileSync(reg, 'utf8')).userId : 13000 + fs.readdirSync(apps).length;
+    // an older version only with --older, as the deploy tool
+    const had = fs.existsSync(reg) && JSON.parse(fs.readFileSync(path.join(oap, `oap_${uid}`, 'source', 'package.json'), 'utf8')).version;
+    const num = (v) => v.split('.').reduce((n, x) => n * 1000 + Number(x), 0);
+    if (had && num(pkg.version) < num(had) && process.argv.indexOf('--older') < 0) {
+        process.stderr.write(`mgu-deploy: ${pkg.name} ${had} is installed; ${pkg.version} is a downgrade, uninstall first\n`);
+        process.exit(2);
+    }
     mkdirp(path.join(oap, `oap_${uid}`, 'source'));
     fs.writeFileSync(reg, JSON.stringify({ userId: uid }));
     fs.writeFileSync(path.join(oap, `oap_${uid}`, 'source', 'package.json'), JSON.stringify(pkg));

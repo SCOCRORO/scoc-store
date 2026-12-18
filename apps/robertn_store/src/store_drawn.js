@@ -34,9 +34,12 @@ const { RenderClient } = require('./mgu_render_client.js');
 const fs = require('fs');
 const kit = require('./kit_record.js');
 const png = require('./kit_png.js');
-const { setPicture } = require('./am_widgets.js');
+const { setPicture, setPictureSource } = require('./am_widgets.js');
 const { frame, layoutOf, dragOf, dragFrame, hit, placement, toward } = require('./store_frame.js');
 
+const { repositories } = require('./store_view.js');
+const { TABS, FILTERS } = require('./store_ui.js');
+const SELECTOR = TABS.length + 1 + FILTERS.length;   // after the optional header button and filters
 const DEPTHS = 3;
 const ICON_BYTES = 128 * 1024;          // a package picture: at most this big
 const ICONS_KEPT = 48;                  // decoded pictures kept, the most recently shown
@@ -211,6 +214,10 @@ class Drawn extends EventEmitter {
         this.focus = 0;
         this.scroll = {};
         this.items = [];
+        this.proxyItems = [];
+        this.sourceIds = [];
+        this.sourceFilter = [];
+        this.storeHeader = null;
         this.regions = [];
         this.lists = null;                  // the Installed lists' rows as drawn: { apps, services } (ids) and restart (Restart now shown), kept under its pages
         this.listsItems = [];               // and the Installed screen's items then
@@ -241,6 +248,8 @@ class Drawn extends EventEmitter {
         this.visibleIcons = [];
         this.picRefresh = null;
         this.picDecoded = false;
+        this.packed = false;                // the renderer decodes the pictures (info.packed)
+        setPictureSource((f) => this._packedPicture(f));
         this.gpu.on('ready', (screen, info) => {
             this.timing.connected();
             this._ready(info);
@@ -270,6 +279,11 @@ class Drawn extends EventEmitter {
             }, CLOSED_RESHOW_MS);
         });
         this.gpu.on('ccu', (e) => this._ccu(e));
+        this.gpu.on('picture', (id, w) => {
+            if (!w) {
+                this._pictureFailed(id);
+            }
+        });
     }
 
     connect() {
@@ -292,6 +306,10 @@ class Drawn extends EventEmitter {
     }
 
     _ready(info) {
+        this.packed = !!(info && info.packed);
+        if (!this.packed) {
+            this._forgetPacked();
+        }
         let mode = null;
         if (info) {
             if (info.modes.indexOf('embed') >= 0 && this.host.modes.indexOf('embed') >= 0) {
@@ -361,7 +379,12 @@ class Drawn extends EventEmitter {
             return null;
         }
         const top = this.top();
-        top.focus = this.focus;                 // where the HMI's focus comes back to
+        top.focus = this.focus;
+        if (page.name === 'repositories') {
+            delete this.scroll['store.sourceList'];
+            top.focus = this.storeHeader.funnel;
+        }
+        this.focus = 0;
         let replaced = null;
         if (this.stack.length >= DEPTHS) {
             replaced = top;
@@ -370,7 +393,6 @@ class Drawn extends EventEmitter {
             this.stack.push(page);
             this.host.openState(this.hostOf(this.stack.length));
         }
-        this.focus = 0;
         this._page();
         this.render();
         return replaced;
@@ -411,6 +433,11 @@ class Drawn extends EventEmitter {
         while (this.stack.length > 1) {
             this.pop();
         }
+        if (tab !== this.tab && this.focus >= TABS.length) {
+            this.focus = -1;
+        }
+        this.storeHeader = null;
+        if (tab === 'sources' && this.tab !== tab) delete this.scroll['sources.repos'];
         this.tab = tab;
         this._page();
         this.render();
@@ -419,6 +446,41 @@ class Drawn extends EventEmitter {
     setFilter(filter) {
         this.filter = filter;
         this._page();
+        this.render();
+    }
+
+    setSources(sources) {
+        const ids = repositories(sources).map((s) => s.id);
+        const moved = this.sourceIds.some((id, i) => ids[i] !== id);
+        this.sourceIds = ids;
+        if (moved) {
+            if (this.sourceFilter.length) {
+                this._filterSources(this.sourceFilter.filter((id) => ids.includes(id)));
+            }
+            // A press in flight must not select the successor of a removed row.
+            this.closePage((p) => p.name === 'repositories');
+        }
+    }
+
+    _filterSources(ids) {
+        this.sourceFilter = ids.length === this.sourceIds.length ? [] : ids;
+        delete this.scroll['store.grid'];
+    }
+
+    _press(act, index = 0) {
+        if (act && (act.do === 'repository-page' || act.do === 'branch-page')) {
+            // The HMI keeps focus on the pressed button while its host stays open.
+            this.top().start = act.start;
+            this.focus = index;
+            this._page();
+        } else if (act && act.do === 'repository') {
+            const ids = this.sourceFilter;
+            const next = ids.includes(act.id) ? ids.filter((id) => id !== act.id) : ids.concat(act.id);
+            this._filterSources(act.id ? next : []);
+        } else {
+            this.host.act(act);
+            return;
+        }
         this.render();
     }
 
@@ -464,17 +526,19 @@ class Drawn extends EventEmitter {
     }
 
     proxyFocus(depth, i, value) {
-        if (depth === this.stack.length && value) {
-            this.focus = i;
+        const index = this.proxyItems[i];
+        if (depth === this.stack.length && this.proxyPage === this.top() && value && this.items[index]) {
+            this.focus = index;
             this.render();
         }
     }
 
     proxyPress(depth, i) {
-        this._proxyInput();
-        if (depth === this.stack.length && this.items[i]) {
-            this.focus = i;
-            this.host.act(this.items[i].act);
+        const index = this.proxyItems[i];
+        if (depth === this.stack.length && this.proxyPage === this.top() && this.items[index]) {
+            this._proxyInput();
+            this.focus = index;
+            this._press(this.items[index].act, index);
         }
     }
 
@@ -525,11 +589,12 @@ class Drawn extends EventEmitter {
         }, KEEPALIVE_MS) : null;
     }
 
-    /* Draws the frame (sent while the renderer is ready and the page is
-     * shown, one at a time) and writes the top host state's proxies. same:
-     * nothing but a scroll changed since the last build. */
+    /* Draws the frame (sent while the renderer is ready, one at a time) and
+     * then writes the top host state's proxies. A page not shown is built
+     * when it shows (_updateShow). same: nothing but a scroll changed since
+     * the last build. */
     render(same, pre, forceGen) {
-        if (!this.mode || !this.w) {
+        if (!this.mode || !this.w || !this.on_) {
             return;
         }
         this.settleKey = null;
@@ -541,7 +606,30 @@ class Drawn extends EventEmitter {
         this.drawn = snapshotModel(m);
         this.drawnFocus = this.focus;
         const tm = t0 ? msNow() : 0;
-        const r = frame(m, { textScale: this.scale, focus: this.focus, scroll: this.scroll, layout: this.layout });
+        let r = frame(m, { textScale: this.scale, focus: this.focus, scroll: this.scroll, layout: this.layout });
+        // Optional header controls can appear while a tile or the funnel has focus.
+        if (r.screen === 'store' && !r.values.sourceList) {
+            const button = !r.values.restartNow.hidden || !r.values.safeModeOff.hidden;
+            const afterTabs = button ? SELECTOR : SELECTOR - 1;
+            const funnel = r.values.sourceFilter.hidden ? null : afterTabs;
+            const grid = funnel === null ? afterTabs : afterTabs + 1;
+            const old = this.storeHeader;
+            if (old && this.focus >= old.grid) {
+                this.focus += grid - old.grid;
+            } else if (old && this.focus === old.funnel) {
+                this.focus = grid - 1;
+            } else if (old && this.focus >= TABS.length && old.button !== button) {
+                this.focus = Math.max(TABS.length, this.focus + (button ? 1 : -1));
+            }
+            this.storeHeader = { button, funnel, grid };
+        }
+        if (this.focus >= r.items.length && r.items.length) {
+            this.focus = r.values.sourceList ? 0 : r.items.length - 1;
+        }
+        if (this.drawnFocus !== this.focus) {
+            this.drawnFocus = this.focus;
+            r = frame(m, { textScale: this.scale, focus: this.focus, scroll: this.scroll, layout: this.layout });
+        }
         if (t0) { this.timing.model += tm - t0; this.timing.layout += msNow() - tm; }
         let scrollChanged = false;
         const sk = Object.keys(this.scroll);
@@ -568,7 +656,6 @@ class Drawn extends EventEmitter {
         } else if (this.stack.length === 1) {
             this.lists = null;
         }
-        this._proxies();
         this._pictures(r.icons);
         if (this.drag && this.drag.gen !== this.gen) {
             this._dragEnd();                // a drag goes on from this page
@@ -578,9 +665,6 @@ class Drawn extends EventEmitter {
             this.timing.builds++; this.timing.build += ms; this.timing.buildMax = Math.max(this.timing.buildMax, ms);
         }
         const b1 = b0 ? usNow() : 0;
-        if (!this.on_) {
-            return;
-        }
         const now = Date.now();
         clearTimeout(this.held);
         this.held = null;
@@ -591,21 +675,24 @@ class Drawn extends EventEmitter {
                 this.held = null;
                 this.render(true);
             }, PICTURES_MS - since);
-            return;
-        }
-        if (!this.showing && this.gpu.waiting && now - this.sentAt < KEEPALIVE_MS) {
+        } else if (!this.showing && this.gpu.waiting && now - this.sentAt < KEEPALIVE_MS) {
             this.dirty = true;
-            return;
+        } else {
+            this.dirty = false;
+            this.sentAt = now;
+            this._send(rec, b0, b1, 'whole');
         }
-        this.dirty = false;
-        this.sentAt = now;
-        this._send(rec, b0, b1, 'whole');
+        this._proxies();
     }
 
     /* The model may have changed (the updater's state, pictures decoded): built again now, or, while a drag
      * moves cached rows, once the drag ends (its release builds the page); decoded pictures redraw the rows. A
-     * state the page was built from already draws nothing; its proxies are written again where they differ. */
+     * state the page was built from already draws nothing; its proxies are written again where they differ. A page
+     * not shown waits until it shows. */
     refresh(pictures) {
+        if (!this.on_) {
+            return;
+        }
         let pre = null;
         let same = false;
         if (!pictures && this.mode) {
@@ -629,7 +716,8 @@ class Drawn extends EventEmitter {
     }
 
     _model() {
-        return Object.assign(this.host.model(), { stack: this.stack, tab: this.tab, filter: this.filter, held: this._held() });
+        return Object.assign(this.host.model(), { stack: this.stack, tab: this.tab, filter: this.filter, sourceFilter: this.sourceFilter,
+            held: this._held() });
     }
 
     /* The Installed lists' rows and its Restart now as drawn while the focus
@@ -782,9 +870,28 @@ class Drawn extends EventEmitter {
     _proxies() {
         const depth = this.stack.length;
         const n = this.host.proxies[depth - 1] || 0;
+        // A delayed chooser press must never reach an app's Install button.
+        // Each half of the second host belongs to one set of pages.
+        let order = this.items.map((it, i) => i);
+        if (depth === 2) {
+            order = order.slice(0, n / 2);
+            if (this.top().name === 'repositories') {
+                order = new Array(n / 2).concat(order);
+            }
+        } else if (depth === 1) {
+            // Keep the funnel's button reserved even when it or the header button is hidden.
+            if (this.tab === 'store' && !this.storeHeader.button) {
+                order.splice(TABS.length, 0, null);
+            }
+            if (this.tab !== 'store' || this.storeHeader.funnel === null) {
+                order.splice(SELECTOR, 0, null);
+            }
+        }
+        this.proxyPage = this.top();
+        this.proxyItems = order;
         for (let i = 0; i < n; i++) {
             const name = this.host.proxyName(this.mode, depth, i);
-            const it = this.items[i];
+            const it = this.items[order[i]];
             if (it) {
                 this.host.set(name, it.label);
             }
@@ -842,16 +949,20 @@ class Drawn extends EventEmitter {
             this.touch = null;
             if (t.drag) {
                 this._settle(t);
+            } else if (!t.region && this.top().name === 'repositories') {
+                this.pop();
             } else if (t.item >= 0 && hit(this.items, x, y) === t.item) {
-                this.host.act(this.items[t.item].act);
+                this._press(this.items[t.item].act);
             }
         }
     }
 
     /* The package pictures visible on the frame (components[].icon, files the
      * updater leaves readable): decoded once, the ICONS_KEPT most recently
-     * shown kept, drawn from the next frame on. A file that is missing, too
-     * big or no PNG draws the letter tile. */
+     * shown kept. Where the renderer decodes them, each file is read as the
+     * first frame that draws it is built (_packedPicture); else it is decoded
+     * here and drawn from the next frame on. A file that is missing, too big
+     * or no PNG draws the letter tile. */
     _pictures(files) {
         const now = Date.now();
         this.visibleIcons = files;
@@ -861,6 +972,10 @@ class Drawn extends EventEmitter {
                 p.used = now;
             }
         });
+        if (this.packed) {
+            this._evict();
+            return;
+        }
         files.filter((f) => !this.pics.has(f) && !this.decoding.has(f)).forEach((f) => {
             this.decoding.add(f);
             fs.stat(f, (se, s) => {
@@ -887,20 +1002,48 @@ class Drawn extends EventEmitter {
         });
     }
 
+    /* A picture a frame being built draws, with a renderer that decodes it: the file read now and handed to the
+     * renderer as it is, so this frame draws it. null: the letter tile (or the picture read some other way). */
+    _packedPicture(f) {
+        if (!this.packed || this.pics.has(f) || this.decoding.has(f)) {
+            return null;
+        }
+        let pic = null;
+        try {
+            const st = fs.statSync(f);
+            const buf = st.isFile() && st.size <= ICON_BYTES ? fs.readFileSync(f) : null;
+            const max = this.layout ? 128 : 256;
+            const size = buf && buf.length <= ICON_BYTES ? png.size(buf, max) : null;
+            pic = size ? kit.makePng(f, buf, size.w, size.h, max) : null;
+        } catch (e) {
+            pic = null;
+        }
+        this.pics.set(f, { img: pic, used: Date.now() });
+        if (pic) {
+            setPicture(f, pic);
+        }
+        return pic;
+    }
+
+    /* Past ICONS_KEPT: the least recently shown pictures not on the frame dropped. */
+    _evict() {
+        const keep = this.visibleIcons;
+        Array.from(this.pics.entries()).filter(([k]) => keep.indexOf(k) < 0).sort((a, b) => a[1].used - b[1].used)
+            .slice(0, Math.max(0, this.pics.size - ICONS_KEPT)).forEach(([k, v]) => {
+                this.pics.delete(k);
+                setPicture(k, null);
+                if (v.img) {
+                    this.gpu.dropImage(v.img);
+                    kit.dropImage(v.img);
+                }
+            });
+    }
+
     _pictureDone(f, pic, decoded) {
         this.decoding.delete(f);
         this.pics.set(f, { img: pic, used: Date.now() });
         if (decoded) {
-            const keep = this.visibleIcons;
-            Array.from(this.pics.entries()).filter(([k]) => keep.indexOf(k) < 0).sort((a, b) => a[1].used - b[1].used)
-                .slice(0, Math.max(0, this.pics.size - ICONS_KEPT)).forEach(([k, v]) => {
-                    this.pics.delete(k);
-                    setPicture(k, null);
-                    if (v.img) {
-                        this.gpu.dropImage(v.img);
-                        kit.dropImage(v.img);
-                    }
-                });
+            this._evict();
         }
         // while a new page waits for its visible pictures, wait until the last one finishes (or PICTURES_MS fires)
         if (this.held && this.visibleIcons.some((k) => this.decoding.has(k))) {
@@ -927,6 +1070,38 @@ class Drawn extends EventEmitter {
                 }
             });
         }
+    }
+
+    /* A picture the renderer could not make from its file: the letter tile. */
+    _pictureFailed(id) {
+        this.pics.forEach((v, k) => {
+            if (v.img && v.img.imageId === id) {
+                this.log.warn(`picture ${k}: not drawn by the renderer`);
+                setPicture(k, null);
+                this.gpu.dropImage(v.img);
+                kit.dropImage(v.img);
+                v.img = null;
+                this.picDecoded = true;
+                if (!this.picRefresh) {
+                    this.picRefresh = setImmediate(() => {
+                        this.picRefresh = null;
+                        this.picDecoded = false;
+                        this.refresh(true);
+                    });
+                }
+            }
+        });
+    }
+
+    /* A renderer that does not decode pictures: those it was to decode are read and decoded here again. */
+    _forgetPacked() {
+        this.pics.forEach((v, k) => {
+            if (v.img && !v.img.data) {
+                this.pics.delete(k);
+                setPicture(k, null);
+                kit.dropImage(v.img);
+            }
+        });
     }
 
     /* A FrontCCU.statusRotaryEncoderState sample. In embed mode without the
@@ -1000,7 +1175,7 @@ class Drawn extends EventEmitter {
             this.render();
         }
         if (pushed && this.items[this.focus]) {
-            this.host.act(this.items[this.focus].act);
+            this._press(this.items[this.focus].act);
         }
     }
 }

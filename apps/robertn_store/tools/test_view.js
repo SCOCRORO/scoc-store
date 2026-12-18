@@ -83,6 +83,9 @@ const cases = [
     [rowState(row({ status: 'available', installed: null }), null), 'Install 1.0.1'],
     [rowState(row({ status: 'installed', installed: '1.0.1' }), null), 'Installed 1.0.1'],
     [rowState(row({ status: 'newer', installed: '1.2.0' }), null), 'Installed 1.2.0'],
+    // a version the source never published or withdrew: the updater offers its listing as an update, a lower version
+    [rowState(row({ status: 'update', installed: '1.2.0' }), null), 'Update 1.0.1'],
+    [rowAction(row({ status: 'update', installed: '1.2.0' }), null), 'install'],
     [rowState(row({}), { id: 'doom', phase: 'download', progress: 512, total: 1024 }), '50%'],
     [rowState(row({}), { id: 'doom', phase: 'verify' }), 'Verifying'],
     [rowState(row({}), { id: 'doom', phase: 'install' }), 'Installing'],
@@ -318,8 +321,11 @@ const cases = [
     // a repo being added: only what it has, in the updater's branch order
     [pickOptions({ status: 'ok', releases: true, tags: true, defaultBranch: 'dev', branches: ['main', 'master', 'dev', 'x'] })
         .map((o) => `${o.label}|${o.sub}|${o.channel}`).join(' '),
-        'Releases||releases Tags||tags main|Branch|branch:main master|Branch|branch:master dev|Default branch|branch:dev x|Branch|branch:x'],
-    [pickOptions({ status: 'ok', releases: false, tags: false, defaultBranch: 'main', branches: ['main', 'bad name'] })
+        'Releases||releases Tags||tags Branch||branch'],
+    [pickOptions({ status: 'ok', releases: true, tags: true, defaultBranch: 'dev', branches: ['main', 'master', 'dev', 'x'] }, true)
+        .map((o) => `${o.label}|${o.sub}|${o.channel}`).join(' '),
+        'main|Branch|branch:main master|Branch|branch:master dev|Default branch|branch:dev x|Branch|branch:x'],
+    [pickOptions({ status: 'ok', releases: false, tags: false, defaultBranch: 'main', branches: ['main', 'bad name'] }, true)
         .map((o) => o.channel).join(' '), 'branch:main'],
     [pickOptions({ status: 'auth-needed' }).length, 0],
     [probeStatus(null), 'Checking'],

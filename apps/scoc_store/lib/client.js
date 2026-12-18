@@ -4,9 +4,12 @@
  * Needs only `net` and `events` (Node 8, and the OAP app sandbox).
  *
  *   const c = new UpdaterClient('/dev/shm/mgu-updater/updater.sock', { reconnectMs: 2000, secret });
+ *   (the path, or a function that gives it at each connect)
+ *   c.on('connect', () => c.send({ op: 'hello', ... }));   // each connection, before its first state
  *   c.on('state', (st) => render(st));        // on connect and on every change
  *   c.on('reply-error', (msg, op) => ...);    // a request the updater refused
  *   c.on('probe', (answer) => ...);           // what a GitHub repo offers (sourceProbe)
+ *   c.on('apps-running', (answer) => ...);    // the apps that run, their memory (apps-running)
  *   c.on('progress', (p) => ...);             // { busy }: a download's progress, once a hello asked for it
  *   c.connect();
  *   c.check();  c.install('doom');
@@ -43,9 +46,10 @@ class UpdaterClient extends EventEmitter {
             return;
         }
         let buf = '';
-        const sock = net.connect(this.path);
+        const sock = net.connect(typeof this.path === 'function' ? this.path() : this.path);
         this.sock = sock;
         sock.setEncoding('utf8');
+        sock.on('connect', () => this.emit('connect'));
         sock.on('data', (d) => {
             buf += d;
             let nl;
@@ -64,6 +68,8 @@ class UpdaterClient extends EventEmitter {
                     this.emit('probe', msg);
                 } else if (msg.type === 'progress') {
                     this.emit('progress', msg);
+                } else if (msg.type === 'apps-running') {
+                    this.emit('apps-running', msg);
                 } else if (msg.type === 'error') {
                     this.emit('reply-error', msg.error, msg.op);
                 }

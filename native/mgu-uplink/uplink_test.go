@@ -124,16 +124,19 @@ func TestHookLease(t *testing.T) {
 	env := map[string]string{"ip": "192.168.8.100", "subnet": "255.255.255.0", "router": "192.168.8.1 192.168.8.2",
 		"dns": "192.168.8.1 fe80::1", "lease": "43200"}
 	e := eventFromEnv("bound", func(k string) string { return env[k] })
-	l, err := e.lease("vethuplink")
+	l, err := e.lease("vethuplink", true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if l.IP != "192.168.8.100" || l.Prefix != 24 || l.Router != "192.168.8.1" ||
+	if l.IP != "192.168.8.100" || l.DNSSource != "" || l.Prefix != 24 || l.Router != "192.168.8.1" ||
 		!reflect.DeepEqual(l.DNS, []string{"192.168.8.1"}) || l.LeaseSec != 43200 || l.Interface != "vethuplink" {
 		t.Fatalf("lease %+v", l)
 	}
+	if l, err := e.lease("vethuplink", false); err != nil || l.DNSSource != "192.168.8.100" {
+		t.Fatalf("lease without port selectors: %+v, %v", l, err)
+	}
 	env["router"] = ""
-	if _, err := eventFromEnv("bound", func(k string) string { return env[k] }).lease("vethuplink"); err == nil {
+	if _, err := eventFromEnv("bound", func(k string) string { return env[k] }).lease("vethuplink", true); err == nil {
 		t.Fatal("lease without a router accepted")
 	}
 }
@@ -166,7 +169,7 @@ func TestNftRuleset(t *testing.T) {
 
 func TestWantRules(t *testing.T) {
 	c := defaults()
-	want := wantRules(c, []int{12205, 12990}, nil)
+	want := wantRules(c, []int{12205, 12990}, nil, nil)
 	if len(want) != 4 {
 		t.Fatalf("%d rules, want 4 (2 per uid)", len(want))
 	}
@@ -491,6 +494,45 @@ func TestPhoneBandRetriesEachTick(t *testing.T) {
 	}
 	if b := p.phoneBand(sess); b != 5 || calls != 2 {
 		t.Fatalf("immediate retry: band=%d calls=%d", b, calls)
+	}
+}
+
+// A group the car took down and set up again within its quiet has its
+// frequency read again: it may be on another band.
+func TestPhoneBandGroupBack(t *testing.T) {
+	dir := t.TempDir()
+	p := newWiFiProvider(defaults(), "")
+	p.sys, p.proc = filepath.Join(dir, "sys"), filepath.Join(dir, "proc")
+	group := filepath.Join(p.sys, "p2p-wlan0-0")
+	os.MkdirAll(group, 0755)
+	freq, calls := 5745, 0
+	p.groupFreq = func(string) (int, error) {
+		calls++
+		if !exists(group) {
+			return 0, errors.New("no such interface")
+		}
+		return freq, nil
+	}
+	rx := map[string]uint64{"p2p-wlan0-0": 100}
+	look := func() projSession {
+		rx["p2p-wlan0-0"] += 1500
+		fakeProc(t, p.proc, rx)
+		return p.session()
+	}
+	look()
+	if s := look(); p.phoneBand(s) != 5 || p.phoneBand(look()) != 5 || calls != 1 {
+		t.Fatalf("on 5 GHz: %d reads", calls)
+	}
+	os.RemoveAll(group)
+	delete(rx, "p2p-wlan0-0")
+	fakeProc(t, p.proc, rx)
+	if s := p.session(); !s.inUse() || p.phoneBand(s) != 0 {
+		t.Fatalf("gone: %+v", s)
+	}
+	os.MkdirAll(group, 0755)
+	freq, rx["p2p-wlan0-0"] = 2437, 10
+	if s := look(); p.phoneBand(s) != 2 {
+		t.Fatalf("back on 2.4 GHz: %+v %v", s, p.freqs)
 	}
 }
 

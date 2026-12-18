@@ -1,6 +1,6 @@
 {
-  "robertn_store": {
-    "title": "应用商店",
+  "scoc_store": {
+    "title": "SCOC Store",
     "description": "列出每个来源的应用和主机工具及其状态，以及各来源；通过 mgu-updater 安装、更新和移除它们"
   },
   "mgu-updater": {

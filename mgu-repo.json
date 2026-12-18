@@ -1,6 +1,6 @@
 {
   "schema": 1,
   "components": [
-    { "id": "robertn_store", "kind": "app", "path": "apps/robertn_store", "build": "unit" }
+    { "id": "scoc_store", "kind": "app", "path": "apps/scoc_store", "build": "unit" }
   ]
 }

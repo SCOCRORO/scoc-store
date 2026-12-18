@@ -128,11 +128,62 @@ function sourceNames(rows, sources) {
 /* The updater's state with each component's title and description in the
  * display language (its catalog "texts", src/i18n.js text). */
 function localized(st) {
-    if (!st || !Array.isArray(st.components) || !st.components.some((c) => c && c.texts)) {
+    const offers = st && Array.isArray(st.offers) && st.offers.some((o) => o && o.texts);
+    if (!st || !Array.isArray(st.components) || (!st.components.some((c) => c && c.texts) && !offers)) {
         return st;
     }
     return Object.assign({}, st, { components: st.components.map((c) => (c && c.texts
-        ? Object.assign({}, c, { title: i18n.text(c, 'title'), description: i18n.text(c, 'description') }) : c)) });
+        ? Object.assign({}, c, { title: i18n.text(c, 'title'), description: i18n.text(c, 'description') }) : c)) },
+    offers ? { offers: st.offers.map((o) => (o && o.texts ? Object.assign({}, o, { title: i18n.text(o, 'title'),
+        description: i18n.text(o, 'description'), status: i18n.text(o, 'status') || null }) : o)) } : {});
+}
+
+/* ---- offers and codes ---- */
+
+/* The offers the Store lists (an updater's state.offers): not one for
+ * another head unit only. */
+function offersOf(st) {
+    return (st && Array.isArray(st.offers) ? st.offers : []).filter((o) => o && o.compat !== 'no');
+}
+
+/* An offer page's offer ({ source, id }): its source's, else (another source's
+ * now shows for the id) the one of that id. */
+function offerFor(offers, page) {
+    return offers.find((o) => o.source === page.source && o.id === page.id) || offers.find((o) => o.id === page.id) || null;
+}
+
+/* The component in an offer page's place (a code unlocked it, or a source
+ * lists it): its source's row of that id, else any listed row of it. */
+function componentFor(rows, page) {
+    const of = (c) => (c.listedId || c.id) === page.id;
+    return rows.find((c) => c.source === page.source && of(c)) || rows.filter(listed).find(of) || null;
+}
+
+/* A code as the Store shows it: its last 4 characters. */
+function codeLabel(code) {
+    return `····${code.last4}`;
+}
+
+/* What its source said of a code: its status, Not accepted when it
+ * refuses it. */
+function codeState(code) {
+    if (code.ok === false) {
+        return tr("Not accepted");
+    }
+    return code.status || (code.ok ? tr("Accepted") : '');
+}
+
+/* A code's progress or refusal, above Enter licence code and Add licence code. */
+function codeMessage(m) {
+    switch (m.kind) {
+    case 'checking': return tr("Checking licence code");
+    case 'added': return tr("Licence code added");
+    case 'invalid': return tr("A licence code is 4 to 64 letters, digits or -");
+    case 'speller': return tr("Text entry failed: {0}", m.error);
+    case 'refused': return tr("Add licence code failed: {0}", m.error);
+    case 'remove-refused': return tr("{0} failed: {1}", tr("Remove"), m.error);
+    default: return '';
+    }
 }
 
 /* The components, each titled with its source's name (sourceNames). */
@@ -243,6 +294,13 @@ function groupState(rows, busy) {
     return updates ? (updates > 1 ? tr('{0} updates', updates) : tr('{0} update', updates)) : '';
 }
 
+function capacityWarning(c) {
+    if (c && c.lowSpace) return tr("Low storage");
+    if (c && c.lowFiles) return tr("Few file slots");
+    if (c && c.uids && c.uids.free === 0) return tr("No free app IDs");
+    return '';
+}
+
 /* The start screen's status line. Unreachable, the updater has either run
  * since this Store was installed (it left its secret here: secret true) or
  * not yet, which after the first install over SSH is until the next start. */
@@ -273,6 +331,8 @@ function statusLine(st, connected, secret) {
     if (hidden) {
         return tr("Restart head unit to show {0}", hidden.title);
     }
+    const warning = capacityWarning(st.capacity);
+    if (warning) return warning;
     if (st.catalog.checking) {
         return tr("Checking for updates");
     }
@@ -290,15 +350,29 @@ function statusLine(st, connected, secret) {
 /* ---- sources ---- */
 
 const SOURCE_STATE = { checking: 'Checking', error: 'Error', 'auth-needed': 'Sign in', offline: 'Offline' };
+// why an errored source's catalog was refused (its trust, go/signing.go)
+const TRUST_STATE = { unsigned: 'Not signed', expired: 'Catalog expired', replayed: 'Old catalog', untrusted: 'Not trusted' };
+
+function repositories(sources) {
+    const seen = new Set();
+    return (Array.isArray(sources) ? sources : []).filter((s) => {
+        if (!s || s.usb || s.type === 'usb' || typeof s.id !== 'string' || !s.id || seen.has(s.id)) {
+            return false;
+        }
+        seen.add(s.id);
+        return true;
+    });
+}
 
 function sourceLabel(src) {
     return src.label || src.id;
 }
 
-/* The second column of a source's row: what needs the owner, else the
- * account that reads it. */
+/* The second column of a source's row: what needs the owner (a refused
+ * catalog by why), else the account that reads it. */
 function sourceState(src) {
-    return (SOURCE_STATE[src.status] && tr(SOURCE_STATE[src.status])) || (src.usb ? 'USB' : sourceAccount(src) || 'OK');
+    const why = src.status === 'error' && TRUST_STATE[src.trust] || SOURCE_STATE[src.status];
+    return (why && tr(why)) || (src.usb ? 'USB' : sourceAccount(src) || 'OK');
 }
 
 /* The second column of the start screen's Sources row: what needs the
@@ -450,18 +524,18 @@ function parseSource(text) {
     return HTTPS.test(url) && url.length <= 2048 ? { type: 'https', url } : null;
 }
 
-/* What a GitHub repo can be added on, from the updater's source-probe
- * answer, in the order offered: Releases, Tags (each only when the repo has
- * them), then its branches as the updater orders them (main, master, the
- * default branch, the rest). Each: { label, sub, channel }. */
-function pickOptions(probe) {
+/* The updater orders the branches (main, master, default, the rest). */
+function pickOptions(probe, showBranches) {
     if (!probe || probe.status !== 'ok') {
         return [];
     }
+    const branches = (Array.isArray(probe.branches) ? probe.branches : []).filter((b) => branchName(b) === b);
+    if (showBranches) {
+        return branches.map((b) => ({ label: b, sub: b === probe.defaultBranch ? tr("Default branch") : tr("Branch"), channel: `branch:${b}` }));
+    }
     return (probe.releases ? [{ label: tr("Releases"), sub: '', channel: 'releases' }] : [])
         .concat(probe.tags ? [{ label: tr("Tags"), sub: '', channel: 'tags' }] : [])
-        .concat((Array.isArray(probe.branches) ? probe.branches : []).filter((b) => branchName(b) === b)
-            .map((b) => ({ label: b, sub: b === probe.defaultBranch ? tr("Default branch") : tr("Branch"), channel: `branch:${b}` })));
+        .concat(branches.length ? [{ label: tr("Branch"), sub: '', channel: 'branch' }] : []);
 }
 
 /* The repo picker's status: '' once there is something to pick. */
@@ -527,6 +601,6 @@ function sourcesMessage(m) {
     }
 }
 
-module.exports = { setClusterTime, clock, setupable, proxyUrlError, localized, listed, startPending, sourceAuthor, sourceNames, withSources, removable, requiredAlone, undoable, hmiNames, notForUnit, parseSource, pickOptions, probeStatus, neededBy, removeRefusal, sourcesMessage, tokenMessage, PHASE, percent, rowState, rowAction, groupState, statusLine, sourceLabel, sourceState,
+module.exports = { offersOf, offerFor, componentFor, codeLabel, codeState, codeMessage, setClusterTime, clock, setupable, proxyUrlError, localized, listed, startPending, sourceAuthor, sourceNames, withSources, removable, requiredAlone, undoable, hmiNames, notForUnit, parseSource, pickOptions, probeStatus, neededBy, removeRefusal, sourcesMessage, tokenMessage, PHASE, percent, rowState, rowAction, groupState, capacityWarning, statusLine, repositories, sourceLabel, sourceState,
     sourcesState, sourceActions, sourceChannel, sourceAccount, tokenLabel, tokenState, tokenSources, accountsState, loginStatus, loginCode,
     phoneState, phoneAddress };

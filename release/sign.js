@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 'use strict';
 /**
- * SCOC Store signing (native/mgu-updater/js/signing.js checks it on the head unit).
+ * SCOC Store signing, with native/mgu-updater/js/signing.js; the updater checks it on the head unit
+ * (native/mgu-updater/go/signing.go).
  *
  *   node release/sign.js keygen <keyId> <folder>
  *       a new ECDSA P-256 key pair: <folder>/<keyId>.key (private, 0600) and <keyId>.pem (public).
@@ -14,7 +15,8 @@
  *
  *   node release/sign.js sign <catalog.json> --key <file.key> --key-id <keyId> [--delegation <delegation.json>] [--days 7] [--out <file>]
  *       signs a catalog: issued now, expires --days later; with a delegation, by its catalog key,
- *       without one, by a root key (in place without --out)
+ *       without one, by a root key (in place without --out). Written only when it verifies as the
+ *       updater would (--keys, --threshold as for verify)
  *
  *   node release/sign.js revoke <catalog.json> <id@x.y.z> [reason]
  *       recalls a version: adds it to the catalog's "revoked" list and takes it out of its components
@@ -22,7 +24,7 @@
  *       tool refuses a lower one, so a recall is fixed forward
  *
  *   node release/sign.js verify <catalog.json> [--keys <folder>] [--threshold N]
- *       checks it as the updater would (default keys: the updater's)
+ *       checks it as the updater would (default: the updater's keys and updater.conf root_threshold)
  */
 const crypto = require('crypto');
 const fs = require('fs');
@@ -33,6 +35,15 @@ const arg = (argv, name) => { const i = argv.indexOf(name); return i >= 0 ? argv
 const readJson = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
 const writeJson = (f, o) => fs.writeFileSync(f, JSON.stringify(o, null, 2) + '\n');
 const need = (v, usage) => { if (!v) throw new Error('usage: sign.js ' + usage); return v; };
+const UPDATER = path.join(__dirname, '..', 'native', 'mgu-updater');
+
+/* The keys and threshold a catalog is checked against: --keys and --threshold, else the updater's. */
+function trustOf(argv) {
+    const conf = fs.readFileSync(path.join(UPDATER, 'updater.conf'), 'utf8');
+    const m = /^\s*root_threshold\s*=\s*(\d+)\s*$/m.exec(conf);
+    return { keys: signing.loadKeys(arg(argv, '--keys') || path.join(UPDATER, 'keys')),
+        threshold: Number(arg(argv, '--threshold')) || (m ? Number(m[1]) : 1) };
+}
 
 function main(argv) {
     const cmd = argv[0];
@@ -71,6 +82,12 @@ function main(argv) {
         const del = arg(argv, '--delegation') ? readJson(arg(argv, '--delegation')) : null;
         const signed = signing.signCatalog(readJson(file), fs.readFileSync(need(arg(argv, '--key'), u), 'utf8'), need(arg(argv, '--key-id'), u),
             { delegation: del, days: Number(arg(argv, '--days')) || 7 });
+        // a catalog cars would refuse is not written: the source would list nothing until the next signing
+        const t = trustOf(argv);
+        const v = signing.verify(signed, t.keys, Date.now(), { threshold: t.threshold });
+        if (!v.ok) {
+            throw new Error(`not written: cars would refuse it: ${v.reason}`);
+        }
         writeJson(arg(argv, '--out') || file, signed);
         console.log(`signed ${file}: issued ${signed.issued}, expires ${signed.expires}${del ? `, catalog key ${del.keyId} (serial ${del.serial})` : ', by a root key'}`);
         return 0;
@@ -90,8 +107,8 @@ function main(argv) {
     }
     if (cmd === 'verify') {
         const file = need(argv[1], 'verify <catalog.json> [--keys <folder>] [--threshold N]');
-        const keys = signing.loadKeys(arg(argv, '--keys') || path.join(__dirname, '..', 'native', 'mgu-updater', 'keys'));
-        const v = signing.verify(readJson(file), keys, Date.now(), { threshold: Number(arg(argv, '--threshold')) || 1 });
+        const t = trustOf(argv);
+        const v = signing.verify(readJson(file), t.keys, Date.now(), { threshold: t.threshold });
         console.log(v.ok ? `ok: ${v.keyId}${v.serial ? ` (serial ${v.serial})` : ''}` : `NOT OK: ${v.reason}`);
         return v.ok ? 0 : 1;
     }

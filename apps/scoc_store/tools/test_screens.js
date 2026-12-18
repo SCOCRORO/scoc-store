@@ -58,9 +58,9 @@ Object.keys(UNITS).forEach((unit) => fixture.screens().forEach(([name, over, stO
     if (unit.startsWith('iDrive 7') && name === 'search-keyboard') return;
     const p = UNITS[unit];
     const vp = p.viewport;
-    const ring = p.layout ? RING : 0;
     const st = stOver ? Object.assign(fixture.state(), stOver) : undefined;
     const m = fixture.model(over, st);
+    const ring = p.layout ? RING : 0;
     const f = frame(m, { textScale: p.scale, focus: m.focus, scroll: {}, layout: p.layout });
     ok(!f.rec.errors, `${unit} ${name}: every element draws (${f.rec.errors})`);
     ok(f.items.length && f.items.every((it) => it.label && (it.act || it.keepPlace)), `${unit} ${name}: every item has a label, and a press or a greyed-out button's place`);
@@ -98,6 +98,9 @@ const offline = screen('offline');
 eq(text(offline, 'readinessTitle'), 'Offline', 'offline must never be presented as up to date');
 eq([offline.values.searchBtn.hidden, offline.values.filter.hidden], [true, true], 'Search and catalog filters are hidden without a local catalog');
 eq(offline.values.grid.empty, 'Offline', 'offline catalog state is explicit in the content area');
+ok(screen('store', { searchQuery: 'cauliflower' }).values.grid.items.length > 0 &&
+    screen('store', { searchQuery: 'cauliflower' }).values.grid.items.every((t) => fixture.state().components.find((c) => c.id === t.id).source === 'idrive7-apps'),
+    'Search finds a source\'s packages by its repo');
 const noResults = screen('store', { searchQuery: 'not-a-package' });
 eq(noResults.values.grid.items.length, 0, 'Search can return no results');
 ok(screen('store-apps').values.grid.items.every((t) => t.kind === 'app'), 'Apps leaves the tools out');
@@ -121,7 +124,8 @@ f = frame(fixture.model({}, many), { textScale: 1, focus: -1, scroll: half, layo
 const g = f.regions.find((r) => r.key === 'store.grid');
 eq(f.items[T].y, g.y - g.step / 2, 'the first row half scrolled out');
 eq(hit(f.items, f.items[T].x + 5, g.y + 5), T, 'its shown half takes a tap');
-eq(hit(f.items, f.items[T].x + 5, f.items[T].y + 5), -1, 'the hidden half of a scrolled row does not take a tap');
+eq(hit(f.items, f.items[T].x + 5, g.y - 3), -1, 'the hidden half of a scrolled row does not take a tap');
+ok(hit(f.items, f.items[T].x + 5, f.items[T].y + 5) !== T, 'nor its top, under the page\'s buttons');
 ok(g.max > 0, 'the three-column catalogue scrolls beyond the visible viewport');
 ok(Number.isInteger(g.max) && g.max > 0, 'the discovery shelf scrolls by complete card rows');
 
@@ -230,10 +234,12 @@ Object.keys(UNITS).forEach((unit) => {
     const services = installedLayout.st.components.find((c) => c.name === 'services');
     const repos = settingsLayout.st.components.find((c) => c.name === 'repos');
     eq([storeGrid.opts.cols, usbGrid.opts.cols, usbGrid.opts.style], [3, 3, 'play'], `${unit}: Store and USB grids are three-column Play cards`);
-    eq([cardGridView(apps, apps.opts).cols, cardGridView(services, services.opts).cols, cardGridView(repos, repos.opts).cols],
-        [3, 3, 3], `${unit}: Installed apps, head-unit tools and sources are three-column cards`);
-    ok(installedLayout.regions.some((r) => r.key === 'installed.apps') && installedLayout.regions.some((r) => r.key === 'installed.services'),
-        `${unit}: both Installed card bands expose scroll regions`);
+    const id7 = !!p.layout;
+    // iDrive 7: Installed one list (its apps or its tools), sources in two columns; iDrive 8: three-column cards and both lists
+    eq([cardGridView(apps, apps.opts).cols, id7 ? null : cardGridView(services, services.opts).cols, cardGridView(repos, repos.opts).cols],
+        id7 ? [3, null, 2] : [3, 3, 3], `${unit}: Installed and sources cards`);
+    eq(['installed.apps', 'installed.services'].map((k) => installedLayout.regions.some((r) => r.key === k)), [true, !id7],
+        `${unit}: the Installed lists shown expose scroll regions`);
 });
 // the status line names the source of a row whose title another row has: downloading, and a failure
 const sub = (st) => text(frame(fixture.model({}, st), { textScale: 1, focus: 0, scroll: {} }), 'subtitle');
@@ -385,11 +391,27 @@ f = screen('confirm-account');
 eq(f.items[1].act, { do: 'account-remove', id: '3f9a01c2' });
 eq(text(f, 'text'), 'robertn · robertnisipeanu/mgu-store');
 
-// Installed: Update all for what can update now; a row's chip updates it
+// Installed: Cancel all while something waits, else Update all for what can update now; a row's chip updates it
 f = screen('installed');
-eq(f.labels[5], 'Update all (1)', 'DOOM downloads and Extended dashboard waits: one update left');
+eq([f.labels[5], f.values.updateAll.act], ['Cancel all', { do: 'cancel-all' }], 'DOOM downloads and Extended dashboard waits');
 eq(f.items.find((i) => i.label === 'Update').act, { do: 'install', id: 'gauges' });
-ok(f.labels.indexOf('Display bridge') >= 0 && f.labels.indexOf('M Vitals') < 0, 'installed ones only');
+f = screen('app-queued');
+eq([own(f), f.items[0].act], [['Cancel', 'Back'], { do: 'cancel', id: 'extended_dashboard' }], 'a waiting update can be cancelled');
+{
+    // an updater that cannot cancel
+    const old = { components: fixture.state().components.map((c) => Object.assign({}, c, { cancellable: undefined })) };
+    eq(screen('installed', {}, old).labels[5], 'Update all (1)', 'one update left');
+    eq(own(screen('app-queued', {}, old)), ['Back']);
+}
+f = screen('installed');
+ok(f.labels.indexOf('Vehicle control') >= 0 && f.labels.indexOf('M Vitals') < 0, 'installed ones only');
+{
+    // iDrive 7's switch: Tools shows the tools in the one list
+    const tools = screen('installed', { instTab: 'tools' });
+    eq([f.labels.indexOf('Display bridge') < 0, tools.labels.indexOf('Display bridge') >= 0, tools.labels.indexOf('Vehicle control') < 0],
+        [true, true, true], 'Apps or Tools');
+    eq(tools.values.instTabs.sel, 1);
+}
 eq(f.values.apps.items.filter((i) => i.id === 'gauges' || i.id === 'scoc_store').map((i) => i.sub),
     ['1.2.0 → a1b2c3d · cauliflower', '0.7.0 · robertnisipeanu'], 'a row names its source\'s author');
 // Installed: what runs or waits first (downloading, an update, queued, failed, restart pending), each part in the catalog's order
@@ -442,10 +464,26 @@ f = screen('usb');
 eq(f.labels.slice(5), ['Drive Recorder', 'GPU renderer'], 'not the one for another head unit only');
 eq(text(f, 'subtitle'), '');
 
-// Settings: sources, Add source, Wi-Fi, Accounts, Preferred connection, Phone access, the unit; no restart while busy
+eq(text(screen('store-low'), 'subtitle'), 'Low storage', 'early warning on the Store home page');
+eq(text(screen('store-low', {}, { capacity: { lowFiles: true } }), 'subtitle'), 'Few file slots');
+eq(text(screen('store-low', {}, { capacity: { uids: { size: 248, free: 0 } } }), 'subtitle'), 'No free app IDs');
+eq(text(screen('store-low', {}, { safeMode: {} }), 'subtitle'), 'Safe mode');
+ok(text(screen('store-restart', {}, { capacity: { lowSpace: true } }), 'subtitle').includes('build failed'),
+    'the install error takes priority');
+eq(screen('settings-low').values.access.items.find((r) => r.id === 'storage').act, { do: 'open', page: { name: 'storage' } });
+const diagnostics = screen('storage');
+eq(['available', 'used', 'reserved', 'files', 'ids', 'held'].map((k) => text(diagnostics, k)),
+    ['700 MiB', '9.0 GiB', '256 MiB', '91302', '0 / 248', '220']);
+eq(text(screen('storage', { connected: false }), 'available'), '–', 'no stale counts on disconnect');
+eq(screen('storage', {}, { capacity: {} }).values.available.color, 'dim', 'a failed reading carries no health signal');
+eq(text(screen('storage', {}, { capacity: { available: 0 } }), 'available'), '0 MiB');
+eq(text(screen('storage', {}, { capacity: { available: 0 } }), 'ids'), '–', 'missing ID counts are unknown');
+ok(!screen('settings', {}, { capacity: undefined }).values.access.items.some((r) => r.id === 'storage'), 'older updater without capacity information');
+
+// Settings: the page's buttons, Access, the sources, the unit; no restart while busy
 f = screen('settings');
-eq(f.labels.slice(5), ['robertnisipeanu/mgu-store', 'cauliflower/idrive7-apps', 'IterioDev/car-apps', 'USB STICK', 'Add source',
-    'Wi-Fi', 'Accounts', 'Preferred connection', 'Proxy', 'Phone access', 'Check now']);
+eq(f.labels.slice(5), ['Check now', 'Add source', 'Wi-Fi', 'Accounts', 'Preferred connection', 'Proxy', 'Phone access',
+    'robertnisipeanu/mgu-store', 'cauliflower/idrive7-apps', 'IterioDev/car-apps', 'USB STICK']);
 eq(text(f, 'unit'), 'iDrive 7 · BMW MGU P18_23w44.2-1-3 mgu-high');
 // iDrive 8: the Access label clears the Access card and header buttons in every language, and the head unit card
 // holds its unit and versions lines without overlapping each other
@@ -471,8 +509,10 @@ eq(text(f, 'unit'), 'iDrive 7 · BMW MGU P18_23w44.2-1-3 mgu-high');
     Recorder.prototype.text = draw;
     ok(I8.viewport.h === 856, 'iDrive 8: the OEM header and page content share the expanded native viewport');
 }
-// the Access card shows all its rows at once, in order, on every unit: none scrolled to, the focus on each moves nothing
+// the Access card's rows, in order: iDrive 8 shows them all at once (the focus on each moves nothing);
+// iDrive 7's taller touch rows scroll, the focus on each bringing it whole into view
 Object.keys(UNITS).forEach((u) => {
+    const id7 = !!UNITS[u].layout;
     const m = fixture.model(fixture.screens().find((x) => x[0] === 'settings')[1]);
     const scroll = {};
     const rows = ['Wi-Fi', 'Accounts', 'Preferred connection', 'Proxy', 'Phone access'];
@@ -487,15 +527,15 @@ Object.keys(UNITS).forEach((u) => {
         const g = frame(m, { textScale: UNITS[u].scale, focus: at.indexOf(l), scroll, layout: UNITS[u].layout });
         const it = g.items[at.indexOf(l)];
         const box = it.box;
-        return it.label === l && !it.reveal && it.y >= box.y - 1 && it.y + it.h <= box.y + box.h + 1;
+        return it.label === l && (id7 || !it.reveal) && it.y >= box.y - 1 && it.y + it.h <= box.y + box.h + 1;
     });
-    eq([rows.map((l) => at.indexOf(l) - at.indexOf('Wi-Fi')), shown, scroll['settings.access'] || 0], [[0, 1, 2, 3, 4], [true, true, true, true, true], 0],
-        `${u}: every Access row in view, none scrolled`);
+    eq([rows.map((l) => at.indexOf(l) - at.indexOf('Wi-Fi')), shown, id7 || !scroll['settings.access']], [[0, 1, 2, 3, 4], [true, true, true, true, true], true],
+        `${u}: every Access row in view when focused`);
 });
 eq(text(f, 'versions'), 'Updater 0.4.0 · Store 0.7.0 · Renderer mgu-renderd 1.1.0');
 eq(text(screen('settings', {}, { allProviders: { renderer: [{ id: 'mgu-render', version: '0.2.0' }, { id: 'mgu-renderd', version: '1.1.2' }] } }),
     'versions'), 'Updater 0.4.0 · Store 0.7.0 · Renderer mgu-render 0.2.0, mgu-renderd 1.1.2', 'every installed renderer');
-const idle = { busy: null, components: fixture.state().components.map((c) => Object.assign({}, c, { queued: false })) };
+const idle = { busy: null, components: fixture.state().components.map((c) => Object.assign({}, c, { queued: false, cancellable: false })) };
 ok(screen('settings', {}, idle).labels.indexOf('Restart head unit') >= 0, 'Restart head unit with nothing installing');
 // every Restart greyed out while an install runs or waits, in its place, and pressable again after
 const restartOff = (g, el) => [g.values[el].hidden, g.values[el].disabled];
@@ -568,11 +608,14 @@ Object.keys(UNITS).forEach((unit) => {
     const both = at('installed-restart');
     const [all, now] = [item(both, 'Update all (3)'), item(both, 'Restart now')];
     eq([now.w, now.h, now.y], [all.w, all.h, all.y], `${unit} Installed: Restart now as wide, high and placed as Update all`);
-    ok(all.x + all.w < now.x, `${unit} Installed: Update all, then Restart now, side by side`);
+    const driver = unit !== 'iDrive 8';     // iDrive 7: the actions on the driver's side, Restart now first
+    const [first, second] = driver ? [now, all] : [all, now];
+    ok(first.x + first.w < second.x, `${unit} Installed: ${driver ? 'Restart now, then Update all' : 'Update all, then Restart now'}, side by side`);
     eq(item(at('installed-restart', { components: idle.components.map((c) => Object.assign({}, c, { status: 'installed' })) }), 'Restart now').x,
         now.x, `${unit} Installed: Restart now alone where it is beside Update all`);
-    eq(item(at('installed-restart', restarted), 'Update all (3)').x + all.w, now.x + now.w,
-        `${unit} Installed: Update all alone at the right edge`);
+    const alone = item(at('installed-restart', restarted), 'Update all (3)');
+    if (driver) eq(alone.x, now.x, `${unit} Installed: Update all alone in Restart now's place`);
+    else eq(alone.x + all.w, now.x + now.w, `${unit} Installed: Update all alone at the right edge`);
     const st = at('store-restart');
     const filters = item(st, 'For you');
     ok(item(st, 'Restart now').y > filters.y, `${unit} Store: Restart now below the category rail`);
@@ -622,6 +665,12 @@ f = screen('source-failed');
 eq([f.values.sourceDiagPanel.hidden, f.values.sourceDiagLabel.hidden, f.values.sourceStatusPanel.hidden,
     f.values.sourceDetailsPanel.hidden, f.values.sourceStatus.color], [false, false, false, true, '#E4002B'],
     'a source failure gets a diagnostic panel and error state while retaining its status summary');
+f = screen('source-expired');
+eq([f.values.state.text, f.values.sourceStatus.text, f.values.sourceDiagPanel.hidden, f.values.desc.text],
+    ['Catalog expired', 'Catalog expired', false, 'refused: the catalog expired 2026-12-01T00:00:00.000Z: the source serves a stale catalog'],
+    'an expired catalog is named as such, its refusal in full below');
+f = screen('settings-expired').values.repos.items.find((r) => r.id === 'car-apps');
+eq([f.cardState, f.cardStateColor, f.vicon], ['Catalog expired', '#E4002B', 'warning'], 'its Settings row says the catalog expired');
 eq(screen('source-install-app', {}, { signinApp: null }).values.appQr.text, '', 'none without the App');
 eq(screen('source-install-app', {}, { tokens: [] }).values.appQr.text, '', 'none before a sign-in');
 
@@ -635,10 +684,17 @@ eq([text(f, 'status'), f.values.status.color], ['Add token failed: GitHub does n
 
 // a repo being added: only what it has, then Back; Sign in and Add token while no account reaches it, Try again after a failure
 f = screen('pick');
-eq(own(f), ['Releases', 'main', 'develop', 'feature/gauges', 'redline', 'Back']);
+eq(own(f), ['Releases', 'Branch', 'Back']);
+eq(f.items[1].act, { do: 'open', page: { name: 'branches' } });
+eq(own(screen('pick', { pick: { probe: { status: 'ok', releases: true, tags: true } } })), ['Releases', 'Tags', 'Back']);
+eq(own(screen('pick', { pick: { probe: { status: 'ok', branches: ['main'] } } })), ['Branch', 'Back']);
 eq([text(f, 'title'), text(f, 'status')], ['cauliflowermossgrape/idrive7-apps', '']);
 eq([f.values.statusPanel.hidden, f.values.statusIcon.hidden], [true, true], 'source picker: channel list replaces the status card');
+f = screen('branches');
+eq(own(f), ['Find branch', 'main', 'develop', 'feature/gauges', '4 / 4', 'Back']);
 eq(f.items[2].act, { do: 'pick', channel: 'branch:develop' });
+eq(f.values.list.items[1].sub, 'Default branch');
+eq(screen('branches', { pick: { probe: { status: 'ok', branches: ['main', 'Develop'] }, query: 'dev' } }).values.list.items.map((i) => i.title), ['Develop']);
 f = screen('pick-private');
 eq([f.values.statusPanel.hidden, f.values.statusIcon.hidden, f.values.statusIcon.vicon], [false, false, 'lock'],
     'private source: a dedicated authorization state card');
@@ -868,6 +924,65 @@ eq([f.values.grid.items[0].icon, f.icons], ['key:/run/mgu-updater/icons/doom.png
     const f0 = frame(fixture.model({}, visSt), { textScale: ID7.scale, focus: -1, scroll: {}, layout: ID7.layout });
     ok(f0.icons.length < 30 && f0.icons.indexOf('/run/mgu-updater/icons/p0.png') >= 0 &&
         f0.icons.indexOf('/run/mgu-updater/icons/p29.png') < 0, 'grid icons: only visible tiles');
+}
+
+/* ---- DNS: a row in Settings' access card with an uplink that has it ---- */
+ok(!screen('settings').values.access.items.some((r) => r.id === 'dns'), 'older uplinks do not offer DNS');
+eq(screen('settings-dns').values.access.items.find((r) => r.id === 'dns').act, { do: 'open', page: { name: 'dns' } });
+f = screen('dns');
+eq(f.values.rows.items.map((row) => row.title), ['Network (recommended)', 'Google', 'Cloudflare', 'Quad9', 'Custom', 'Test connection']);
+eq(f.values.rows.items[0].right, 'chip:In use');
+eq(f.values.rows.items[2].act, { do: 'dns-set', server: 'cloudflare' });
+eq(f.values.rows.items[5].act, { do: 'dns-test' });
+eq(screen('dns', {}, { uplink: { dns: 'google' }, online: false }).values.rows.items[0].act, { do: 'dns-set', server: 'network' });
+ok(screen('dns', {}, { dnsTest: 'checking', uplink: { dns: 'network' } }).values.rows.items.every((r) => !r.act), 'check in progress');
+eq(screen('dns-error').values.rows.items[4].sub, '192.168.10.1');
+eq(text(screen('dns-error'), 'status'), 'Cannot connect to GitHub');
+
+/* ---- offers: a status shows alone, wrapped inside the panel ---- */
+Object.keys(UNITS).forEach((u) => {
+    const p = UNITS[u];
+    const s = fixture.screens().find((x) => x[0] === 'offer-long-status');
+    const m = fixture.model(s[1], Object.assign(fixture.state(), s[2]));
+    // the texts drawn, as drawn
+    const drawnTexts = [];
+    const text = Recorder.prototype.text;
+    Recorder.prototype.text = function (str, ...rest) {
+        drawnTexts.push(String(str));
+        return text.call(this, str, ...rest);
+    };
+    let f;
+    try {
+        f = frame(m, { textScale: p.scale, focus: 0, scroll: {}, layout: p.layout });
+    } finally {
+        Recorder.prototype.text = text;
+    }
+    const v = f.values;
+    eq([!!v.status.hidden, v.qr.text, v.qrLabel.text, !!v.code.hidden], [false, '', '', true],
+        `${u}: an offer with a status and a buyUrl shows the status alone`);
+    eq(f.items.map((i) => i.label).filter((l) => /licence|Scan/.test(l)), [], `${u}: nothing to press but Back and the menu`);
+    const page = (p.layout || SCREENS).screens.find((x) => x.name === 'offer').components;
+    const box = page.find((c) => c.name === 'status');
+    const panel = page.find((c) => c.name === 'panel');
+    ok(box.x >= panel.x && box.x + box.w <= panel.x + panel.w && box.y + box.h <= panel.y + panel.h, `${u}: the status box inside the panel`);
+    const lines = drawnTexts.filter((w) => w.length > 8 && v.status.text.indexOf(w.replace(/…$/, '')) >= 0);
+    ok(lines.length >= 2 && lines.length <= 3 && /…$/.test(lines[lines.length - 1]) === (lines.join(' ').length < v.status.text.length),
+        `${u}: a long status wrapped over at most three lines, cut with … when longer: ${JSON.stringify(lines)}`);
+});
+
+/* ---- an open offer page when its offer moves to another source, or a source lists its app ---- */
+{
+    const base = fixture.screens().find((x) => x[0] === 'offer')[2];
+    const moved = Object.assign({}, base, { offers: base.offers.map((o) => (o.id === 'radar' ? Object.assign({}, o, { source: 'idrive7-apps' }) : o)) });
+    const f = screen('offer', {}, moved);
+    eq([f.screen, text(f, 'name')], ['offer', 'Radar'], 'an offer page shows the offer of its id from the source that now lists it');
+    const listedElsewhere = Object.assign({}, base, { offers: base.offers.filter((o) => o.id !== 'radar'),
+        components: fixture.state().components.concat([{ id: 'radar', kind: 'app', title: 'Radar', version: '1.0.0', installed: null, size: 1000,
+            status: 'available', source: 'idrive7-apps', build: null, optional: false, uninstallable: true, revision: null, mguHmi: ['ID7'],
+            compat: 'yes', provides: null, service: null, pendingReboot: false, queued: false, error: null }]) });
+    const g = screen('offer', {}, listedElsewhere);
+    eq([g.screen, text(g, 'name'), g.labels.indexOf('Install') >= 0], ['app', 'Radar', true],
+        'an offer page whose app another source lists turns into that app\'s page');
 }
 
 console.log(`screens: ${fixture.screens().length} screens in ${Object.keys(UNITS).length} boxes, ${checks} checks pass`);

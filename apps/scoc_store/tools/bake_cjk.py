@@ -18,8 +18,8 @@ language is in use.
 
 Each font is google/fonts ofl/<dir>/<ttf> at commit
 2894aab31764f10f29c421bdfd2340d3b382d384 (its SHA-256 below), drawn at
-weight 500. Needs Pillow. Two atlases, each with ASCII and the Inter
-atlases' symbols: "ui", the characters of the locales' words and catalog
+weight 500. Needs Pillow 11 (12 draws them taller). Two atlases, each
+with ASCII and the Inter atlases' symbols: "ui", the characters of the locales' words and catalog
 texts (release/texts) at 40 px (the Store's own text, titles included,
 stays sharp), and "common", the common set with those at the size above,
 for names and descriptions from sources. Each atlas is 1024 px wide (mgu-render's

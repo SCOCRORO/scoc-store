@@ -1,6 +1,6 @@
 {
-  "robertn_store": {
-    "title": "Store",
+  "scoc_store": {
+    "title": "SCOC Store",
     "description": "Aplikacije in orodja glavne enote iz vseh virov z njihovim stanjem ter viri; namešča, posodablja in odstranjuje jih prek mgu-updater"
   },
   "mgu-updater": {

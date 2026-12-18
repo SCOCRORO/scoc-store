@@ -1,6 +1,6 @@
 {
-  "robertn_store": {
-    "title": "Store",
+  "scoc_store": {
+    "title": "SCOC Store",
     "description": "Οι εφαρμογές και τα εργαλεία κεντρικής μονάδας κάθε πηγής με την κατάστασή τους, καθώς και οι πηγές· τα εγκαθιστά, ενημερώνει και καταργεί μέσω του mgu-updater"
   },
   "mgu-updater": {

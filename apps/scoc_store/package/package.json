@@ -1,7 +1,7 @@
 {
   "name": "scoc_store",
-  "version": "1.4.0",
-  "description": "SCOC Store: native BMW iDrive catalog and update interface, rendered by the SCOC GPU engine",
+  "version": "2.0.4",
+  "description": "The apps and head-unit tools of every source with their state, and the sources; installs, updates and removes them through mgu-updater",
   "private": false,
   "main": "javascript/runner.js",
   "oapAppSettings": {

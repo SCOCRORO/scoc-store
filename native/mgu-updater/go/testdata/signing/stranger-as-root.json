@@ -1,0 +1,28 @@
+{
+  "schema": 2,
+  "note": "Șofer \"SCOC\"   é \\ / \u0007",
+  "ratio": 0.1,
+  "big": 1e+21,
+  "components": [
+    {
+      "id": "scoc_garage",
+      "kind": "app",
+      "version": "1.0.0",
+      "title": "SCOC Garage",
+      "artifact": {
+        "name": "scoc_garage@1.0.0.tgz",
+        "size": 1000,
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    }
+  ],
+  "issued": "2026-12-03T10:00:00.000Z",
+  "expires": "2026-12-10T10:00:00.000Z",
+  "signatures": [
+    {
+      "alg": "ES256",
+      "keyId": "test-key",
+      "value": "MEQCICHOfgwE1W22/2hppd/bh6E756Rz6SFu9aaBE4fnjQpmAiBI+nBpnE1a4t32cHCECPpa6i+Bkls+3KXx0zoRem+I1w=="
+    }
+  ]
+}

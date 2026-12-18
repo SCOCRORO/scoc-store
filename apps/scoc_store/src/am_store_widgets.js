@@ -19,6 +19,24 @@ const mid = (cv, s, x, cy, size, c, opts) => cv.text(String(s), x, cy + size * 0
 const lines = (s) => String(s || '').split('\n').map((l) => l.split(',').map((x) => x.trim())).filter((l) => l[0]);
 const BADGE = { installed: [GREEN, 'check'], update: [RED, 'arrowDown'], queued: [AMBER, 'clock'] };
 
+// SCOC's card surface (as SCOC DPF draws it): an obsidian body lit from the top, a hairline navy edge,
+// a highlight along the top and, with stripe (its width), the slanted blue / cyan / red stripe at the top left
+const STRIPE = ['#0066B1', '#00A0E9', '#E4002B'];
+function triStripe(cv, x, y, w, h) {
+    const gap = 4, sw = (w - gap * (STRIPE.length - 1)) / STRIPE.length, skew = Math.max(4, h * 1.4);
+    STRIPE.forEach((c, i) => {
+        const sx = x + i * (sw + gap);
+        cv.quad([[sx + skew, y], [sx + sw + skew, y], [sx + sw, y + h], [sx, y + h]], c);
+    });
+}
+function scocCard(cv, x, y, w, h, r, opts) {
+    const o = opts || {};
+    cv.card(x, y, w, h, r, [[0, '#141923'], [0.22, '#0F1218'], [1, '#0A0C11']]);
+    cv.strokeRoundRect(x, y, w, h, r, 1.5, o.border || '#222A37');
+    cv.fillRect(x + r, y + 1, w - 2 * r, 1, withAlpha('#ffffff', 0.06));
+    if (o.stripe) triStripe(cv, x + 16, y + 1, o.stripe, 4);
+}
+
 function punchHole(cv, x, y, r, ringColor, fill) {
     cv.circle(x, y, r, fill || '#111317');
     cv.arc(x, y, r - 1.5, r, 0, 360, ringColor || '#92969E');
@@ -118,9 +136,8 @@ function emptyGridState(cv, t, b, label) {
     const h = Math.min(164, Math.max(112, b.h - 32));
     const x = b.x + (b.w - w) / 2, y = b.y + (b.h - h) / 2;
     const s = Math.min(76, h - 40), ix = x + 28, iy = y + (h - s) / 2;
-    cv.roundRect(x, y, w, h, 18, t.panel || '#111317');
-    cv.strokeRoundRect(x, y, w, h, 18, 1, t.panelEdge || '#3A3D44');
-    appIcon(cv, t, { kind: 'service', vicon: icon, glyphColor: color }, ix, iy, s, '#111317');
+    scocCard(cv, x, y, w, h, 12, { stripe: 72 });
+    appIcon(cv, t, { kind: 'service', vicon: icon, glyphColor: color }, ix, iy, s, '#0F1218');
     const size = Math.min(34, Math.max(24, Math.round(h * 0.22)));
     const tx = ix + s + 24, room = x + w - 28 - tx;
     cv.text(W.fit(cv, label, room, size, 'bold'), tx, y + h / 2 + size * 0.34, size,
@@ -135,10 +152,9 @@ function gridView(b, o) {
     const shown = b.h / th, max = Math.max(0, rows - shown), top = Math.max(0, Math.min(max, +o.top || 0));
     return { cols, th, tw: b.w / cols, all, rows, shown, max, top, first: Math.floor(top), end: Math.min(rows, Math.ceil(top + shown)) };
 }
-// Card surfaces use the same fixed three-column rhythm on every page and HMI.
-// rowH remains the authored vertical rhythm for compatibility with existing layouts.
+// Card surfaces: o.cols columns (three by default), rows o.tileH or o.rowH tall.
 function cardGridView(b, o) {
-    const cols = 3, th = o.tileH || o.rowH || 180, gap = Math.max(12, Math.round(th * 0.075));
+    const cols = Math.max(1, o.cols | 0 || 3), th = o.tileH || o.rowH || 180, gap = Math.max(12, Math.round(th * 0.075));
     const all = rowItems(o), rows = Math.ceil(all.length / cols), shown = b.h / th;
     const max = Math.max(0, rows - shown), top = Math.max(0, Math.min(max, +o.top || 0));
     return { cols, th, gap, tw: b.w / cols, all, rows, shown, max, top, first: Math.floor(top), end: Math.min(rows, Math.ceil(top + shown)) };
@@ -175,10 +191,14 @@ function appGrid(cv, t, b, o) {
     });
     cv.noclip();
     if (!g.all.length && o.empty) emptyGridState(cv, t, b, o.empty);
-    if (g.max > 0 && o.bar !== false) { // scroll bar (o.bar false: none, store_frame.js's drag rows)
-        const h = b.h * g.shown / g.rows, y = b.y + (b.h - h) * g.top / g.max;
-        cv.roundRect(b.x + b.w - 6, y, 6, h, 3, withAlpha(t.text, 0.25));
-    }
+    scrollBar(cv, t, b, g.shown, g.rows, g.top, g.max, o);
+}
+
+// a box's scroll bar while it holds more than it shows (o.bar false: none, store_frame.js's drag rows)
+function scrollBar(cv, t, b, shown, all, top, max, o) {
+    if (!(max > 0.25) || o.bar === false) return;
+    const h = Math.max(24, b.h * shown / all), y = b.y + (b.h - h) * top / max;
+    cv.roundRect(b.x + b.w - 6, y, 6, h, 3, withAlpha(t.text, 0.25));
 }
 
 /* Play-inspired product cards: the repository's real package artwork leads,
@@ -190,27 +210,38 @@ function appPlay(cv, t, b, o) {
     g.all.slice(g.first * g.cols, g.end * g.cols).forEach((a, i) => {
         const k = g.first * g.cols + i, col = k % g.cols, row = Math.floor(k / g.cols);
         const x = b.x + col * g.tw, y = b.y + (row - g.top) * g.th;
-        const w = g.tw - 22, h = g.th - 12, r = 16, compact = h < 180;
-        const accent = a.badge === 'update' ? RED : a.kind === 'service' ? '#00A0E9' : BRAND_BLUE;
-        cv.roundRect(x, y, w, h, r, '#111317');
-        cv.strokeRoundRect(x, y, w, h, r, 1, '#3A3D44');
-        cv.roundRect(x + 1, y + 1, w - 2, 3, 1.5, withAlpha(accent, 0.9));
-        const iconS = Math.min(compact ? 48 : 72, h * 0.36, g.tw * 0.17), ix = x + (compact ? 16 : 22), iy = y + (compact ? 16 : 20);
-        appIcon(cv, t, Object.assign({}, a, { badge: '', pillProgress: true }), ix, iy, iconS, '#111317');
-        const tx = ix + iconS + (compact ? 12 : 18), right = x + w - (compact ? 16 : 22);
-        const titleSize = Math.min(compact ? 21 : 28, Math.max(compact ? 18 : 22, Math.round(h * (compact ? 0.15 : 0.13))));
+        const w = g.tw - 22, h = g.th - 12, compact = h < 180;
+        scocCard(cv, x, y, w, h, 12, { stripe: 72, border: a.badge === 'update' ? withAlpha(RED, 0.6) : '' });
+        const source = a.src ? `by ${a.src}` : (a.kind === 'service' ? 'SCOC system tool' : 'BMW iDrive');
+        const meta = String(a.meta || '').split(' · ').filter((part) => part !== String(a.src || '')).slice(0, 2).join(' · ');
+        if (compact) {
+            // iDrive 7: the package's mark at the card's height, its name and publisher beside it,
+            // its facts and state along the bottom
+            const pad = 18, iconS = Math.min(96, h - 2 * pad, w * 0.24), ix = x + pad, iy = y + (h - iconS) / 2;
+            appIcon(cv, t, Object.assign({}, a, { badge: '', pillProgress: true }), ix, iy, iconS, '#0F1218');
+            const tx = ix + iconS + 18, right = x + w - pad, room = Math.max(80, right - tx);
+            const ts = Math.round(Math.min(30, Math.max(22, h * 0.2))), ss = Math.round(ts * 0.68);
+            const titleY = y + pad + ts * 0.92;
+            cv.text(W.fit(cv, String(a.title || ''), room, ts, 'bold'), tx, titleY, ts, t.text, { font: 'bold', spacing: -ts * 0.018 });
+            cv.text(fitSource(cv, source, room, ss), tx, titleY + ss * 1.45, ss, t.dim);
+            const pillH = Math.round(Math.min(38, h * 0.26)), pillY = y + h - pad - pillH;
+            const pillW = a.sub ? statePill(cv, t, a, right, pillY, pillH, Math.min(230, room * 0.6), Math.round(pillH * 0.5), 'right') : 0;
+            const ms = Math.round(ss * 0.9), metaRoom = right - tx - (pillW ? pillW + 12 : 0);
+            if (meta && metaRoom > 60) cv.text(W.fit(cv, meta, metaRoom, ms), tx, pillY + pillH / 2 + ms * 0.34, ms, '#8F9AA8');
+            return;
+        }
+        const iconS = Math.min(72, h * 0.36, g.tw * 0.17), ix = x + 22, iy = y + 20;
+        appIcon(cv, t, Object.assign({}, a, { badge: '', pillProgress: true }), ix, iy, iconS, '#0F1218');
+        const tx = ix + iconS + 18, right = x + w - 22;
+        const titleSize = Math.min(28, Math.max(22, Math.round(h * 0.13)));
         const titleRoom = Math.max(80, right - tx);
         cv.text(W.fit(cv, String(a.title || ''), titleRoom, titleSize, 'bold'), tx, iy + titleSize * 0.92, titleSize, t.text,
             { font: 'bold', spacing: -titleSize * 0.018 });
-        const source = a.src ? `by ${a.src}` : (a.kind === 'service' ? 'SCOC system tool' : 'BMW iDrive');
-        cv.text(W.fit(cv, source, titleRoom, compact ? 15 : 18), tx, iy + titleSize + (compact ? 17 : 22), compact ? 15 : 18, t.dim);
-        const meta = String(a.meta || '').split(' · ').filter((part) => part !== String(a.src || '')).slice(0, 2).join(' · ');
-        const metaY = compact ? iy + titleSize + 36 : y + 116;
-        if (meta && !compact) cv.text(W.fit(cv, meta, w * 0.54, 18), x + 22, metaY, 18, '#92969E');
+        cv.text(W.fit(cv, source, titleRoom, 18), tx, iy + titleSize + 22, 18, t.dim);
+        if (meta) cv.text(W.fit(cv, meta, w * 0.54, 18), x + 22, y + 116, 18, '#92969E');
         const desc = String(a.description || '').replace(/\s+/g, ' ').trim();
-        if (!compact && desc) cv.text(W.fit(cv, desc, w - 44, 19), x + 22, y + 158, 19, '#C4C8CE');
-        if (a.sub) statePill(cv, t, a, right, compact ? y + h - 34 : y + 110, compact ? 27 : 32,
-            Math.min(compact ? 150 : 210, w * 0.38), compact ? 14 : 16, 'right');
+        if (desc) cv.text(W.fit(cv, desc, w - 44, 19), x + 22, y + 158, 19, '#C4C8CE');
+        if (a.sub) statePill(cv, t, a, right, y + 110, 32, Math.min(210, w * 0.38), 16, 'right');
     });
     cv.noclip();
     if (!g.all.length && o.empty) emptyGridState(cv, t, b, o.empty);
@@ -284,8 +315,7 @@ function appRows(cv, t, b, o) {
         const k = g.first * g.cols + i, col = k % g.cols, row = Math.floor(k / g.cols);
         const cx = b.x + col * g.tw + 8, cw = g.tw - 16, cy = b.y + (row - g.top) * th + 2, midY = cy + ch / 2;
         const railC = a.progress >= 0 ? RED : a.badge === 'update' ? RED : a.badge === 'installed' ? GREEN : '#92969E';
-        cv.roundRect(cx, cy, cw, ch, 9, t.panel || '#111317');
-        cv.strokeRoundRect(cx, cy, cw, ch, 9, 1, t.panelEdge || '#3A3D44');
+        scocCard(cv, cx, cy, cw, ch, 10);
         cv.fillRect(cx, cy + 10, 3, ch - 20, railC);
         const ix = cx + 18, iy = midY - s / 2;
         appIcon(cv, t, Object.assign({}, a, { badge: '', pillProgress: true }), ix, iy, s);
@@ -300,10 +330,7 @@ function appRows(cv, t, b, o) {
     });
     cv.noclip();
     if (!g.all.length && o.empty) mid(cv, o.empty, b.x + b.w / 2, b.y + b.h / 2, 32, t.dim, { align: 'center' });
-    if (g.max > 0 && o.bar !== false) {
-        const h = b.h * g.shown / g.rows, y = b.y + (b.h - h) * g.top / g.max;
-        cv.roundRect(b.x + b.w - 4, y, 4, h, 2, withAlpha(t.text, 0.22));
-    }
+    scrollBar(cv, t, b, g.shown, g.rows, g.top, g.max, o);
 }
 
 /**
@@ -419,13 +446,14 @@ function appList(cv, t, b, o) {
                 cv.roundRect(tx0, cy - th / 2, tw, th, th / 2, on ? GREEN : (t.fill2 || '#3A3D44'));
                 cv.circle(on ? tx0 + tw - th / 2 : tx0 + th / 2, cy, th / 2 - 8 * q, '#ffffff');
             } else if (rb.kind === 'chip') {
-                const ch = (grouped ? 44 : 50) * q;
+                const ch = (grouped ? 54 : 56) * q;
                 chip(cv, rb.arg, re, cy - ch / 2, ch, C(t, it.chipColor, BLUE), it.chipDot, true, !!it.chipAct, t.dim);
             }
         }
     });
     cv.noclip();
-    if (!v.all.length && o.empty) mid(cv, o.empty, b.x + b.w / 2, b.y + b.h / 2, 36, t.dim, { align: 'center' });
+    scrollBar(cv, t, b, v.n, v.all.length, v.top, v.max, o);
+    if (!v.all.length && o.empty) mid(cv, W.fit(cv, o.empty, b.w, ts), b.x + b.w / 2, b.y + b.h / 2, ts, t.dim, { align: 'center' });
 }
 
 // Three-column product cards for Installed, Sources and other card collections.
@@ -448,12 +476,11 @@ function appCards(cv, t, b, o) {
         // A proper product tile: quiet graphite body, a narrow state rail, and a
         // dedicated identity row. Keep the metadata/action row separate so short
         // ID7 cards never let the title collide with the accent or status.
-        cv.roundRect(x, y, w, h, r, '#111317');
-        cv.strokeRoundRect(x, y, w, h, r, 1, '#343943');
+        scocCard(cv, x, y, w, h, r);
         cv.roundRect(x + 1, y + 12, 3, h - 24, 1.5, withAlpha(stateC, 0.9));
-        const iconS = Math.min(compactCard ? 48 : 76, h * (compactCard ? 0.62 : 0.42), w * 0.22);
-        const ix = x + 16, iy = y + (h - iconS) / 2 - (compactCard ? 0 : 7);
-        if (it.icon || it.vicon || it.colors || it.letter) appIcon(cv, t, it, ix, iy, iconS, '#111317');
+        const iconS = Math.min(compactCard ? 56 : 96, h * (compactCard ? 0.7 : 0.62), w * 0.22);
+        const ix = x + 16, iy = y + (h - iconS) / 2;
+        if (it.icon || it.vicon || it.colors || it.letter) appIcon(cv, t, it, ix, iy, iconS, '#0F1218');
         else {
             cv.roundRect(ix, iy, iconS, iconS, 11, '#1B1D22');
             vicon(cv, 'module', ix + iconS * 0.22, iy + iconS * 0.22, iconS * 0.56, stateC);
@@ -473,7 +500,7 @@ function appCards(cv, t, b, o) {
             const metaText = slash > 0 && meta.length > 1 ? `${meta[0]} · ${meta.slice(1).join(' · ')}` : meta.join(' · ');
             // the status sits on the row below, except on a compact card
             const metaRoom = Math.max(32, x + w - tx - (compactCard ? rightReserve : 0) - 14);
-            const size = Math.round(ss * (compactCard ? 0.64 : 0.78)), metaY = y + (compactCard ? h * 0.72 : h * 0.62);
+            const size = Math.round(ss * (compactCard ? 0.8 : 0.84)), metaY = y + (compactCard ? h * 0.72 : h * 0.62);
             if (!compactCard && meta.length > 1 && cv.textWidth(metaText, size) > metaRoom) {
                 // too long for its row on a narrow card: one part a line, each at its size if it fits
                 [meta[0], meta.slice(1).join(' · ')].forEach((line, i) => {
@@ -489,18 +516,19 @@ function appCards(cv, t, b, o) {
         // Status lives in a restrained lower-right rail. Installed items get a
         // green confirmation mark; updates and exceptional states keep their action chip.
         if (statusBox) {
-            const edge = x + w - 14, ch = Math.min(compactCard ? 25 : 34, h * 0.34);
+            const edge = x + w - 14, ch = Math.min(52, h * (compactCard ? 0.46 : 0.34));
             if (progress) {
                 statePill(cv, t, { sub: statusBox.arg, progress: it.progress, subColor: 'dim' }, edge,
-                    y + h - ch - 8, ch, Math.min(w * 0.36, Math.max(100, cv.textWidth(statusBox.arg, 16) + 32)), 16, 'right');
+                    y + h - ch - 8, ch, Math.min(w * 0.42, Math.max(120, cv.textWidth(statusBox.arg, Math.round(ch * 0.42)) + 36)),
+                    Math.round(ch * 0.42), 'right');
             } else {
                 chip(cv, statusBox.arg, edge, y + h - ch - 8, ch, C(t, it.chipColor, BLUE), false, true, !!it.chipAct, t.dim);
             }
         } else if (hasChevron) {
             const label = String(it.cardState || tr('Installed'));
-            const labelSize = Math.round(compactCard ? 12 : 15);
+            const labelSize = Math.round(compactCard ? 16 : Math.min(21, h * 0.14));
             const cy = y + h - (compactCard ? 13 : 17);
-            const labelRoom = Math.min(150, w * 0.36);
+            const labelRoom = Math.min(260, w * 0.44);
             const labelText = W.fit(cv, label, labelRoom, labelSize, 'bold');
             const labelX = x + w - 34 - cv.textWidth(labelText, labelSize, { font: 'bold' });
             cv.circle(labelX - 10, cy - labelSize * 0.28, 3, C(t, it.cardStateColor, GREEN));
@@ -654,7 +682,34 @@ function sideNav(cv, t, b, o) {
 }
 
 // ---- button with a vector icon -------------------------------------------------------------------------------
+function setting(cv, t, b, o) {
+    const hero = o.vicon === 'wifi', unit = o.size, cy = b.y + b.h / 2;
+    const inset = unit, symbol = unit * 1.55, left = b.x + inset;
+    const tx = hero ? left : left + symbol + unit * 0.65;
+    const room = b.x + b.w - tx - unit * 2 - (hero ? b.h : 0);
+    const line = (str, y, size, color, font) => {
+        const sz = W.shrink(cv, str, room, size, font, 0.68);
+        mid(cv, W.fit(cv, str, room, sz, font), tx, y, sz, color, { font });
+    };
+    cv.card(b.x, b.y, b.w, b.h, 19, hero ? [[0, '#1b4069'], [1, '#102945']] : [[0, t.panelTop], [1, t.panelBottom]]);
+    cv.strokeRoundRect(b.x, b.y, b.w, b.h, 19, 2, hero ? '#335f8a' : t.panelEdge);
+    if (o.act) W.chevron(cv, b.x + b.w - unit, cy, unit * 0.7, 'right', 4, t.dim);
+    const color = C(t, o.subColor, t.dim);
+    if (hero) {
+        const g = b.h * 0.76;
+        vicon(cv, 'wifi', b.x + b.w - 2 * unit - g, cy - g / 2, g, '#80c6ff');
+        line(o.text, cy - b.h * 0.25, unit, '#c2dfff', 'bold');
+        line(o.ssid || o.sub, cy + (o.ssid ? 0 : b.h * 0.12), Math.round(unit * 1.38), t.text, 'bold');
+        if (o.ssid) line(o.status, cy + b.h * 0.26, unit, color);
+    } else {
+        vicon(cv, o.vicon, left, cy - symbol / 2, symbol, C(t, o.iconColor, o.vicon === 'warning' ? AMBER : '#b5cbe4'));
+        line(o.text, cy - (o.sub ? unit * 0.53 : 0), unit, t.text, 'bold');
+        if (o.sub) line(o.sub, cy + unit * 0.58, o.subSize || Math.round(unit * 0.8), color);
+    }
+}
+
 function vbutton(cv, t, b, o) {
+    if (o.style === 'setting') return setting(cv, t, b, o);
     // SCOC Store: precise matte controls with a quiet keyline and no decorative shadow.
     const c = C(t, o.color, o.style === 'primary' ? RED : BLUE), s = o.size || Math.round(b.h * 0.34), r = Math.min(Math.round(b.h * 0.50), 28), pad = Math.min(22, b.h / 2);
     const off = o.disabled;

@@ -7,7 +7,7 @@ It is the screen of [mgu-updater](../../native/mgu-updater/README.md),
 which does all the work; the app shows the state the updater streams over
 its socket and sends it requests: check, install and reboot, and the
 privileged ones (uninstall, source-add, source-probe, source-remove, token-add, token-remove,
-login-start, login-cancel, web, proxy-set, and uplink-prefer, wifi-enable, wifi-5ghz, wifi-scan, wifi-connect,
+login-start, login-cancel, code-add, code-remove, web, dns-set, dns-test, proxy-set, and uplink-prefer, wifi-enable, wifi-5ghz, wifi-scan, wifi-connect,
 wifi-forget, which the updater relays to [mgu-uplink](../../native/mgu-uplink/README.md)),
 which carry the secret the updater leaves in the app's data folder
 (`data/updater-secret`, read again for every request). It is for iDrive 7
@@ -21,12 +21,13 @@ any other renderer installed, which draws its own apps): IterioDev's App Manager
 screens ([IterioDev/mgu-app-store](https://github.com/IterioDev/mgu-app-store)
 `apps/oap-appmanager`: the screens, their widgets and the kit they are
 drawn with, `src/am_*.js` and `src/kit_*.js`), fed from the updater's state
-(`src/store_ui.js`). A side menu (Store, Installed with its update count,
-USB, Settings) beside:
+(`src/store_ui.js`). A bottom bar (Store, Installed with its update count,
+Search, USB, Settings) under:
 
-- **Store**: All / Apps / Tools, Online / Offline / Checking, the status line
+- **Store**: For you, New, Apps, Tools and Updates, Online / Offline / Checking, the status line
   (or the running install; an app whose title another listed app has is
-  named with its source, `DOOM (cauliflowermossgrape)`), a grid of tiles: the package's picture when the
+  named with its source, `DOOM (cauliflowermossgrape)`; in amber when the head unit runs low on
+  space, file slots or app IDs, the updater's `capacity`), a grid of tiles: the package's picture when the
   updater names one (`components[].icon`, a PNG file), else a letter tile
   (round for a tool), its name, its author under it (the repo's owner,
   a catalog's host, a USB stick's label; `owner/repo` where another tile of the
@@ -40,6 +41,9 @@ USB, Settings) beside:
   head unit only (the updater's `compat: "no"`) is listed only while
   installed, so it can be removed (on the widget screens too). A version
   not for this head unit is not counted as an update.
+- **Search** takes a word in the speller (iDrive 8: the keyboard page) and
+  shows the components whose name, id, description, version or author has
+  it on Store.
 - **A component's page**: picture, name, author and source, Version, Commit, size, `Id
   <id>` (an app installed under another id than its source's), App
   or Tool, its head units and capability, the description; Installed and
@@ -57,17 +61,39 @@ USB, Settings) beside:
   waiting (an install, update or removal, a queued one, an update, a failure,
   a restart pending) come first; while the focus is on a row, the rows and
   Restart now stay as they are.
-- **USB**: the components of the sticks' sources.
+  While updates wait in the queue, Cancel all takes them off (`cancel`, an
+  updater that reports `cancellable`); a waiting update's page has Cancel.
+- **USB**: the stick and the components of its sources.
+- **Offers** (the updater's `offers`: apps a source lists without a
+  download) are tiles on Store after the components, tagged `Not owned`,
+  or `Pending` while the offer has a `status`.
+  An offer's page has its picture, name, author and source, the
+  description, the QR code of its `buyUrl` under `Scan to buy`, and
+  **Enter licence code**, which takes a code in the speller (on iDrive
+  8's drawn screens the keyboard page, showing its last four characters)
+  and sends it to the offer's source (`code-add`). The line above the
+  button says `Checking licence code`, `Licence code added` or `Add
+  licence code failed: <the source's answer>`. An offer with a `status`
+  (`Preparing build`: one the owner already has a code for) shows only
+  that status, where an app page shows its install's progress; its
+  `buyUrl` and Enter licence code show once the status is gone. A code that unlocks the app turns the page into the
+  component's, with Install. An open offer page whose offer another
+  source now gives shows that one, and one whose app a source lists turns
+  into that app's page (the widget screens close it, back to its list).
 - **Settings**: the sources (each opens its page: channel, account,
-  components, error, Remove with a confirm step, and while a sign-in does
-  not reach a private one the GitHub App's install page as a QR code and
-  its address), Add source, Wi-Fi (below), Accounts (each one's Remove with a confirm
-  step; Sign in with GitHub while `state.signin` is true; Add token), Proxy
-  (Off or its address, with an updater that reports `state.proxy`: its page
-  turns it on or off and sets its address, `http://` or `socks5://`, checked
-  before it is sent), Phone access, Share usage statistics (On or Off,
-  with an updater that reports `state.stats`: its page has the switch and
-  a short note), the head unit and versions, Check now, Restart head unit.
+  components, error, Remove with a confirm step, an https source's licence
+  codes with Add licence code, and while a sign-in does not reach a private
+  one the GitHub App's install page as a QR code and its address), Add
+  source (a GitHub repo: Releases, Tags or Branch, which lists its branches
+  three at a time with Find branch), Wi-Fi (below), Accounts (each one's
+  Remove with a confirm step; Sign in with GitHub while `state.signin` is
+  true; Add token), Preferred connection, DNS (with an uplink that reports
+  it: the network's, Google, Cloudflare, Quad9 or an address typed in, and
+  Test connection), Proxy (Off or its address, with an updater that
+  reports `state.proxy`: its page turns it on or off and sets its address,
+  `http://` or `socks5://`, checked before it is sent), Phone access, Share
+  usage statistics (On or Off, with an updater that reports `state.stats`),
+  Storage (below), the head unit and versions, Check now, Restart head unit.
 
 Confirm steps are a sheet over the page, Cancel first. BACK leaves a page.
 The controller moves a focus ring over what a page has to press, and a
@@ -91,7 +117,9 @@ and the tile opens whichever set is in use (`mapEntryState`). The HMI keeps
 the entry state of the set left, so after such a switch BACK passes
 through it once. iDrive 8 has its own widget layout
 (`uiDescriptions/ID8`, `LT_State_Wide_List` with
-`LT_Button_MediaEntry_1Row` rows) and no embed host states.
+`LT_Button_MediaEntry_1Row` rows) and no embed host states. Its rows show
+only a few characters of a second column, so there a row's state follows
+its name (`Apps · 1 update`, `DOOM (robertnisipeanu) · Installed 1.0.1`).
 
 On iDrive 8 the deploy tool gives the Store the id its tile needs when it
 installs it; the same package runs on iDrive 7.
@@ -168,6 +196,7 @@ loaded the first time it is:
 | `Car Data` · `Not for this head unit` | nothing (installed; the updater marks the new version `compat: "no"`); *Remove?* when `uninstallable` |
 | `DOOM` · `Failed, retry` | try again (the status line names the error); a removal the last start failed to apply is removed again (*Remove?*); an install it failed to apply is installed again, and its page also has *Remove* (when `uninstallable`), which clears it |
 | `Renderer` · `Install 0.2.0` | install it (beside another installed renderer) |
+| `Radar` · `Not owned` (`Pending` with a status) | an offer: its page (`Radar` · `Not owned`, or · its status; Enter licence code, Scan to buy and the QR code of its buyUrl, none of them with a status; the description) |
 
 Each row's name ends with its author, as on the Store's tiles: `DOOM (cauliflowermossgrape)`.
 
@@ -187,7 +216,8 @@ the updater to leave it, and the tools start at the next start of the head
 unit), a **Check for updates** button, a progress bar for the running
 install (hidden when none runs), the rows **Apps** and **Head-unit tools**,
 each showing its running install, `Failed` or its number of updates,
-**Sources** (`Sign in` or `Error` when a source needs it), **Phone access**
+**Wi-Fi** and **Preferred connection** (while the uplink reports its Wi-Fi;
+"Wi-Fi", below), **Sources** (`Sign in` or `Error` when a source needs it), **Phone access**
 (`On` / `Off`), and **Restart head unit**. Apps and Head-unit tools each
 open their own list of the rows above, one row per component the updater
 lists. Opening the Store also asks for a check. Sources and Phone access
@@ -218,7 +248,11 @@ pasting tokens and for logs). A source's page shows its label and status,
 **Channel** (`Releases`, `Branch <name>`, `Tags`), **Account** (the GitHub
 login that reads it), **Components** (how many it lists), its error in full and
 **Remove** (with a confirm step, *Remove source?*; not for the Store's own
-source or a USB source).
+source or a USB source). An https source's page also lists its codes
+(`····9TDA`, the last four characters, with the source's answer: its
+status, `Accepted` or `Not accepted`); pressing one opens *Remove licence
+code?* (`code-remove`), whose refusal shows above Add licence code. **Add
+licence code** adds one as Enter licence code does.
 
 **Accounts** are the updater's tokens, which belong to no source: the
 updater reads each source with whichever one reaches it, so one account
@@ -248,11 +282,12 @@ large beside it, the code and the page's address as text, and the status
 (`Waiting for sign-in`, `Code expired`, `Sign-in failed: …`). The page
 closes itself once signed in.
 
-**Add source** opens the HMI's own full-screen speller (`src/speller.js`,
-the free-text speller use case `02076b22-…` that x_call uses; the
-manifest's usecasemanagement proxies let the app open it), titled *Add
-source*. On iDrive 8, while the renderer draws the Store, it opens the
-keyboard page instead: the title, the text and App Manager 2's on-screen
+**Add source** opens the HMI's own full-screen speller (`src/speller.js`:
+on iDrive 7 the free-text speller use case `02076b22-…` that x_call uses,
+on iDrive 8 Hmi8's free text speller `b67efc08-…`; the manifest's
+usecasemanagement proxies let the app open it), titled *Add source*. On
+iDrive 8, while the renderer draws the Store, it opens the keyboard page
+instead: the title, the text and App Manager 2's on-screen
 keyboard (digits, letters with Shift, `. / - _ :`, `https://`,
 `github.com/`, `.com`, Delete, OK), a page of the drawn screens typed by
 touch; OK takes the text, BACK or a tab leaves it. The keyboard also has
@@ -265,8 +300,8 @@ confirmed with OK, trimmed, is:
   slash): a GitHub repo. `…/tree/<branch>` adds it at once with `source-add`
   `type: "github"`, `repo`, `channel: "branch:<branch>"`. Without a branch
   the status line says `Checking <repo>` while the updater is asked what the
-  repo has (`source-probe`); then the repo's page (below) opens, or a repo
-  with only one choice is added on it, one with none without a channel, or
+  repo has (`source-probe`). The repo's page opens,
+  a repo with no choices is added without a channel, or
   the status line says why not (`Add source failed: Offline`, `GitHub limit
   reached. Try later or sign in.`, `… is already a source`, `the updater did not answer`
   after 30 s, `updater not running` when it goes away).
@@ -280,10 +315,8 @@ confirmed with OK, trimmed, is:
 The updater's refusal (`… is already a source`) shows on the status line.
 
 **A repo's page** (`ST_OnlineApps_StoreSourcePick`; the drawn `pick`
-page) has the repo as its status line (or title), then one row per
-choice, only those the repo has: `Releases`, `Tags`, then each branch
-(`Branch`, `Default branch`), main and master first, then the default
-branch, then the rest. A press adds the repo on it (`source-add` with
+page) offers the channels available for that repository. **Branch** opens
+the list of branch names. Choosing a release channel or a branch adds the repo (`source-add` with
 `channel` `releases`, `tags` or `branch:<name>`, and `repo` as GitHub
 spells it, the probe's `name`) and closes the page. A
 repo no account reaches shows `Not found or private`, **Sign in with
@@ -299,6 +332,19 @@ Leaving the speller or the keyboard page without OK, or OK with nothing
 typed, sends nothing. A
 USB stick holding a catalog or a repo tree appears in the list by itself
 ([mgu-updater](../../native/mgu-updater/README.md)).
+
+## Storage
+
+On the drawn screens, **Settings → Storage** shows the updater's local
+readings for the head unit's data partition. Available space excludes
+blocks reserved by the filesystem. File slots count free inodes. The Store
+warns below 1 GiB available or 4,096 free file slots, and when all app IDs
+are taken. An install can need more space than these warning thresholds.
+
+App ID counts come from the deploy tool's last status report. Unregistered
+IDs own files but have no matching entry in the app registry. They can
+include installs in progress. The count alone cannot identify abandoned
+data or show how much space it uses. A dash means no reading is available.
 
 ## Phone access
 
@@ -335,12 +381,13 @@ strongest first, then saved ones out of range, each with `Online` /
 `Connected` / `Connecting`, `Saved`, `Secured` or `Open` and its signal
 (`Strong`, `Good`, `Weak`). A press on a saved or open network joins it
 (`wifi-connect`); on a secured one not saved yet it opens the password:
-on iDrive 8 the keyboard page with word keys and the symbols page, titled
-with the network, whose **Connect** takes 8 to 63 characters; on iDrive 7
-the HMI's speller. The password goes to the updater in that request and
-is kept nowhere, logged nowhere. A saved network has **Forget** (a confirm
-step, `wifi-forget`). The panel shows the state, address and signal, the
-uplink's error (a join that failed) or the refusal of the last request,
+on iDrive 8's drawn screens the keyboard page with word keys and the
+symbols page, titled with the network, whose **Connect** takes 8 to 63
+characters; otherwise the HMI's speller. The password goes to the updater
+in that request and is kept nowhere, logged nowhere. A saved network has
+**Forget** (a confirm step, `wifi-forget`). The panel shows the state,
+address and signal, the uplink's error (a join that failed) or the refusal
+of the last request,
 and **Use Wi-Fi** / **Don't use Wi-Fi** (`wifi-enable`: whether the uplink uses Wi-Fi; Use Wi-Fi unblocks a soft-blocked radio and leaves it on) and **Scan** (`wifi-scan`, also
 asked when the page opens).
 
@@ -353,7 +400,22 @@ Phone (Android and iPhone tethering): the uplink's `preferred` values
 uplink has it (`usbPhone`),
 **Phone over USB** is a switch (`usb-phone`): off, the uplink leaves phones
 plugged in over USB alone, so they keep playing audio and are not asked to
-trust the car. The widget screens have none of this.
+trust the car.
+
+The widget screens have the same on their start screen, under the same
+condition, so the head unit can get online without the renderer:
+**Wi-Fi** (its state, as Settings' row) opens *Wi-Fi*: the state, the
+uplink's error or the refusal of the last request, **Use Wi-Fi** (`On` /
+`Off`), **Allow 5 GHz** (`On` / `Off`, while Wi-Fi is on and the uplink has
+it), **Scan** (`Scanning` while it scans; also asked when the page opens)
+and a row per network (its name | its state and signal), whose press joins it
+or, for a secured one not saved yet, opens the HMI's speller for its
+password. **Preferred connection** (the group preferred) opens its page:
+what the uplink is online or connecting through (or the refusal), a row
+per group (`Preferred`, `In use`) and **Phone over USB** (`On` / `Off`,
+while the uplink has it). There is no Forget there. On iDrive 8 the state
+of these rows follows the name (`Wi-Fi · Not used`, `Home · Secured ·
+Strong`).
 
 An app install can restart the head unit's app manager, which closes every
 running app, the Store included. When the Store closes this way, or is the
@@ -391,13 +453,30 @@ tools/build.js             languages, RHMI, lib/, the source package, and given 
 tools/bake_fonts.py        the Inter atlases (Pillow, Inter 4.1's TTFs)
 tools/bake_inter.py        the Latin, Greek, Cyrillic and Vietnamese atlases (Pillow, Inter 4.1's TTFs)
 tools/bake_cjk.py          the Noto Sans SC, TC, JP and KR atlases (Pillow, google/fonts' TTFs, SHA-256 checked)
-tools/gen_screens.py       src/am_screens.js from App Manager 2's screens.json
 tools/fixture.js           an updater state with one of everything, and the drawn screens over it
 tools/test_*.js            the tests (Build, below)
 tools/shots.js             screenshots of the drawn screens through mgu-render --replay (STORE_LANGUAGE: in that language)
 tools/make_icon.py         the 140x140 tile icon
 package/       staged package tree (no javascript/: the build writes it; the release names it scoc_store@<version>)
 ```
+
+## Upstream
+
+SCOC Store is mgu-store's Store (`apps/robertn_store`) in SCOC's design and
+identity; `upstream.json` names the upstream commit and Store version its
+files are merged up to. `node tools/sync_upstream.js [<ref>]` merges a newer
+upstream in, three ways, file by file (`--check` only says whether there is
+one), and lists the conflicts it marks. After a merge:
+
+```sh
+node tools/gen_locales.js && node tools/gen_rhmi.js
+python3 tools/bake_cjk.py <font> <Noto Sans ttf>   # for each CJK atlas whose ui glyphs test_i18n misses
+```
+
+then the suites (Build, below). A word upstream drops that SCOC's screens
+still show comes back from git history (test_i18n names it); SCOC's
+screens (`src/am_screens.js`, `src/store_compact.js`) and their values
+(`src/store_ui.js`) keep SCOC's layout, upstream's new pages added in it.
 
 ## Build
 

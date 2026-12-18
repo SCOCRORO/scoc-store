@@ -1,6 +1,6 @@
 {
-  "robertn_store": {
-    "title": "Store",
+  "scoc_store": {
+    "title": "SCOC Store",
     "description": "تطبيقات وأدوات الوحدة الرئيسية من كل مصدر مع حالتها، والمصادر نفسها؛ يثبّتها ويحدّثها ويزيلها عبر mgu-updater"
   },
   "mgu-updater": {

@@ -4,7 +4,7 @@ Everything the head unit installs from the catalog is a **component**: an
 app (`apps/<id>/`) or a root tool (`native/<id>/`, `deploy/`). Each has one
 semantic version, one artifact `<id>@<version>.tgz`, and an entry in the
 published `catalog.json`. The updater on the unit (`native/mgu-updater`)
-reads that catalog, and the Store app (`apps/robertn_store`) shows it.
+reads that catalog, and the Store app (`apps/scoc_store`) shows it.
 Publishing for other repositories, and the layouts the updater reads
 besides this one: [`docs/PUBLISHING.md`](../docs/PUBLISHING.md).
 
@@ -15,6 +15,7 @@ node release/release.js check [<id>...]         # build twice, compare the artif
 node release/release.js versions <base>         # a pull request's version checks against its base
 node release/release.js stamp [<id>...]         # (the Release workflow) next versions, the release commit
 node release/release.js publish --stamped [--dry-run]  # (the Release workflow) upload the new versions, then the catalog
+node release/release.js resign                  # (the Re-sign workflow) the published catalog signed again
 ```
 
 Contributors: [`CONTRIBUTING.md`](../CONTRIBUTING.md).
@@ -28,11 +29,11 @@ Contributors: [`CONTRIBUTING.md`](../CONTRIBUTING.md).
 | tool | `deploy/component.json` (`mgu-deploy`, the deploy tool itself) | `component.json` `version` | the same, from `deploy/unit/` (`deploy/hu artifact deploy`) |
 
 **Adding an app** to the catalog is one file, `apps/<id>/release.json`. An
-app's id (its folder and `package.json` name) starts with
-`robertn_`: the head unit's provisioning knows apps by id, and its own section
-for an id we also use (BMW has one named `store`) wins over the provisioning
-fallback and can hide our tile. `release.js` refuses an id without the
-prefix.
+app's id (its folder and `package.json` name) starts with `scoc_`
+(mgu-store's apps keep `robertn_`): the head unit's provisioning knows
+apps by id, and its own section for an id we also use (BMW has one named
+`store`) wins over the provisioning fallback and can hide our tile.
+`release.js` refuses an id without the prefix.
 
 ```json
 { "build": "node tools/build.js && node tools/test_view.js", "requires": { "mgu-deploy": "0.2.0" } }
@@ -60,7 +61,8 @@ catalog fields `requires`, `optional`, `uninstallable`, `mguHmi`, `mguProvides`.
 
 ## Gated components
 
-`mgu-render` and `robertn_store` publish a new version to GitHub only when
+`mgu-render`, `scoc_store`, `mgu-updater` and `mgu-deploy` publish a new
+version to GitHub only when
 the component's source commit has a successful commit status
 `release-check/<id>`. `release.js publish` reads it through the GitHub API
 and refuses the version without it.
@@ -79,8 +81,16 @@ its build writes, so the source the check names is what ships.
 
 `x.y.z`, compared numerically. A changed component needs a higher version
 before it can be published again: publishing refuses a version that is
-already published with other bytes, and a version older than the published
-one.
+already published with other bytes, and any version not above the highest
+of its component ever published. That highest is the greatest of the
+published catalog's `version` and `highest` of the component, its tags
+`<id>@x.y.z` in the repository and the target's releases (drafts too): a
+deleted release or tag leaves the catalog's `highest`, and a lost catalog
+leaves the tags. That highest version itself publishes only while its
+release is there to complete (a publish that stopped part-way; not a
+draft) and no tag of it is here, or while its component is as its tag
+left it (a new folder or
+repository: the same source gives the same bytes).
 
 Every component's version is set at release time. Pull requests leave it
 alone, and `versions` (the Versions workflow, on every pull request) fails
@@ -89,11 +99,18 @@ lines under `## Unreleased`, or whose app's staged tree has a version in its
 folder name. The Release workflow's `stamp`:
 
 - takes each one changed since its last release (its `<id>@<version>` tag;
-  a change is a file it ships), or named in the workflow's input;
+  a change is a file it ships), of those named in the workflow's input when
+  it names any; a named component with no change is skipped;
 - gives it the next version: a patch, or minor/major when a merged pull
   request that changed it carries the label `release:minor` or
-  `release:major`; a named component with no change gets a patch, with
-  "No changes." in its CHANGELOG;
+  `release:major`; the step is taken from the highest
+  version of the component ever published (above) when that is above the
+  version in the tree, and a version in the tree at or below it without its
+  tag here gets the patch after it ("No changes." where its CHANGELOG has
+  nothing new), unless its release is there to complete (one the published
+  catalog does not list). `stamp` reads the
+  published catalog and releases only with `MGU_PUBLISH` set (the Release
+  workflow); without it, the repository's tags;
 - writes it into a tool's `component.json` and its `versionFiles`
   (`VERSION = 'x.y.z'`, relative to the tool's folder; the deploy tool's
   `unit/mgu-deploy.js`), or an app's `mgu-app.json` and its `package/`'s
@@ -139,6 +156,7 @@ compress differently, which publishing reports as other content.
       "title": "Store",
       "description": "Lists our published apps and head-unit tools …",
       "version": "0.4.0",
+      "highest": "0.4.0",
       "artifact": { "name": "robertn_store@0.4.0.tgz", "size": 41210, "sha256": "…", "url": "…" },
       "build": "unit",
       "requires": { "mgu-deploy": "0.2.0" },
@@ -156,7 +174,13 @@ compress differently, which publishing reports as other content.
 }
 ```
 
-It lists the newest published version of every component. `texts` is
+It lists the newest published version of every component, and as
+`highest` the highest version of it ever published (Versions, above),
+which `publish` writes on every entry and never lowers; the updater
+offers a unit with a higher version that it did not install from this
+source (a build someone else published under the same id, or a local
+build) the catalog's version (native/mgu-updater/README.md, "Versions").
+`texts` is
 each component's title and description in other languages, from
 `release/texts/<code>.json` (`{ "<id>": { "title", "description" } }`,
 one file per language of the Store's `locales/`); the Store shows the head
@@ -172,8 +196,8 @@ its staged tree's `rhmiData/application.json` (what the car's app list
 shows), published beside `catalog.json` as `<id>.png` with its
 `iconSha256`, by the publish of that version; the Store shows it while
 the app is not installed. The updater checks
-`size` and `sha256` before anything is installed. The catalog is not
-signed: the unit trusts a source over HTTPS.
+`size` and `sha256` before anything is installed, and takes the catalog
+only when it is signed (Signing, below).
 
 The other fields (`build`, `requires`, `optional`, `uninstallable`,
 `mguHmi`, `mguProvides`) are described in docs/PUBLISHING.md, "2. Catalog".
@@ -206,7 +230,7 @@ checkout: run the workflow again. No other token, and no developer machine,
 is involved. `publish` to GitHub refuses to run outside Actions;
 `--dry-run` runs anywhere. Every action is pinned to a commit.
 
-The releases are GitHub Releases of `robertnisipeanu/mgu-store`, which
+The releases are GitHub Releases of `SCOCRORO/scoc-store`, which
 the car reads like any public repository.
 
 | Target (`MGU_PUBLISH`) | Layout | The unit reads it with |
@@ -225,6 +249,41 @@ always install a component's requirements first.
 An interrupted run can be run again: a release left behind is completed,
 its asset checked against the new artifact's sha256.
 `MGU_PUBLISH=dir:release/published` (git-ignored) writes a local catalog.
+
+## Signing
+
+SCOC's updater takes the built-in source's catalog only signed
+(`require_signed = builtin`; `all`: every source's;
+native/mgu-updater/go/signing.go): `publish` signs `catalog.json` with
+the online catalog key, which the root keys the updater ships delegate
+to (SCOC_STORE.md, "Keys and the release ceremony"). It comes from the
+`catalog` environment's secrets, which only `main` reaches:
+
+| Secret | What |
+|---|---|
+| `SCOC_CATALOG_KEY` | the catalog key's private PEM (`release/sign.js keygen`) |
+| `SCOC_CATALOG_KEY_ID` | its key id |
+| `SCOC_DELEGATION` | the root-signed delegation to it (`release/sign.js delegate`, then `root-sign`), JSON |
+
+Without `SCOC_DELEGATION`, `SCOC_CATALOG_KEY` is a root key the updater
+ships (`native/mgu-updater/keys/`, now `bench-1`), which signs the
+catalog itself.
+
+A signed catalog is issued at the publish and expires 7 days later; its
+`revoked` list carries over. It is checked as the updater checks it, with
+`native/mgu-updater/keys/` and `root_threshold`, before anything is
+uploaded with it, and a version it recalls is not published again.
+Without the secrets `publish` to GitHub refuses to run (a dry run needs
+none, and a `dir:` publish, which a car reads as another source, none
+under `builtin`);
+from 14 days before the delegation expires it warns that the next one is
+due. The Re-sign workflow (`.github/workflows/resign.yml`) runs
+`release.js resign` every day, so the published catalog never reaches its
+expiry on cars while nothing is released. A `dir:` publish with the three
+variables is signed the same way. With `MGU_COPY_OF=github:<owner>/<repo>`
+it also writes `mgu-copy.json`, so a car counts the folder on a stick as a
+copy of that source: one that runs mgu-store updates its own components
+from a stick of `MGU_COPY_OF=github:robertnisipeanu/mgu-store`.
 
 The entries of the published catalog carry over into the next one;
 `publish` refuses a published catalog it cannot read (not schema 1 or 2,

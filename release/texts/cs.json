@@ -1,6 +1,6 @@
 {
-  "robertn_store": {
-    "title": "Store",
+  "scoc_store": {
+    "title": "SCOC Store",
     "description": "Aplikace a nástroje hlavní jednotky ze všech zdrojů s jejich stavem a zdroje; instaluje, aktualizuje a odebírá je přes mgu-updater"
   },
   "mgu-updater": {

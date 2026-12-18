@@ -1,6 +1,6 @@
 {
-  "robertn_store": {
-    "title": "Store",
+  "scoc_store": {
+    "title": "SCOC Store",
     "description": "Az összes forrás alkalmazásai és fejegység-eszközei az állapotukkal, valamint maguk a források; az mgu-updater segítségével telepíti, frissíti és eltávolítja őket"
   },
   "mgu-updater": {

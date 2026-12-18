@@ -37,10 +37,10 @@ intake(cat, out1).then((r) => {
     ok('catalog folder: an artifact that differs from the catalog fails, and is not written', r.failed.length === 1 && r.failed[0].id === 'bad_app' &&
         /sha256/.test(r.failed[0].error) && !fs.existsSync(path.join(out1, 'bad_app@1.0.0.tgz')), JSON.stringify(r.failed));
     ok('intake.json written', JSON.parse(fs.readFileSync(path.join(out1, 'intake.json'), 'utf8')).packages.length === 1);
-    // this repository: mgu-repo.json, the store app packed from its folder
+    // this repository: mgu-repo.json, SCOC Store packed from its folder
     return intake(path.join(__dirname, '..'), out2);
 }).then((r) => {
-    ok('repo folder: the app is packed from its folder', r.mode === 'repo' && r.packages.some((p) => p.id === 'robertn_store'), JSON.stringify(r.failed));
+    ok('repo folder: the app is packed from its folder', r.mode === 'repo' && r.packages.some((p) => p.id === 'scoc_store'), JSON.stringify(r.failed));
     return intake(path.join(__dirname, '..'), out3);
 }).then((r) => {
     const a = JSON.parse(fs.readFileSync(path.join(out2, 'intake.json'), 'utf8')).packages[0];

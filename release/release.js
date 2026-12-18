@@ -14,6 +14,7 @@
  *   node release/release.js stamp [<id>...]           next versions into the tree, the release commit
  *   node release/release.js publish [<id>...|--stamped] [--dry-run]
  *                                                     upload new versions, then the catalog
+ *   node release/release.js resign                    the published catalog signed again (the Re-sign workflow)
  *
  * A component in GATED publishes a new version to GitHub only when its
  * source commit has a successful commit status release-check/<id>.
@@ -24,8 +25,8 @@
  * always gives the same bytes, so one version has exactly one artifact.
  *
  * Every component's version is set by the release: `stamp` gives each one
- * changed since its last release (its <id>@<version> tag), or named, the
- * next version, writes it into the tree with the CHANGELOG's Unreleased
+ * changed since its last release (its <id>@<version> tag), of those named
+ * or all, the next version, writes it into the tree with the CHANGELOG's Unreleased
  * section under it and each "requires" of "next" resolved, and commits
  * that. A pull request's labels release:minor and release:major raise the
  * step from a patch.
@@ -38,14 +39,18 @@ const crypto = require('crypto');
 
 const REPO = path.resolve(__dirname, '..');
 const OUT = path.join(__dirname, 'out');
-// what draws an app's picture: published only with a passing release-check/<id> status on its source
-const GATED = ['mgu-render', 'robertn_store'];
+// what draws an app's picture and what installs every update: published only with a passing
+// release-check/<id> status on its source
+const GATED = ['mgu-render', 'scoc_store', 'mgu-updater', 'mgu-deploy'];
+// mgu-store's Store: SCOC Store's upstream (apps/scoc_store/tools/sync_upstream.js), never on SCOC's cars
+const NOT_RELEASED = ['robertn_store'];
 // an app's staged tree (mgu-app.json "tree"); the build names it <id>@<version> (stageTree)
 const APP_TREE = 'package';
 const DEPLOY = path.join('deploy', 'hu');
 const publishTarget = require('./publish');
 const { compareVersions, hmiList, textsOf, SEMVER } = require('../native/mgu-updater/js/catalog.js');
 const { entryIcons, isIcon } = require('../native/mgu-updater/js/sources.js');
+const signing = require('../native/mgu-updater/js/signing.js');
 
 function readJson(file) {
     return JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -149,6 +154,34 @@ function appIcon(stagedDir) {
     return b && isIcon(b) ? { file, sha256: crypto.createHash('sha256').update(b).digest('hex') } : undefined;
 }
 
+/* A PEM's base64 body: the same key whatever its line breaks. */
+function pemBody(text) {
+    return String(text).replace(/-----[^-]+-----/g, '').replace(/\s+/g, '');
+}
+
+/* The public keys under a test-key folder (every .pem, in every subfolder), by pemBody. */
+function testKeys(dir) {
+    const out = new Set();
+    const walk = (d) => {
+        let names = [];
+        try {
+            names = fs.readdirSync(d);
+        } catch (e) {
+            return;
+        }
+        names.forEach((n) => {
+            const p = path.join(d, n);
+            if (isDir(p)) {
+                walk(p);
+            } else if (/\.pem$/.test(n)) {
+                out.add(pemBody(fs.readFileSync(p, 'utf8')));
+            }
+        });
+    };
+    walk(dir);
+    return out;
+}
+
 /* Every releasable component in a repo tree (the working tree or an export). */
 function components(root = REPO) {
     const out = [];
@@ -156,7 +189,7 @@ function components(root = REPO) {
     fs.readdirSync(apps).sort().forEach((id) => {
         const dir = path.join(apps, id);
         const releaseFile = path.join(dir, 'release.json');
-        if (!fs.existsSync(releaseFile)) {
+        if (!fs.existsSync(releaseFile) || NOT_RELEASED.includes(id)) {
             return;
         }
         // with mgu-app.json the artifact is the source package, built on the unit
@@ -212,16 +245,22 @@ function components(root = REPO) {
         if (c.id !== id || c.kind !== 'tool' || !SEMVER.test(c.version || '')) {
             throw new Error(`${dir}/component.json: needs id "${id}", kind "tool" and a x.y.z version`);
         }
-        // SCOC Store: an updater that requires signed catalogs ships at least one key it lists, or it could
-        // install nothing again, its own update included (native/mgu-updater/js/signing.js). Listed, never published.
+        // SCOC Store: an updater that requires every catalog signed ships at least one key it lists, or it could
+        // install nothing again, its own update included (native/mgu-updater/go/signing.go). Listed, never published.
+        // (With require_signed = builtin, another source or a USB stick still updates it.)
         let keyless = null;
         if (id === 'mgu-updater') {
             const confFile = path.join(root, dir, 'updater.conf');
             const conf = fs.existsSync(confFile) ? fs.readFileSync(confFile, 'utf8') : '';
             const strict = /^\s*require_signed\s*=\s*all\s*$/m.test(conf);
             const keys = (c.files || []).filter((f) => /^keys\/[a-z0-9][a-z0-9._-]*\.pem$/.test(f.path) && fs.existsSync(path.join(root, dir, f.from)));
+            // the test keys' private halves are in this repository: an updater that trusts one trusts anyone
+            const test = testKeys(path.join(root, dir, 'test', 'fixtures', 'signing'));
+            const shipsTest = keys.filter((f) => test.has(pemBody(fs.readFileSync(path.join(root, dir, f.from), 'utf8'))));
             if (strict && !keys.length) {
                 keyless = `${dir}: updater.conf requires signed catalogs but component.json ships no keys/<keyId>.pem: not published`;
+            } else if (shipsTest.length) {
+                keyless = `${dir}: ${shipsTest.map((f) => f.path).join(', ')} is a test key (test/fixtures/signing): not published`;
             }
         }
         out.push(Object.assign({
@@ -243,11 +282,15 @@ function components(root = REPO) {
     };
     fs.readdirSync(path.join(root, 'native')).sort().forEach((id) => {
         const dir = `native/${id}`;
-        tool(dir, id, [dir, `:(exclude,glob)${dir}/*.md`, `:(exclude)${dir}/test`]);
+        // scoc-updater: mgu-updater's daemon beside mgu-store's updater (native/scoc-updater/README.md)
+        const also = id === 'scoc-updater' ? ['native/mgu-updater', ':(exclude,glob)native/mgu-updater/*.md', ':(exclude)native/mgu-updater/test'] : [];
+        tool(dir, id, [dir, `:(exclude,glob)${dir}/*.md`, `:(exclude)${dir}/test`].concat(also));
     });
-    // The deploy tool: its artifact is deploy/unit/ and the linker and packer
-    // under deploy/component.json (deploy/README.md, "The deploy tool as a tool").
-    tool('deploy', 'mgu-deploy', ['deploy/unit', 'deploy/component.json', 'tools/oap_link.js', 'tools/oap_pack.js']);
+    // The deploy tool: its artifact is deploy/unit/, the crash wipe guard's
+    // library deploy/wipe-guard/ builds, and the linker and packer under
+    // deploy/component.json (deploy/README.md, "The deploy tool as a tool").
+    tool('deploy', 'mgu-deploy', ['deploy/unit', 'deploy/component.json', 'deploy/wipe-guard', ':(exclude,glob)deploy/wipe-guard/*.md',
+        ':(exclude)deploy/wipe-guard/test', 'tools/oap_link.js', 'tools/oap_pack.js']);
     const texts = catalogTexts(out.map((c) => c.id), root);
     out.forEach((c) => {
         if (texts[c.id]) {
@@ -495,7 +538,7 @@ function catalogTexts(ids, root) {
     (fs.existsSync(dir) ? fs.readdirSync(dir) : []).filter((n) => /\.json$/.test(n)).sort().forEach((n) => {
         const code = n.slice(0, -5);
         const file = readJson(path.join(dir, n));
-        Object.keys(file).forEach((id) => {
+        Object.keys(file).filter((id) => !NOT_RELEASED.includes(id)).forEach((id) => {
             const one = textsOf({ [code]: file[id] });
             if (ids.indexOf(id) < 0 || !one || !Object.keys(file[id]).every((k) => one[code][k] === file[id][k])) {
                 throw new Error(`release/texts/${n}: "${id}" is not a component's { "title", "description" }`);
@@ -577,15 +620,105 @@ function build(ids, outDir, failed) {
     }
 }
 
-function writeCatalog(entries, dir) {
+function writeCatalog(entries, dir, revoked, signer) {
     const catalog = {
         schema: 2,
         commit: git(['rev-parse', 'HEAD']),
         components: entries.slice().sort((a, b) => a.id.localeCompare(b.id))
     };
+    if (revoked && revoked.length) {
+        catalog.revoked = revoked;
+    }
     const file = path.join(dir, 'catalog.json');
-    fs.writeFileSync(file, JSON.stringify(catalog, null, 2) + '\n');
+    fs.writeFileSync(file, JSON.stringify(signer ? signer.sign(catalog) : catalog, null, 2) + '\n');
     return file;
+}
+
+const UPDATER_DIR = path.join(REPO, 'native', 'mgu-updater');
+const CATALOG_DAYS = 7;
+
+/* SCOC Store: what signs the catalog cars read (native/mgu-updater/go/signing.go), or null when the updater
+ * takes it unsigned: with require_signed = all it takes none unsigned, with builtin only the built-in source's
+ * (the github target) must be signed, so a folder or USB stick publishes unsigned without the key. The online catalog key and the root-signed delegation to it come from the environment
+ * (the Release and Re-sign workflows' secrets): SCOC_CATALOG_KEY (its private PEM), SCOC_CATALOG_KEY_ID and
+ * SCOC_DELEGATION (JSON, release/sign.js delegate and root-sign); without SCOC_DELEGATION the key is a root key
+ * the updater ships, which signs the catalog itself. sign(catalog): issued now, expiring in
+ * CATALOG_DAYS, checked as the updater checks it, with its root keys and threshold, before it is used. */
+function catalogSigner(env, root, kind) {
+    const dir = root ? path.join(root, 'native', 'mgu-updater') : UPDATER_DIR;
+    const confFile = path.join(dir, 'updater.conf');
+    const conf = fs.existsSync(confFile) ? fs.readFileSync(confFile, 'utf8') : '';
+    const key = env.SCOC_CATALOG_KEY, keyId = env.SCOC_CATALOG_KEY_ID, del = env.SCOC_DELEGATION;
+    if (!key && !keyId && !del) {
+        const mode = (/^\s*require_signed\s*=\s*(\S+)\s*$/m.exec(conf) || [])[1];
+        if (mode === 'all' || (mode === 'builtin' && kind !== 'dir')) {
+            throw new Error('the updater takes only signed catalogs here: set SCOC_CATALOG_KEY, SCOC_CATALOG_KEY_ID and SCOC_DELEGATION');
+        }
+        return null;
+    }
+    if (!key || !keyId) {
+        throw new Error('signing needs SCOC_CATALOG_KEY and SCOC_CATALOG_KEY_ID (and SCOC_DELEGATION for a delegated key)');
+    }
+    const delegation = del ? JSON.parse(del) : null;
+    if (delegation && delegation.keyId !== keyId) {
+        throw new Error(`SCOC_DELEGATION delegates to ${delegation.keyId}, not SCOC_CATALOG_KEY_ID ${keyId}`);
+    }
+    const m = /^\s*root_threshold\s*=\s*(\d+)\s*$/m.exec(conf);
+    const keys = signing.loadKeys(path.join(dir, 'keys'));
+    const threshold = m ? Number(m[1]) : 1;
+    return {
+        delegation,
+        sign(catalog, now) {
+            const at = now || Date.now();
+            const c = Object.assign({}, catalog);
+            ['signatures', 'issued', 'expires', 'delegation'].forEach((k) => delete c[k]);
+            const signed = signing.signCatalog(c, key, keyId, { delegation: delegation || undefined, issued: new Date(at).toISOString(), days: CATALOG_DAYS });
+            const v = signing.verify(signed, keys, at, { threshold });
+            if (!v.ok) {
+                throw new Error(`the signed catalog would be refused by cars: ${v.reason}`);
+            }
+            return signed;
+        }
+    };
+}
+
+/* Days until the delegation to the catalog key expires, said as a warning from 14 on: time for the next
+ * one (SCOC_STORE.md, "Keys and the release ceremony"). */
+function warnDelegation(signer, now) {
+    if (!signer.delegation) {
+        return null;
+    }
+    const days = Math.floor((Date.parse(signer.delegation.expires) - (now || Date.now())) / 86400000);
+    if (days <= 14) {
+        console.log(`::warning::the catalog key ${signer.delegation.keyId}'s delegation expires in ${days} days: root-sign the next one`);
+    }
+    return days;
+}
+
+/* The published catalog signed again, as it is: run more often than CATALOG_DAYS (the Re-sign workflow), so
+ * cars never see it expire. */
+function cmdResign() {
+    publishTarget.preflight(false);
+    const signer = catalogSigner(process.env, null, publishTarget.kind);
+    if (!signer) {
+        console.log(`cars take the catalog at ${publishTarget.describe()} unsigned: nothing to sign`);
+        return;
+    }
+    warnDelegation(signer);
+    const published = publishTarget.published();
+    if (!published) {
+        throw new Error(`no published catalog at ${publishTarget.describe()}`);
+    }
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mgu-resign-'));
+    try {
+        const file = path.join(dir, 'catalog.json');
+        const signed = signer.sign(published);
+        fs.writeFileSync(file, JSON.stringify(signed, null, 2) + '\n');
+        publishTarget.uploadCatalog(file);
+        console.log(`catalog signed again: issued ${signed.issued}, expires ${signed.expires}, at ${publishTarget.describe()}`);
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
 }
 
 function warnDirty() {
@@ -732,8 +865,8 @@ function releaseChangelog(text, version) {
     return `${text.slice(0, u.start)}## Unreleased\n\n${heading}\n\n${u.body}\n\n${rest}`;
 }
 
-/* The CHANGELOG of a release of the same content (a component named with no
- * change): "No changes." under the version. */
+/* The CHANGELOG of a release of the same content (a version published
+ * without its tag here): "No changes." under the version. */
 const NO_CHANGES = 'No changes.';
 function sameContentChangelog(text, version) {
     const u = unreleasedOf(text);
@@ -743,6 +876,69 @@ function sameContentChangelog(text, version) {
 
 function tagExists(tag, repo) {
     return cp.spawnSync('git', ['rev-parse', '-q', '--verify', `refs/tags/${tag}^{commit}`], { cwd: repo }).status === 0;
+}
+
+/* The highest version of each component ever published (release/README.md,
+ * "Versions"): the version and `highest` of each entry of the published
+ * catalog, and every <id>@x.y.z among tags (the repository's tags and the
+ * target's releases). A deleted release or tag leaves the catalog's
+ * `highest`; a lost catalog leaves the tags. { id: x.y.z } */
+function highWater(published, tags) {
+    const high = {};
+    const raise = (id, v) => {
+        if (SEMVER.test(v || '') && (!high[id] || compareVersions(v, high[id]) > 0)) {
+            high[id] = v;
+        }
+    };
+    ((published && published.components) || []).forEach((e) => {
+        raise(e.id, e.version);
+        raise(e.id, e.highest);
+    });
+    tags.forEach((t) => {
+        const m = /^(.+)@(\d+\.\d+\.\d+)$/.exec(t);
+        if (m) {
+            raise(m[1], m[2]);
+        }
+    });
+    return high;
+}
+
+function localTags(repo) {
+    return git(['tag', '-l'], { cwd: repo }).split('\n').filter(Boolean);
+}
+
+/* Whether component c is as its tag <id>@<version> left it. */
+function atTag(c, repo) {
+    const tag = `${c.id}@${c.version}`;
+    return tagExists(tag, repo) &&
+        cp.spawnSync('git', ['diff', '--quiet', tag, 'HEAD', '--'].concat(c.shipped, c.listed || []), { cwd: repo }).status === 0;
+}
+
+/* Why e may not be published: its version is not above high, the highest
+ * of its component ever published, unless it is that version and either
+ * its component ships as its tag left it (tagged: true; the same source
+ * gives the same bytes) or, without the tag here (tagged: null), its
+ * release is there to complete (one of completable, the target's releases
+ * but drafts). A component changed since its tag (tagged: false) needs its
+ * next version. null when it may. */
+function regression(e, high, completable, tagged) {
+    const cmp = high ? compareVersions(e.version, high) : 1;
+    if (cmp > 0 || (cmp === 0 && (tagged === true || (tagged === null && completable.includes(`${e.id}@${e.version}`))))) {
+        return null;
+    }
+    return cmp < 0 ? `${e.id}@${e.version} is older than ${high}, the highest version of ${e.id} published`
+        : `${e.id}@${e.version} was published before and its release is gone: the release gives it its next version`;
+}
+
+/* An entry's `highest`: its version, or high when that is above it. True
+ * when that changed it. */
+function setHighest(e, high) {
+    const h = high && compareVersions(high, e.version) > 0 ? high : e.version;
+    if (e.highest === h) {
+        return false;
+    }
+    e.highest = h;
+    return true;
 }
 
 /* The step from a release to the next: "major" or "minor" when a pull
@@ -774,31 +970,45 @@ function levelOf(commits) {
 }
 
 /* What a release of the selected components (none: all) does. A
- * component changed since its tag <id>@<version>, or named, gets the next
- * version; one whose version has no tag yet (stamped, not published; or
- * new) keeps it. A component that requires another one "next" brings that
- * one along. Returns [{ c, version, level, resolved, same }]; same: named
- * with no change. */
-function plan(all, ids, repo = REPO) {
+ * component changed since its tag <id>@<version> gets the next version; a
+ * named one with no change is left out; one whose version has no tag yet
+ * (stamped, not published; or new) keeps it. Every next version is above the highest of the component
+ * ever published (highWater of the published catalog, the repository's
+ * tags and the target's releases, drafts too): one at or below it without
+ * its tag here, unless its release is there to complete (not one the
+ * published catalog lists), gets the patch
+ * after that highest, with the CHANGELOG of a release of the same content. A component that requires another one
+ * "next" brings that one along. Returns [{ c, version, level, resolved,
+ * same, from }]; same: published without its tag here ("No changes." where
+ * its CHANGELOG has nothing new); from: the version stepped from. */
+function plan(all, ids, repo = REPO, published = null, releases = []) {
     const byId = new Map(all.map((c) => [c.id, c]));
     const chosen = new Set(select(all, ids).map((c) => c.id));
+    const high = highWater(published, localTags(repo).concat(releases.map((r) => r.tag)));
+    // a version the published catalog lists is published, not one to complete
+    const listed = ((published && published.components) || []).map((e) => `${e.id}@${e.version}`);
+    const completable = releases.filter((r) => !r.draft && !listed.includes(r.tag)).map((r) => r.tag);
     const out = new Map();
     const consider = (c) => {
         const tag = `${c.id}@${c.version}`;
+        const h = high[c.id];
+        const cmp = h ? compareVersions(c.version, h) : 1;
         if (!tagExists(tag, repo)) {
-            out.set(c.id, { c, version: c.version, level: 'new' });
+            // a version published without its tag here, and not there to complete, gets the patch after the highest
+            out.set(c.id, cmp > 0 || (cmp === 0 && completable.includes(tag)) ? { c, version: c.version, level: 'new', from: c.version }
+                : { c, version: bumpVersion(h, 'patch'), level: 'patch', same: true, from: h });
             return;
         }
         const paths = c.shipped.concat(c.listed || []);
         const commits = git(['log', '--format=%H', `${tag}..HEAD`, '--'].concat(paths), { cwd: repo }).split('\n').filter(Boolean);
         const changed = commits.length &&
             cp.spawnSync('git', ['diff', '--quiet', tag, 'HEAD', '--'].concat(paths), { cwd: repo }).status !== 0;
-        // named: a patch release of the same content
-        if (!changed && !ids.includes(c.id)) {
+        if (!changed) {
             return;
         }
-        const level = changed ? levelOf(commits) : 'patch';
-        out.set(c.id, { c, version: bumpVersion(c.version, level), level, same: !changed });
+        const level = levelOf(commits);
+        const from = cmp < 0 ? h : c.version;
+        out.set(c.id, { c, version: bumpVersion(from, level), level, from });
     };
     all.filter((c) => chosen.has(c.id)).forEach(consider);
     // what a chosen component requires "next" is released with it
@@ -855,12 +1065,16 @@ function cmdStamp(ids) {
         throw new Error('commit first: stamp writes the release commit');
     }
     const all = components();
-    const steps = plan(all, ids);
+    // with MGU_PUBLISH (the Release workflow), above what the target holds too; else above the tags
+    const target = process.env.MGU_PUBLISH ? [publishTarget.published(), publishTarget.releases()] : [null, []];
+    const steps = plan(all, ids, REPO, target[0], target[1]);
     steps.forEach((p) => {
         const req = Object.keys(p.resolved).map((id) => `, requires ${id} ${p.resolved[id]}`).join('');
-        const how = p.level === 'new' ? 'not released yet' : `${p.level} from ${p.c.version}${p.same ? ', no change' : ''}`;
+        const how = p.level === 'new' ? 'not released yet' : `${p.level} from ${p.from}` +
+            (p.same ? ', published without its tag here' : '');
         console.log(`releasing ${p.c.id}@${p.version} (${how}${req})`);
     });
+    ids.filter((id) => !steps.some((p) => p.c.id === id)).forEach((id) => console.log(`skipped ${id}: no change since its last release`));
     if (!steps.length) {
         console.log('no component changed since its last release');
     }
@@ -957,9 +1171,14 @@ function cmdPublish(ids, dryRun, stamped) {
     if (git(['status', '--porcelain', '--untracked-files=no'])) {
         throw new Error('commit first: publish builds HEAD and records its commit in the catalog');
     }
-    // before anything is built or uploaded: publishing to GitHub runs in Actions
+    // before anything is built or uploaded: publishing to GitHub runs in Actions, and the catalog can be signed
     publishTarget.preflight(dryRun);
+    const signer = dryRun ? null : catalogSigner(process.env, null, publishTarget.kind);
+    if (signer) {
+        warnDelegation(signer);
+    }
     const published = publishTarget.published() || { components: [] };
+    const revoked = Array.isArray(published.revoked) ? published.revoked : [];
     // a run from a commit older than the published catalog's (a re-run of an
     // old tag) would take back what later commits published
     if (published.commit && cp.spawnSync('git', ['merge-base', '--is-ancestor', published.commit, 'HEAD'],
@@ -967,6 +1186,10 @@ function cmdPublish(ids, dryRun, stamped) {
         throw new Error(`HEAD does not contain ${published.commit}, the published catalog's commit: ` +
             'publish from that commit or a later one');
     }
+    // what a deleted release or tag leaves: nothing goes below what was published
+    const releases = publishTarget.releases();
+    const high = highWater(published, localTags(REPO).concat(releases.map((r) => r.tag)));
+    const completable = releases.filter((r) => !r.draft).map((r) => r.tag);
     const current = new Map(published.components.map((e) => [e.id, e]));
     // the catalog lists what the repository has: a component removed from it
     // (or renamed) leaves the catalog too
@@ -1009,10 +1232,13 @@ function cmdPublish(ids, dryRun, stamped) {
                 skipped.push(gate);
             } else if (p && p.version === e.version && p.artifact.sha256 !== e.artifact.sha256) {
                 skipped.push(`${e.id}@${e.version} is published with other content: the release gives it its next version`);
-            } else if (p && compareVersions(e.version, p.version) < 0) {
-                skipped.push(`${e.id}@${e.version} is older than the published ${p.version}`);
             } else if (!p || p.version !== e.version) {
-                uploads.push(e);
+                const why = regression(e, high[e.id], completable, tagExists(`${e.id}@${e.version}`, REPO) ? atTag(c, REPO) : null);
+                if (why) {
+                    skipped.push(why);
+                } else {
+                    uploads.push(e);
+                }
             }
         });
         skipped.forEach((m) => console.log(`skipped: ${m}`));
@@ -1046,14 +1272,23 @@ function cmdPublish(ids, dryRun, stamped) {
             }
             return true;
         });
-        if (!uploads.length && !removed.length && !relisted.length && !retexted.length) {
+        // each entry lists the highest version of it ever published, which units read too (docs/PUBLISHING.md)
+        uploads.forEach((e) => setHighest(e, high[e.id]));
+        const rehigh = [...current.values()].filter((e) => !uploads.some((x) => x.id === e.id)).filter((e) => setHighest(e, high[e.id]));
+        if (!uploads.length && !removed.length && !relisted.length && !retexted.length && !rehigh.length) {
             console.log('nothing new to publish');
             return;
         }
         removed.forEach((id) => console.log(`${dryRun ? 'would remove' : 'removing'} ${id}: not in the repository`));
         relisted.forEach((e) => console.log(`${dryRun ? 'would list' : 'listing'} ${e.id}@${e.version} at ${e.artifact.url}`));
         retexted.forEach((e) => console.log(`${dryRun ? 'would list' : 'listing'} ${e.id}@${e.version} with its texts`));
+        rehigh.forEach((e) => console.log(`${dryRun ? 'would list' : 'listing'} ${e.id}@${e.version} as published up to ${e.highest}`));
         uploads.forEach((e) => console.log(`${dryRun ? 'would publish' : 'publishing'} ${e.id}@${e.version}`));
+        // a recall is fixed forward (release/sign.js revoke): never listed again
+        const recalled = uploads.filter((e) => revoked.some((r) => r.id === e.id && r.version === e.version));
+        if (recalled.length) {
+            throw new Error(`${recalled.map((e) => `${e.id}@${e.version}`).join(', ')}: recalled in the published catalog: publish a newer version`);
+        }
         if (dryRun) {
             return;
         }
@@ -1063,7 +1298,7 @@ function cmdPublish(ids, dryRun, stamped) {
         });
         // the icons before the catalog that names them
         uploads.filter((e) => e.icon).forEach((e) => publishTarget.uploadCatalogAsset(path.join(staging, e.icon)));
-        const catalogFile = writeCatalog([...current.values()], staging);
+        const catalogFile = writeCatalog([...current.values()], staging, revoked, signer);
         publishTarget.uploadCatalog(catalogFile);
         console.log(`catalog published to ${publishTarget.describe()}`);
     } finally {
@@ -1085,6 +1320,7 @@ function main(argv) {
     case 'versions': return cmdVersions(args[0]);
     case 'stamp': return cmdStamp(args);
     case 'publish': return cmdPublish(args, flags.includes('--dry-run'), flags.includes('--stamped'));
+    case 'resign': return cmdResign();
     default:
         const head = fs.readFileSync(__filename, 'utf8').split('*/')[0].split('\n').slice(2);
         process.stdout.write(head.slice(0, head.indexOf(' *', head.findIndex((l) => /release\.js list/.test(l))))
@@ -1103,5 +1339,5 @@ if (require.main === module) {
     }
 }
 
-module.exports = { buildIn, build, components, catalogTexts, catalogEntry, compareVersions, unmetRequires, sourceCommit, gateProblem, GATED, bumpVersion,
-    releaseChangelog, plan, writePlan, prLabels };
+module.exports = { catalogSigner, warnDelegation, buildIn, build, components, catalogTexts, catalogEntry, compareVersions, unmetRequires, sourceCommit, gateProblem, GATED, bumpVersion,
+    releaseChangelog, plan, writePlan, prLabels, highWater, regression, setHighest };

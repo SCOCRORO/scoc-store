@@ -163,6 +163,195 @@ function testBundleMode() {
         });
 }
 
+/* "onDemand": modules shipped beside the bundle, loaded by Node when the
+ * app first requires them. */
+function testOnDemand() {
+    const donorTgz = donor.tgz(path.join(tmp('donor'), 'donor_app@1.0.0.tgz'));
+    const app = (extra) => {
+        const dir = sourceApp(Object.assign({ modules: ['src/app.js', 'lib/view.js', 'lib/later.js'], onDemand: ['lib/later.js'] }, extra));
+        write(path.join(dir, 'src', 'app.js'), "'use strict';\nconst { OnlineApp } = require('oap-sdk/src/core/OnlineApp.js');\n" +
+            "const view = require('./view.js');\nconst later = () => require('./later.js');\n" +
+            "process.stdout.write(`${view.text(new OnlineApp('demo'))} ${later().word()}`);\n");
+        write(path.join(dir, 'lib', 'later.js'), "'use strict';\nconst os = require('os');\nexports.word = () => `later${typeof os.EOL}`;\n");
+        return dir;
+    };
+    const out = path.join(tmp('out'), 'od.tgz');
+    const r = link.build(app(), out, { donors: [donorTgz], epoch: 1700000000 });
+    const m = members(out);
+    const bj = JSON.parse(m['javascript/build.json']);
+    check('on demand: shipped as javascript/<name> beside the bundle, not linked into it',
+        m['javascript/later.js'] && m['javascript/later.js'].toString().indexOf('exports.word') >= 0 &&
+        m['javascript/app.js'].toString().indexOf('exports.word') < 0 && r.moduleCount === 5 &&
+        JSON.stringify(bj.bundle.onDemand) === '["javascript/later.js"]', JSON.stringify(bj));
+    const dir = extract(out);
+    const run = cp.spawnSync(process.execPath, [path.join(dir, 'javascript', 'app.js')], { encoding: 'utf8' });
+    check('on demand: the bundle\'s require of it loads it beside the bundle', run.status === 0 &&
+        run.stdout === 'demo function function laterstring', run.stdout + run.stderr);
+    const plain = members(link.build(app({ onDemand: undefined }), path.join(tmp('out'), 'p.tgz'), { donors: [donorTgz], epoch: 1700000000 }).file);
+    check('on demand: without onDemand the module is linked as any other', !plain['javascript/later.js'] &&
+        plain['javascript/app.js'].toString().indexOf('exports.word') >= 0);
+    const uses = app();
+    write(path.join(uses, 'lib', 'later.js'), "'use strict';\nrequire('./view.js');\n");
+    const e = throws(() => link.build(uses, path.join(tmp('out'), 'u.tgz'), { donors: [donorTgz] }));
+    check('on demand: one that requires anything but Node builtins is refused',
+        e && e.message.indexOf('lib/later.js is loaded on demand and requires "./view.js"') >= 0, e && e.message);
+    const clash = app({ modules: ['src/app.js', 'lib/view.js', 'lib/later.js', 'lib/runner.js'], onDemand: ['lib/runner.js'] });
+    write(path.join(clash, 'lib', 'runner.js'), "'use strict';\n");
+    const e2 = throws(() => link.build(clash, path.join(tmp('out'), 'c.tgz'), { donors: [donorTgz] }));
+    check('on demand: one the package has a file for is refused', e2 &&
+        e2.message.indexOf('lib/runner.js is loaded on demand, and the package has javascript/runner.js') >= 0, e2 && e2.message);
+    [[{ onDemand: ['src/app.js'] }, 'the entry'], [{ onDemand: ['lib/nope.js'] }, 'no module'],
+        [{ onDemand: ['lib/view.js', 'lib/view.js'] }, 'twice'], [{ fastStart: 'yes' }, 'fastStart not a boolean']].forEach(([edit, what]) => {
+        const err = throws(() => link.readManifest(app(edit)));
+        check(`on demand: mgu-app.json refused: ${what}`, err && /onDemand must name|fastStart is true or false/.test(err.message),
+            err && err.message);
+    });
+}
+
+/* "fastStart": where the donor's oap-sdk is a known form, OnlineApp's
+ * steps side by side, the vehicle units after initialized, and joynr and
+ * full lodash out of the bundle; linked as without it otherwise. */
+function testFastStart() {
+    const fastDonor = donor.fastTgz(path.join(tmp('donor'), 'fast_donor@1.0.0.tgz'));
+    const SDK = ['oap-sdk/src/core/OnlineApp.js', 'oap-sdk/src/logging/logging', 'oap-sdk/src/someip/someipBuilders'];
+    const APP = "'use strict';\nconst OnlineApp = require('oap-sdk/src/core/OnlineApp.js');\n" +
+        "require('oap-sdk/src/logging/logging');\nrequire('oap-sdk/src/someip/someipBuilders');\n" +
+        'class App extends OnlineApp {}\nconst a = new App();\n' +
+        "a.on('initialized', () => {\n    const atInit = global.sdkLog.slice();\n" +
+        '    a.initialized().then(() => a.shutdown()).then(() => setTimeout(() => process.stdout.write(JSON.stringify({\n' +
+        '        log: global.sdkLog, atInit, same: a.entry.same, error: a.entry.error instanceof Error && a.entry.error.name,\n' +
+        '        detail: a.entry.error.detailMessage, factory: a.factory\n    })), 3200));\n});\na.start();\n';
+    const fastDonor50 = donor.fastTgz(path.join(tmp('donor'), 'fast_donor@1.0.0.tgz'), '50.24.2');
+    const build = (extra, source, from) => {
+        const dir = sourceApp(Object.assign({ sdk: SDK, fastStart: true }, extra));
+        write(path.join(dir, 'src', 'app.js'), source || APP);
+        const out = path.join(tmp('out'), 'fast.tgz');
+        const r = link.build(dir, out, { donors: [from || fastDonor], epoch: 1700000000 });
+        const x = extract(out);
+        const run = cp.spawnSync(process.execPath, [path.join(x, 'javascript', 'app.js'), '--startReason', 'ENTRY_POINT'], { encoding: 'utf8' });
+        let res = null;
+        try { res = JSON.parse(run.stdout); } catch (e) { res = { stdout: run.stdout, stderr: run.stderr }; }
+        return { r, app: members(out)['javascript/app.js'].toString(), res, bj: JSON.parse(members(out)['javascript/build.json']) };
+    };
+    const known = (ids, noStart, shape) => {
+        const add = donor.fastKnown(ids, noStart, shape);
+        Object.assign(link.KNOWN_SDK, add);
+        return () => Object.keys(add).forEach((k) => delete link.KNOWN_SDK[k]);
+    };
+    const stock = build({ fastStart: undefined });
+    check('fast start: the made-up sdk runs as linked without it: joynr, status, RHMI, units, initialized',
+        JSON.stringify(stock.res.log) === '["start","joynr loaded full","status","rhmi ENTRY_POINT","units","started","initialized"]' &&
+        stock.res.same === true && stock.r.fastStart === null, JSON.stringify(stock.res));
+
+    let forget = known();
+    const fast = build({});
+    forget();
+    const fastIds = ids(fast.app);
+    check('fast start: status and RHMI before OnlineApp::start\'s own steps, which take them; no joynr loaded',
+        JSON.stringify(fast.res.log && fast.res.log.slice(0, 5)) === '["status","rhmi ENTRY_POINT","start","started","initialized"]',
+        JSON.stringify(fast.res));
+    check('fast start: the vehicle units are asked for 3 s after initialized, not before',
+        fast.res.atInit && fast.res.atInit.indexOf('units') < 0 && fast.res.log[5] === 'units' && fast.res.log.length === 6,
+        JSON.stringify(fast.res));
+    check('fast start: the sdk works on its stand-ins (joynr types, ApplicationException, joynr subscriptions, lodash get)',
+        fast.res.same === true && fast.res.error === 'ApplicationException' && fast.res.detail === 'see error' && fast.res.factory === 1,
+        JSON.stringify(fast.res));
+    check('fast start: joynr, its loader and factory and full lodash stay out of the bundle; stand-ins from after the app',
+        [10, 11, 21, 30, 31, 32].every((id) => fastIds.indexOf(id) < 0) && [2, 13, 14, 15, 16, 17, 20].every((id) => fastIds.indexOf(id) >= 0) &&
+        fastIds.filter((id) => id > 10001).length === 6 && fast.r.fastStart.joynr === false &&
+        fast.bj.bundle.fastStart.joynr === false && fast.bj.bundle.moduleCount === fastIds.length, `${fastIds.join(' ')} ${JSON.stringify(fast.bj)}`);
+
+    forget = known();
+    const off = build({ fastStart: false });
+    forget();
+    check('fast start: fastStart false links as without it', off.app === stock.app && off.r.fastStart === null);
+
+    forget = known([10, 11, 13, 14, 15, 16, 17]);
+    const unknown = build({});
+    forget();
+    check('fast start: an OnlineApp of no known form links the sdk as it is', unknown.app === stock.app && unknown.r.fastStart === null,
+        JSON.stringify(unknown.r));
+
+    forget = known();
+    const named = build({}, APP.replace('class App extends OnlineApp {}', 'class App extends OnlineApp { joynrNote() {} }'));
+    forget();
+    check('fast start: an app that names joynr keeps it, and starts its steps side by side',
+        named.r.fastStart.joynr === true && JSON.stringify(named.res.log && named.res.log.slice(0, 4)) ===
+        '["status","rhmi ENTRY_POINT","start","joynr loaded full"]' && ids(named.app).indexOf(30) >= 0, JSON.stringify(named.res));
+
+    forget = known([2, 10, 11, 13, 15, 16, 17]);
+    const reach = build({});
+    forget();
+    check('fast start: a module that reaches joynr and is of no known form keeps joynr in, and no stand-in',
+        reach.r.fastStart.joynr === true && ids(reach.app).indexOf(30) >= 0 && reach.res.same === true &&
+        ids(reach.app).filter((id) => id > 10001).length === 1, JSON.stringify(reach.res));
+
+    forget = known(undefined, true);
+    const trimmed = build({});
+    forget();
+    const trimmedIds = ids(trimmed.app);
+    check('fast start: an OnlineApp FAST_START is not written for keeps its own steps, joynr out of the bundle',
+        JSON.stringify(trimmed.res.log) === '["start","status","rhmi ENTRY_POINT","units","started","initialized"]' &&
+        trimmed.res.same === true && trimmed.res.error === 'ApplicationException' && trimmed.r.fastStart.joynr === false &&
+        [10, 11, 21, 30, 31, 32].every((id) => trimmedIds.indexOf(id) < 0) && trimmedIds.filter((id) => id > 10001).length === 5,
+        `${trimmedIds.join(' ')} ${JSON.stringify(trimmed.res)}`);
+
+    // oap-sdk 50.24.2's generated enums: classes on joynr's JoynrEnum, which leaves the bundle for its stand-in
+    forget = known([2, 10, 11, 13, 14, 15, 16, 17], true, '50.24.2');
+    const fifty = build({}, undefined, fastDonor50);
+    forget();
+    const fiftyIds = ids(fifty.app);
+    check('fast start: oap-sdk 50.24.2\'s enums on the JoynrEnum stand-in: equal to themselves only, joynr and JoynrEnum out',
+        fifty.r.fastStart && fifty.r.fastStart.joynr === false && fifty.res.same === true && fifty.res.error === 'ApplicationException' &&
+        [30, 33, 34].every((id) => fiftyIds.indexOf(id) < 0) && /JoynrEnum, for the oap-sdk's generated enums/.test(fifty.app),
+        `${fiftyIds.join(' ')} ${JSON.stringify(fifty.res)}`);
+
+    forget = known(undefined, true);
+    const trimmedNamed = build({}, APP.replace('class App extends OnlineApp {}', 'class App extends OnlineApp { joynrNote() {} }'));
+    forget();
+    check('fast start: such an OnlineApp with an app that names joynr links the sdk as it is',
+        trimmedNamed.app === build({ fastStart: undefined }, APP.replace('class App extends OnlineApp {}', 'class App extends OnlineApp { joynrNote() {} }')).app &&
+        trimmedNamed.r.fastStart === null, JSON.stringify(trimmedNamed.r));
+
+    forget = known([2, 10, 11, 14, 15, 16, 17]);
+    const units = build({});
+    forget();
+    check('fast start: a CurrentVehicleUnits of no known form asks for its units as it does',
+        units.res.log && units.res.log.indexOf('units') >= 0 && units.res.log.indexOf('units') < units.res.log.indexOf('started'),
+        JSON.stringify(units.res));
+}
+
+/* The Store's source package as this linker builds it, and as a deploy
+ * tool that predates onDemand and fastStart (0.8.37 and older) builds it:
+ * that one ignores both, and links the on-demand modules into the bundle
+ * like any other, each require of one given its id. */
+function testStoreOlderLinker() {
+    const fastDonor = donor.fastTgz(path.join(tmp('donor'), 'fast_donor@1.0.0.tgz'));
+    const store = path.join(REPO, 'apps', 'robertn_store');
+    const manifest = JSON.parse(fs.readFileSync(path.join(store, 'mgu-app.json'), 'utf8'));
+    const names = (manifest.onDemand || []).map((f) => path.basename(f));
+    const build = (dir) => {
+        const out = path.join(tmp('out'), 'store.tgz');
+        const r = link.build(dir, out, { donors: [fastDonor], epoch: 1700000000 });
+        return { r, m: members(out), app: members(out)['javascript/app.js'].toString() };
+    };
+    const now = build(store);
+    check('store: its onDemand modules ship beside the bundle, not in it', names.length > 0 &&
+        names.every((n) => now.m[`javascript/${n}`] && now.app.indexOf(`"./${n}":`) < 0), names.join(' '));
+    const older = tmp('store-older');
+    ['lib', 'src', manifest.tree].forEach((d) => cp.execFileSync('cp', ['-R', path.join(store, d), path.join(older, d)]));
+    const plain = Object.assign({}, manifest);
+    delete plain.onDemand;
+    delete plain.fastStart;
+    write(path.join(older, 'mgu-app.json'), JSON.stringify(plain));
+    const was = build(older);
+    const id = (n) => (new RegExp(`"\\./${n.replace(/\./g, '\\.')}":(1\\d{4})[,}]`).exec(was.app) || [])[1];
+    check('store: linked without onDemand, each on-demand module is in the bundle and its require has its id',
+        names.every((n) => !was.m[`javascript/${n}`] && id(n) && ids(was.app).indexOf(Number(id(n))) >= 0) &&
+        was.r.moduleCount === now.r.moduleCount + names.length, `${names.map((n) => `${n} ${id(n)}`).join(', ')} ` +
+        `${was.r.moduleCount} ${now.r.moduleCount}`);
+}
+
 /* A source package whose tree ships no entry point: package.json main
  * javascript/runner.js, no file there. */
 function entrylessApp() {
@@ -511,6 +700,9 @@ function testRealDonors() {
     });
     check(`real: the Store links into one javascript/app.js from every donor (${apps.map((a) => a.r.donor).join(', ')})`,
         apps.every((a) => a.app.equals(apps[0].app)), apps.map((a) => `${a.r.donor} ${a.r.moduleCount}`).join('\n'));
+    check('real: the Store starts fast and is linked without joynr from every donor of a known oap-sdk',
+        apps.every((a) => a.r.fastStart && a.r.fastStart.joynr === false && !/require\("joynr"\)/.test(a.app)),
+        apps.map((a) => `${a.r.donor} ${JSON.stringify(a.r.fastStart)}`).join('\n'));
     const apis = donors.map((d) => {
         const pkg = thirdParty();
         link.preparePackage(pkg, path.join(tmp('o'), 'w.tgz'), { donors: [d] });
@@ -561,15 +753,15 @@ function testReleaseRequires() {
 /* release.js: each component's texts in other languages from release/texts. */
 function testReleaseTexts() {
     const { components, catalogTexts } = require(path.join(__dirname, '..', '..', 'release', 'release.js'));
-    const store = components().find((c) => c.id === 'robertn_store');
+    const store = components().find((c) => c.id === 'scoc_store');
     check('release: a component lists its texts of every language', store.texts && store.texts.de && store.texts['zh-TW'] &&
         typeof store.texts.de.description === 'string');
     const root = fs.mkdtempSync(path.join(T, 'texts-'));
     fs.mkdirSync(path.join(root, 'release'));
     fs.mkdirSync(path.join(root, 'release', 'texts'));
     const write = (o) => fs.writeFileSync(path.join(root, 'release', 'texts', 'de.json'), JSON.stringify(o));
-    write({ a: { title: 'A-de' } });
-    check('release: texts by id and language', JSON.stringify(catalogTexts(['a'], root)) === JSON.stringify({ a: { de: { title: 'A-de' } } }));
+    write({ a: { title: 'A-de' }, robertn_store: { title: 'Store' } });
+    check('release: texts by id and language, none for a component SCOC does not release', JSON.stringify(catalogTexts(['a'], root)) === JSON.stringify({ a: { de: { title: 'A-de' } } }));
     [{ b: { title: 'B' } }, { a: { title: 'A', extra: 1 } }, { a: { title: 7 } }, { a: 'A' }].forEach((o) => {
         write(o);
         let thrown = null;
@@ -587,8 +779,8 @@ function testReleaseIcons() {
     const { components, catalogEntry } = require(path.join(__dirname, '..', '..', 'release', 'release.js'));
     const crypto = require('crypto');
     const all = components();
-    const store = all.find((c) => c.id === 'robertn_store');
-    const bytes = fs.readFileSync(path.join(REPO, 'apps', 'robertn_store', 'package', 'rhmiData', 'variantGroups', 'Common', 'images', 'store_icon.png'));
+    const store = all.find((c) => c.id === 'scoc_store');
+    const bytes = fs.readFileSync(path.join(REPO, 'apps', 'scoc_store', 'package', 'rhmiData', 'variantGroups', 'Common', 'images', 'store_icon.png'));
     check('release: an app has the icon its entry point names', store.icon && store.icon.file.endsWith('store_icon.png') &&
         store.icon.sha256 === crypto.createHash('sha256').update(bytes).digest('hex'), JSON.stringify(store.icon));
     const tool = all.find((c) => c.kind === 'tool');
@@ -598,8 +790,107 @@ function testReleaseIcons() {
     const e = catalogEntry(store, file);
     const t = catalogEntry(tool, file);
     check('release: an app\'s catalog entry lists its icon as the asset <id>.png with its sha256, a tool\'s none',
-        e.icon === 'robertn_store.png' && e.iconSha256 === store.icon.sha256 && t.icon === undefined && t.iconSha256 === undefined,
+        e.icon === 'scoc_store.png' && e.iconSha256 === store.icon.sha256 && t.icon === undefined && t.iconSha256 === undefined,
         JSON.stringify([e.icon, e.iconSha256, t.icon]));
+}
+
+/* release.js: an updater that requires signed catalogs is listed but never published without a root key,
+ * nor with one of the test keys, whose private halves are in this repository. */
+function testReleaseKeys() {
+    const { components } = require(path.join(__dirname, '..', '..', 'release', 'release.js'));
+    const os = require('os');
+    // Node 8 has no mkdirSync recursive
+    const mkdirs = (d) => d.split(path.sep).reduce((p, part) => {
+        const q = p + part + path.sep;
+        if (!fs.existsSync(q)) {
+            fs.mkdirSync(q);
+        }
+        return q;
+    }, '');
+    const fixtures = path.join(REPO, 'native', 'mgu-updater', 'test', 'fixtures', 'signing');
+    const tree = (keys) => {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mgu-keys-'));
+        const dir = path.join(root, 'native', 'mgu-updater');
+        mkdirs(path.join(root, 'apps'));
+        mkdirs(path.join(dir, 'keys'));
+        // the test keys, one in a subfolder
+        mkdirs(path.join(dir, 'test', 'fixtures', 'signing', 'root2'));
+        ['test-key.pem', 'root2/root-2.pem'].forEach((f) => fs.copyFileSync(path.join(fixtures, f), path.join(dir, 'test', 'fixtures', 'signing', f)));
+        fs.writeFileSync(path.join(dir, 'updater.conf'), 'require_signed = all\n');
+        Object.keys(keys).forEach((k) => fs.writeFileSync(path.join(dir, 'keys', k), keys[k]));
+        fs.writeFileSync(path.join(dir, 'component.json'), JSON.stringify({ id: 'mgu-updater', kind: 'tool', version: '1.0.0',
+            files: Object.keys(keys).map((k) => ({ path: `keys/${k}`, from: `keys/${k}`, mode: '0644' })) }));
+        return components(root).find((c) => c.id === 'mgu-updater');
+    };
+    // a key no test fixture has (online/catalog-key is left out of the tree's fixtures)
+    const real = fs.readFileSync(path.join(fixtures, 'online', 'catalog-key.pem'), 'utf8');
+    // the same test key with other line breaks is still the test key
+    const test = fs.readFileSync(path.join(fixtures, 'root2', 'root-2.pem'), 'utf8').replace(/\n/g, '\r\n');
+    check('release keys: none shipped: not published', /ships no keys/.test(tree({}).keyless || ''));
+    check('release keys: a test key shipped: not published', /keys\/root-a\.pem is a test key/.test(tree({ 'root-a.pem': test }).keyless || ''),
+        tree({ 'root-a.pem': test }).keyless);
+    check('release keys: a real root key: published', tree({ 'root-a.pem': real }).keyless === null);
+}
+
+/* release.js publish and resign: the catalog is signed by the delegated catalog key from the environment, checked
+ * as the updater checks it; without that environment, refused while the updater takes only signed catalogs. */
+function testReleaseSigning() {
+    const { catalogSigner, warnDelegation } = require(path.join(__dirname, '..', '..', 'release', 'release.js'));
+    const signing = require(path.join(REPO, 'native', 'mgu-updater', 'js', 'signing.js'));
+    const os = require('os');
+    const fixtures = path.join(REPO, 'native', 'mgu-updater', 'test', 'fixtures', 'signing');
+    const read = (f) => fs.readFileSync(path.join(fixtures, f), 'utf8');
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mgu-sign-'));
+    ['native', 'native/mgu-updater', 'native/mgu-updater/keys'].forEach((d) => fs.mkdirSync(path.join(root, d)));
+    const conf = (text) => fs.writeFileSync(path.join(root, 'native', 'mgu-updater', 'updater.conf'), text);
+    conf('require_signed = all\nroot_threshold = 1\n');
+    fs.writeFileSync(path.join(root, 'native', 'mgu-updater', 'keys', 'test-key.pem'), read('test-key.pem'));
+    const now = Date.parse('2026-12-16T00:00:00Z');
+    const delegationFor = (days, keyId) => signing.addSignature(signing.delegation(keyId || 'catalog-key', read('online/catalog-key.pem'), 1,
+        new Date(now + days * 86400000).toISOString()), read('test-key.key'), 'test-key');
+    const env = (o) => Object.assign({ SCOC_CATALOG_KEY: read('online/catalog-key.key'), SCOC_CATALOG_KEY_ID: 'catalog-key',
+        SCOC_DELEGATION: JSON.stringify(delegationFor(90)) }, o);
+    const threw = (f) => { try { f(); return ''; } catch (e) { return e.message; } };
+    const catalog = { schema: 2, commit: 'abc', components: [], revoked: [{ id: 'a', version: '1.0.0', reason: 'recalled' }] };
+
+    const signer = catalogSigner(env(), root);
+    const signed = signer.sign(catalog, now);
+    const v = signing.verify(signed, { 'test-key': read('test-key.pem') }, now, { threshold: 1 });
+    check('release signing: signed by the delegated catalog key, as cars check it', v.ok && v.keyId === 'catalog-key', JSON.stringify(v));
+    check('release signing: issued now, expiring in 7 days, the recalls kept',
+        signed.issued === '2026-12-16T00:00:00.000Z' && signed.expires === '2026-12-23T00:00:00.000Z' && signed.revoked.length === 1);
+    const again = signer.sign(signed, now + 86400000);
+    check('release signing: a signed catalog signs again with a later issue, one signature',
+        again.issued === '2026-12-17T00:00:00.000Z' && again.signatures.length === 1 &&
+        signing.verify(again, { 'test-key': read('test-key.pem') }, now + 86400000, { threshold: 1 }).ok);
+    check('release signing: none while the updater takes only signed catalogs: refused',
+        /takes only signed catalogs/.test(threw(() => catalogSigner({}, root))));
+    check('release signing: a key without its id: refused', /needs SCOC_CATALOG_KEY and/.test(threw(() => catalogSigner(env({ SCOC_CATALOG_KEY_ID: '' }), root))));
+    const byRoot = catalogSigner({ SCOC_CATALOG_KEY: read('test-key.key'), SCOC_CATALOG_KEY_ID: 'test-key' }, root).sign(catalog, now);
+    check('release signing: without a delegation, a root key the updater ships signs the catalog itself',
+        !byRoot.delegation && signing.verify(byRoot, { 'test-key': read('test-key.pem') }, now, { threshold: 1 }).keyId === 'test-key');
+    check('release signing: a key that is no root key, without a delegation: refused',
+        /would be refused by cars/.test(threw(() => catalogSigner({ SCOC_CATALOG_KEY: read('online/catalog-key.key'), SCOC_CATALOG_KEY_ID: 'catalog-key' }, root).sign(catalog, now))));
+    check('release signing: a delegation to another key: refused',
+        /delegates to other-key/.test(threw(() => catalogSigner(env({ SCOC_DELEGATION: JSON.stringify(delegationFor(90, 'other-key')) }), root))));
+    check('release signing: an expired delegation: refused before it is published',
+        /would be refused by cars/.test(threw(() => catalogSigner(env({ SCOC_DELEGATION: JSON.stringify(delegationFor(-5)) }), root).sign(catalog, now))));
+    const log = console.log;
+    let said = '';
+    console.log = (t) => { said += t; };
+    try {
+        warnDelegation(catalogSigner(env({ SCOC_DELEGATION: JSON.stringify(delegationFor(10)) }), root), now);
+        warnDelegation(signer, now);
+    } finally {
+        console.log = log;
+    }
+    check('release signing: a delegation that expires within 14 days is warned of, a later one not',
+        /delegation expires in 10 days/.test(said) && !/90/.test(said), said);
+    conf('require_signed = builtin\n');
+    check('release signing: only the built-in source signed: GitHub refused without the key, a folder unsigned',
+        /takes only signed catalogs/.test(threw(() => catalogSigner({}, root, 'github'))) && catalogSigner({}, root, 'dir') === null);
+    conf('require_signed = off\n');
+    check('release signing: an updater that takes unsigned catalogs: unsigned', catalogSigner({}, root) === null);
 }
 
 /* release.js publish: a gated component needs a successful release-check/<id>
@@ -616,9 +907,11 @@ function testReleaseGate() {
     check('release gate: the status names the source; the release picks the version',
         gateProblem(Object.assign({}, c, { version: '0.6.9' }), status({}), src) === null);
     check('release gate: an app is gated too',
-        /missing/.test(gateProblem({ id: 'robertn_store', kind: 'app', version: '0.9.15' }, null, src)));
+        /missing/.test(gateProblem({ id: 'scoc_store', kind: 'app', version: '1.4.0' }, null, src)));
+    check('release gate: the updater and the deploy tool are gated', ['mgu-updater', 'mgu-deploy'].every((id) =>
+        /missing/.test(gateProblem({ id, kind: 'tool', version: '0.8.7' }, null, src))));
     check('release gate: a component outside the gate needs no status',
-        gateProblem({ id: 'mgu-updater', version: '0.8.7' }, null, src) === null);
+        gateProblem({ id: 'mgu-uplink', version: '0.7.21' }, null, src) === null);
 }
 
 /* A git repository with tools a (1.0.0, with a CHANGELOG) and b (2.0.0,
@@ -627,7 +920,7 @@ function testReleaseGate() {
  * (tagged). */
 function versionRepo() {
     const root = tmp('versions');
-    const g = (args) => cp.execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false']
+    const g = (args) => cp.execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', '-c', 'tag.gpgsign=false']
         .concat(args), { cwd: root, encoding: 'utf8' }).trim();
     const tool = (id, version, extra) => write(path.join(root, 'native', id, 'component.json'),
         JSON.stringify(Object.assign({ id, kind: 'tool', version, title: id, files: [] }, extra), null, 2) + '\n');
@@ -700,7 +993,7 @@ function testReleaseVersions() {
     got = r.stamp();
     check('versions: the highest label wins', got.join() === 'a@2.0.0', got.join());
     got = r.stamp(['b']);
-    check('versions: a tool named without a change gets a patch of the same content', got.join() === 'b@2.0.1', got.join());
+    check('versions: a tool named without a change is skipped', got.join() === '' && r.json('b').version === '2.0.0', got.join());
 
     r = versionRepo();
     r.change('native/a/run.js', '1\n', 'First fix.');
@@ -742,27 +1035,26 @@ function testReleaseVersions() {
         JSON.parse(appFile('release.json')).requires['mgu-updater'] === '0.8.0' &&
         appLog().startsWith('# Changelog\n\n## Unreleased\n\n## 0.4.1\n\nFaster.\n\n## 0.4.0\n'), appLog());
     check('versions: an app\'s release commit (versions, "next", the CHANGELOG\'s move) is not its source', sourceCommit(x(), r.root) === appSource);
+    const logs = appLog() + r.log();
     got = r.stamp(['robertn_x', 'a']);
-    check('versions: a component named with no change gets a patch, "No changes." in its CHANGELOG',
-        got.join() === 'robertn_x@0.4.2,a@1.0.1' && appLog().startsWith('# Changelog\n\n## Unreleased\n\n## 0.4.2\n\nNo changes.\n\n## 0.4.1\n') &&
-        r.log().startsWith('# Changelog\n\n## Unreleased\n\n## 1.0.1\n\nNo changes.\n\n## 1.0.0\n'), appLog() + r.log());
-    check('versions: a release of the same content is not the source either', sourceCommit(x(), r.root) === appSource);
+    check('versions: components named with no change are skipped, their CHANGELOGs as they were',
+        got.join() === '' && x().version === '0.4.1' && appLog() + r.log() === logs, got.join());
     // a build that rewrites a file the app ships (a copy or a generated file not committed) is refused
     const built = (cmd) => {
         const exp = tmp('export');
         cp.execFileSync('sh', ['-c', 'git archive HEAD | tar -x -C "$1"', 'sh', exp], { cwd: r.root });
         const c = Object.assign(x(), { release: { build: cmd } });
-        return throws(() => r.rel.buildIn(c, exp, process.env)) || fs.existsSync(path.join(exp, 'apps/robertn_x/robertn_x@0.4.2'));
+        return throws(() => r.rel.buildIn(c, exp, process.env)) || fs.existsSync(path.join(exp, 'apps/robertn_x/robertn_x@0.4.1'));
     };
     check('versions: an app\'s release build may write what it does not ship, under its staged tree named with its version',
-        built('touch robertn_x@0.4.2.src.tgz && test -f robertn_x@0.4.2/package.json && grep -q \'"tree": "robertn_x@0.4.2"\' mgu-app.json') === true);
+        built('touch robertn_x@0.4.1.src.tgz && test -f robertn_x@0.4.1/package.json && grep -q \'"tree": "robertn_x@0.4.1"\' mgu-app.json') === true);
     check('versions: an app\'s release build that adds a file where it ships is refused',
-        /the build wrote apps\/robertn_x\/robertn_x@0\.4\.2\/new\.json/.test(String(built('echo 1 > robertn_x@0.4.2/new.json && touch robertn_x@0.4.2.src.tgz'))));
+        /the build wrote apps\/robertn_x\/robertn_x@0\.4\.1\/new\.json/.test(String(built('echo 1 > robertn_x@0.4.1/new.json && touch robertn_x@0.4.1.src.tgz'))));
     check('versions: an app\'s release build that rewrites a file it ships is refused',
-        /the build wrote apps\/robertn_x\/src\/x\.js/.test(String(built('echo 3 > src/x.js && touch robertn_x@0.4.2.src.tgz'))));
-    fs.renameSync(path.join(r.root, 'apps/robertn_x/package'), path.join(r.root, 'apps/robertn_x/robertn_x@0.4.2'));
-    fs.writeFileSync(path.join(r.root, 'apps/robertn_x/mgu-app.json'), appFile('mgu-app.json').replace('"package"', '"robertn_x@0.4.2"'));
-    check('versions: an app\'s tree with its version in its name is still read', x().version === '0.4.2' && x().tree === 'robertn_x@0.4.2');
+        /the build wrote apps\/robertn_x\/src\/x\.js/.test(String(built('echo 3 > src/x.js && touch robertn_x@0.4.1.src.tgz'))));
+    fs.renameSync(path.join(r.root, 'apps/robertn_x/package'), path.join(r.root, 'apps/robertn_x/robertn_x@0.4.1'));
+    fs.writeFileSync(path.join(r.root, 'apps/robertn_x/mgu-app.json'), appFile('mgu-app.json').replace('"package"', '"robertn_x@0.4.1"'));
+    check('versions: an app\'s tree with its version in its name is still read', x().version === '0.4.1' && x().tree === 'robertn_x@0.4.1');
 
     r = versionRepo();
     r.change('native/a/run.js', '1\n', 'Fix.');
@@ -815,10 +1107,64 @@ function testReleaseVersions() {
         relSteps.map((p) => `${p.c.id}@${p.version}`).join(','));
 }
 
+/* release.js: no version goes below the highest of its component ever published. */
+function testReleaseHighWater() {
+    const { highWater, regression, setHighest, plan, writePlan, components } = require(path.join(REPO, 'release', 'release.js'));
+    process.env.MGU_RELEASE_LABELS = 'off';
+    const cat = { components: [{ id: 'a', version: '1.0.2', highest: '1.0.4' }, { id: 'b', version: '2.0.0' }] };
+    const high = highWater(cat, ['a@1.0.3', 'b@2.0.1', 'catalog', 'c@0.1.0', 'b@x']);
+    check('high water: the catalog\'s highest, its versions and the tags', high.a === '1.0.4' && high.b === '2.0.1' && high.c === '0.1.0',
+        JSON.stringify(high));
+    check('high water: a version below it is refused',
+        /a@1\.0\.3 is older than 1\.0\.4, the highest version of a published/.test(regression({ id: 'a', version: '1.0.3' }, '1.0.4', [], true)));
+    check('high water: that version again, neither its release there nor as its tag left it, is refused',
+        /was published before and its release is gone/.test(regression({ id: 'a', version: '1.0.4' }, '1.0.4', [], false)));
+    check('high water: that version with its release there and no tag of it here completes it',
+        regression({ id: 'a', version: '1.0.4' }, '1.0.4', ['a@1.0.4'], null) === null);
+    check('high water: that version changed since its tag is refused, its release there or not',
+        /was published before/.test(regression({ id: 'a', version: '1.0.4' }, '1.0.4', ['a@1.0.4'], false)));
+    check('high water: that version as its tag left it publishes (a new folder or repository)',
+        regression({ id: 'a', version: '1.0.4' }, '1.0.4', [], true) === null);
+    check('high water: a version above it, or a first one, is published',
+        regression({ id: 'a', version: '1.0.5' }, '1.0.4', [], false) === null && regression({ id: 'n', version: '0.0.1' }, undefined, [], false) === null);
+    const e = { id: 'a', version: '1.0.2' };
+    check('high water: an entry lists the highest published, never below its version',
+        setHighest(e, '1.0.4') && e.highest === '1.0.4' && !setHighest(e, '1.0.4') && setHighest(e, '0.9.0') && e.highest === '1.0.2');
+
+    // stamp: the next version starts above the highest published, whatever component.json says
+    const got = (steps) => steps.map((p) => `${p.c.id}@${p.version}`).join();
+    let r = versionRepo();
+    r.change('native/a/run.js', '1\n', 'Fix.');
+    let steps = plan(components(r.root), [], r.root, { components: [{ id: 'a', version: '1.0.0', highest: '1.0.7' }] }, []);
+    check('high water: a change steps from the highest published, not from a lower component.json', got(steps) === 'a@1.0.8', got(steps));
+    steps = plan(components(r.root), [], r.root, null, [{ tag: 'a@1.0.5', draft: true }]);
+    check('high water: a release of the target counts, a draft too', got(steps) === 'a@1.0.6', got(steps));
+    r = versionRepo();
+    r.g(['tag', 'a@1.2.0']);
+    r.change('native/a/run.js', '1\n', 'Fix.');
+    check('high water: a tag above component.json counts', got(plan(components(r.root), [], r.root)) === 'a@1.2.1');
+    check('high water: an unchanged component is not released for it', plan(components(r.root), ['b'], r.root).length === 0);
+    r = versionRepo();
+    r.g(['tag', '-d', 'a@1.0.0']);
+    steps = plan(components(r.root), [], r.root, null, [{ tag: 'a@1.0.0', draft: false }]);
+    check('high water: a version without its tag here whose release is there keeps its number, to complete',
+        got(steps) === 'a@1.0.0' && steps[0].level === 'new', got(steps));
+    steps = plan(components(r.root), [], r.root, { components: [{ id: 'a', version: '1.0.0' }] }, [{ tag: 'a@1.0.0', draft: false }]);
+    check('high water: a version the published catalog lists, its tag not here, gets the next one (not one to complete)',
+        got(steps) === 'a@1.0.1', got(steps));
+    steps = plan(components(r.root), [], r.root, { components: [{ id: 'a', version: '1.0.0' }] }, [{ tag: 'a@1.0.0', draft: true }]);
+    check('high water: a published version whose tag is gone (its release a draft) gets the next one', got(steps) === 'a@1.0.1', got(steps));
+    writePlan(r.root, steps);
+    check('high water: its CHANGELOG says no change', r.log().startsWith('# Changelog\n\n## Unreleased\n\n## 1.0.1\n\nNo changes.\n\n## 1.0.0\n'), r.log());
+}
+
 try {
+    testReleaseHighWater();
     testReleaseRequires();
     testReleaseTexts();
     testReleaseIcons();
+    testReleaseKeys();
+    testReleaseSigning();
     testReleaseGate();
     testReleaseVersions();
     testUntar();
@@ -826,6 +1172,9 @@ try {
     testUnitDonors();
     testHostileDonor();
     testBundleMode();
+    testOnDemand();
+    testFastStart();
+    testStoreOlderLinker();
     testEntryPoint();
     testPackSource();
     testModuleMode();

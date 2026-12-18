@@ -1,6 +1,6 @@
 {
-  "robertn_store": {
-    "title": "Store",
+  "scoc_store": {
+    "title": "SCOC Store",
     "description": "แอปและเครื่องมือเฮดยูนิตจากทุกแหล่งที่มาพร้อมสถานะ และแหล่งที่มาเอง ติดตั้ง อัปเดต และลบผ่าน mgu-updater"
   },
   "mgu-updater": {

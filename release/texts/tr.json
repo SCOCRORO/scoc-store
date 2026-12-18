@@ -1,6 +1,6 @@
 {
-  "robertn_store": {
-    "title": "Store",
+  "scoc_store": {
+    "title": "SCOC Store",
     "description": "Her kaynağın uygulamalarını ve ana ünite araçlarını durumlarıyla birlikte, kaynakları da gösterir; bunları mgu-updater üzerinden yükler, günceller ve kaldırır"
   },
   "mgu-updater": {

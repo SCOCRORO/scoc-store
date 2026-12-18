@@ -1,6 +1,6 @@
 {
-  "robertn_store": {
-    "title": "Store",
+  "scoc_store": {
+    "title": "SCOC Store",
     "description": "Aplicațiile și instrumentele unității principale din fiecare sursă, cu starea lor, și sursele; le instalează, actualizează și elimină prin mgu-updater"
   },
   "mgu-updater": {

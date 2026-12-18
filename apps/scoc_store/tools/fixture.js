@@ -4,7 +4,7 @@
  * download, an update, a branch's new commit, a queued install, a failure,
  * a restart pending, a component for the other head unit, a second
  * renderer, a USB stick, a source that needs a sign-in, accounts, the phone
- * page, the uplink's Wi-Fi), and the Store's drawn screens over it (the keyboard's and Wi-Fi's pages too), for tools/test_screens.js
+ * page, the uplink's Wi-Fi; offers and an https source's codes over it), and the Store's drawn screens over it (the keyboard's and Wi-Fi's pages too), for tools/test_screens.js
  * and tools/shots.js.
  */
 
@@ -60,7 +60,7 @@ function state() {
             comp({ id: 'car_vitals', title: 'M Vitals', version: '2.1.0', status: 'available', size: 412000, source: 'idrive7-apps',
                 description: 'Live vehicle vitals: speed, revs, temperatures and boost in one focused display.' }),
             comp({ id: 'extended_dashboard', title: 'Extended dashboard', version: '1.3.0', installed: '1.2.0', status: 'update',
-                queued: true, source: 'idrive7-apps' }),
+                queued: true, cancellable: true, source: 'idrive7-apps' }),
             comp({ id: 'oap-cardash', title: 'Car Data', version: '1.1.4', status: 'available', mguHmi: ['ID8'], compat: 'no',
                 source: 'usb:STICK', size: 920000 }),
             comp({ id: 'drive_recorder', title: 'Drive Recorder', version: '1.0.6', status: 'available', source: 'usb:STICK', size: 210000 }),
@@ -88,6 +88,9 @@ function screens() {
     const webOn = Object.assign({}, st, { web: { enabled: true, urls: ['http://172.16.222.97:8470/'], error: null } });
     const statsOn = Object.assign({}, st, { stats: { on: true } });
     const main = [{ name: 'main' }];
+    const low = Object.assign(idleSt(st), { capacity: { available: 734003200, used: 9663676416, reserved: 268435456,
+        lowSpace: true, filesFree: 91302, uids: { size: 248, free: 0, held: 220 } } });
+    low.components.forEach((c) => { c.error = null; });
     return [
         ['store', { tab: 'store', stack: main }],
         ['store-apps', { tab: 'store', filter: 'app', stack: main, focus: 9 }],
@@ -97,6 +100,7 @@ function screens() {
             searchQuery: 'DOOM' }],
         ['app-update', { stack: main.concat([{ name: 'app', id: 'gauges' }]) }],
         ['app-downloading', { stack: main.concat([{ name: 'app', id: 'doom' }]) }],
+        ['app-queued', { stack: main.concat([{ name: 'app', id: 'extended_dashboard' }]) }],
         ['app-incompatible', { stack: main.concat([{ name: 'app', id: 'oap-cardash' }]) }],
         ['app-renderer', { stack: main.concat([{ name: 'app', id: 'mgu-render' }]) }],
         ['confirm-remove', { stack: main.concat([{ name: 'app', id: 'gauges' }, { name: 'confirm', kind: 'remove', id: 'gauges' }]),
@@ -118,6 +122,10 @@ function screens() {
         ['settings', { tab: 'settings', stack: main }],
         ['settings-stats', { tab: 'settings', stack: main }, statsOn],
         ['stats', { tab: 'settings', stack: main.concat([{ name: 'stats' }]) }, statsOn],
+        ['store-tools', { tab: 'store', filter: 'tool', stack: main }],
+        ['store-low', { tab: 'store', stack: main }, low],
+        ['settings-low', { tab: 'settings', stack: main }, low],
+        ['storage', { tab: 'settings', stack: main.concat([{ name: 'storage' }]) }, low],
         ['confirm-restart', { tab: 'settings', stack: main.concat([{ name: 'confirm', kind: 'restart' }]), focus: 0 }, idleSt(st)],
         ['source', { tab: 'settings', stack: main.concat([{ name: 'source', id: 'idrive7-apps' }]) }],
         ['source-install-app', { tab: 'settings', stack: main.concat([{ name: 'source', id: 'car-apps' }]) }],
@@ -131,6 +139,8 @@ function screens() {
             accountsNote: { text: 'Add token failed: GitHub does not accept this token', error: true } }],
         ['pick', { tab: 'settings', stack: main.concat([{ name: 'pick' }]), pick: { repo: 'cauliflowermossgrape/idrive7-apps',
             probe: { status: 'ok', releases: true, tags: false, defaultBranch: 'develop', branches: ['main', 'develop', 'feature/gauges', 'redline'] } } }],
+        ['branches', { tab: 'settings', stack: main.concat([{ name: 'pick' }, { name: 'branches' }]), pick: { repo: 'cauliflowermossgrape/idrive7-apps',
+            probe: { status: 'ok', defaultBranch: 'develop', branches: ['main', 'develop', 'feature/gauges', 'redline'] } } }],
         ['pick-private', { tab: 'settings', stack: main.concat([{ name: 'pick' }]), pick: { repo: 'someone/private-apps',
             probe: { status: 'auth-needed' } } }],
         ['pick-offline', { tab: 'settings', stack: main.concat([{ name: 'pick' }]), pick: { repo: 'someone/apps', probe: { status: 'offline' } } }],
@@ -153,6 +163,13 @@ function screens() {
         ['wifi-paused', { tab: 'settings', stack: main.concat([{ name: 'wifi' }]) },
             wifiSt(st, { link: 'idle', ssid: '', ip: '', signal: null, paused: 'android-auto',
                 networks: st.uplink.wifi.networks.map((n) => Object.assign({}, n, { current: false })) })],
+        // networks named in letters other than the display language's
+        ['wifi-names', { tab: 'settings', stack: main.concat([{ name: 'wifi' }]) },
+            wifiSt(st, { networks: [st.uplink.wifi.networks[0],
+                { ssid: 'Кафе Šťastie', signal: -62, secure: true, saved: false, current: false },
+                { ssid: 'Kaviareň Šťastie', signal: -58, secure: true, saved: false, current: false },
+                { ssid: 'Кафе Wi-Fi', signal: -70, secure: false, saved: false, current: false },
+                { ssid: 'Καφέ Wi-Fi', signal: -81, secure: false, saved: false, current: false }] })],
         ['settings-wifi-band', { tab: 'settings', stack: main }, wifiSt(st, { freq: 5745 })],
         ['wifi-band', { tab: 'settings', stack: main.concat([{ name: 'wifi' }]) }, wifiSt(st, { freq: 2437 })],
         ['wifi-5ghz-only', { tab: 'settings', stack: main.concat([{ name: 'wifi' }]) }, wifiSt(st, { fiveOnly: true, freq: 5745 })],
@@ -163,6 +180,10 @@ function screens() {
             label: 'Password', layout: 'text', symbols: true, go: 'Connect', min: 8, max: 63, secret: 'password' }]) }],
         ['confirm-wifi-forget', { tab: 'settings', stack: main.concat([{ name: 'wifi' }, { name: 'confirm', kind: 'wifi-forget', ssid: 'Home' }]),
             focus: 0 }],
+        ['settings-dns', { tab: 'settings', stack: main }, { uplink: Object.assign({}, st.uplink, { dns: 'network' }) }],
+        ['dns', { tab: 'settings', stack: main.concat([{ name: 'dns' }]) }, { uplink: Object.assign({}, st.uplink, { dns: 'network' }) }],
+        ['dns-error', { tab: 'settings', stack: main.concat([{ name: 'dns' }]), dnsNote: 'Cannot connect to GitHub' },
+            { uplink: Object.assign({}, st.uplink, { dns: '192.168.10.1' }) }],
         ['prefer', { tab: 'settings', stack: main.concat([{ name: 'prefer' }]) }],
         // the proxy: off, on, failing; its address typed
         ['proxy', { tab: 'settings', stack: main.concat([{ name: 'proxy' }]) }],
@@ -175,13 +196,62 @@ function screens() {
         ['offline', { tab: 'store', stack: main, connected: false, st: null, secret: false }],
         // an error of about 200 characters: on a component's page, a source's page
         ['app-failed', { stack: main.concat([{ name: 'app', id: 'vehicle_control' }]) }, failedSt(st, 'vehicle_control', { error: LONG_ERROR })],
-        ['source-failed', { tab: 'settings', stack: main.concat([{ name: 'source', id: 'car-apps' }]) }, sourceFailed(st)]
+        ['source-failed', { tab: 'settings', stack: main.concat([{ name: 'source', id: 'car-apps' }]) }, sourceFailed(st)],
+        // a source whose catalog expired: its page, and its row in Settings
+        ['source-expired', { tab: 'settings', stack: main.concat([{ name: 'source', id: 'car-apps' }]) }, sourceExpired(st)],
+        ['settings-expired', { tab: 'settings', stack: main }, sourceExpired(st)],
+        // offers: Not owned and Pending on Store, an offer's page (its buyUrl's QR code and Enter licence code; a status alone; a long
+        // status with a buyUrl, which shows the status alone), an https source's codes, a code's Remove
+        ['store-offers', { tab: 'store', filter: 'app', stack: main }, offersSt(st)],
+        ['offer', { stack: main.concat([{ name: 'offer', source: 'shop', id: 'radar' }]) }, offersSt(st)],
+        ['offer-status', { stack: main.concat([{ name: 'offer', source: 'shop', id: 'lap_timer' }]) }, offersSt(st)],
+        ['offer-long-status', { stack: main.concat([{ name: 'offer', source: 'shop', id: 'night_view' }]) }, offersSt(st)],
+        ['source-codes', { tab: 'settings', stack: main.concat([{ name: 'source', id: 'shop' }]) }, offersSt(st)],
+        // Running now (the updater's apps-running): its row in Settings, its page, an app's Starts with the car
+        ['settings-running', { tab: 'settings', stack: main, running: RUNNING }, startSt(st)],
+        ['running', { tab: 'settings', stack: main.concat([{ name: 'running' }]), running: RUNNING }, startSt(st)],
+        ['running-checking', { tab: 'settings', stack: main.concat([{ name: 'running' }]) }, startSt(st)],
+        ['app-start-type', { tab: 'installed', stack: main.concat([{ name: 'app', id: 'vehicle_control' }]) }, startSt(st)],
+        ['confirm-code', { tab: 'settings', stack: main.concat([{ name: 'source', id: 'shop' },
+            { name: 'confirm', kind: 'code-remove', source: 'shop', id: 'c2' }]), focus: 0 }, offersSt(st)]
     ];
+}
+
+/* State overrides: an https source with two codes (one it takes, one it
+ * refuses) and its offers. */
+function offersSt(st) {
+    return {
+        sources: st.sources.concat([{ id: 'shop', type: 'https', label: 'https://apps.example.com/catalog.json', builtin: false, usb: false,
+            channel: null, status: 'ok', error: null, auth: null, checkedAt: 1, components: 1,
+            codes: [{ id: 'c1', last4: '9TDA', ok: true, status: 'Radar' }, { id: 'c2', last4: '0000', ok: false, status: 'Unknown code' }] }]),
+        offers: [
+            { id: 'radar', kind: 'app', title: 'Radar', description: 'Speed camera and traffic alerts on the map and the cluster.',
+                texts: null, author: 'Example Apps', icon: null, mguHmi: ['ID7'], compat: 'yes', buyUrl: 'https://example.com/buy/radar',
+                status: null, source: 'shop', from: 'https://apps.example.com/catalog.json' },
+            { id: 'lap_timer', kind: 'app', title: 'Lap timer', description: 'Lap and sector times from the car\'s own sensors.',
+                texts: null, author: 'Example Apps', icon: null, mguHmi: ['ID7', 'ID8'], compat: 'yes', buyUrl: null,
+                status: 'Preparing build', source: 'shop', from: 'https://apps.example.com/catalog.json' },
+            { id: 'night_view', kind: 'app', title: 'Night view', description: 'The front camera\'s picture, brightened, on the cluster.',
+                texts: null, author: 'Example Apps', icon: null, mguHmi: ['ID7'], compat: 'yes', buyUrl: 'https://example.com/buy/night_view',
+                status: 'Your licence is being prepared for this car. This page shows the app once it is ready to install.',
+                source: 'shop', from: 'https://apps.example.com/catalog.json' }]
+    };
+}
+
+/* The updater's apps-running answer: two apps of ours, one it starts with the car. */
+const RUNNING = { apps: [{ id: 'gauges', memoryKB: 48212, startType: 'manually', stoppable: true },
+    { id: 'vehicle_control', memoryKB: 131072, startType: 'autostart', stoppable: false },
+    { id: 'scoc_store', memoryKB: 61440, startType: 'manually', stoppable: false }], memory: { totalKB: 3891200, availableKB: 976896 } };
+
+/* State overrides: the installed apps' start types (iDrive 7). */
+function startSt(st) {
+    return { components: st.components.map((c) => (c.kind === 'app' && c.installed
+        ? Object.assign({}, c, { startType: c.id === 'vehicle_control' ? 'autostart' : 'manually' }) : c)) };
 }
 
 /* State overrides: nothing installing or waiting. */
 function idleSt(st) {
-    return { busy: null, components: st.components.map((c) => Object.assign({}, c, { queued: false })) };
+    return { busy: null, components: st.components.map((c) => Object.assign({}, c, { queued: false, cancellable: false })) };
 }
 
 /* State overrides: nothing installing, component id with o over it. */
@@ -193,6 +263,12 @@ function failedSt(st, id, o) {
 function sourceFailed(st) {
     return { catalog: Object.assign({}, st.catalog, { error: `IterioDev/car-apps: ${LONG_ERROR}` }),
         sources: st.sources.map((s) => (s.id === 'car-apps' ? Object.assign({}, s, { status: 'error', error: LONG_ERROR }) : s)) };
+}
+
+/* State overrides: IterioDev/car-apps serves a catalog past its expiry. */
+function sourceExpired(st) {
+    return { sources: st.sources.map((s) => (s.id === 'car-apps' ? Object.assign({}, s, { status: 'error', trust: 'expired',
+        error: 'refused: the catalog expired 2026-12-01T00:00:00.000Z: the source serves a stale catalog' }) : s)) };
 }
 
 /* State overrides: the proxy setting p. */

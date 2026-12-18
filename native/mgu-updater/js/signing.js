@@ -1,6 +1,8 @@
 'use strict';
 /**
- * SCOC Store trust: the updater installs only from catalogs signed under the SCOC root keys.
+ * SCOC Store trust: the updater installs only from catalogs signed under the SCOC root keys. This module
+ * signs them (release/sign.js) and verifies them for the release tooling; the updater verifies them in
+ * go/signing.go, against catalogs this module signed (go/testdata/signing/make.js).
  *
  * Keys and roles (after TUF):
  *   root     offline keys (hardware tokens), the only ones the updater ships: keys/<keyId>.pem. They sign
@@ -28,16 +30,10 @@
  * Every artifact the catalog lists is checked against its size and sha256 when downloaded, so the
  * signatures cover the packages too.
  *
- * Policy (updater.conf):
- *   trust_keys      folder of root public keys, <keyId>.pem (relative: to updater.conf)
- *   require_signed  all | off   (all: every source, USB too; a source without a signed catalog.json lists
- *                   nothing and says why)
- *   root_threshold  how many distinct root keys must sign (default 1)
- *   clock_grace_s   how long after "expires" a catalog or delegation is still taken (default 3 days)
- *   trust_state     file keeping each source's last accepted "issued", the highest delegation serial and
- *                   the recalled versions
+ * The updater's policy (updater.conf trust_keys, require_signed, root_threshold, clock_grace_s,
+ * trust_state) is go/signing.go's.
  *
- * Node 8; the only I/O is reading the keys and the state file.
+ * The only I/O is reading the keys.
  */
 const crypto = require('crypto');
 const fs = require('fs');
@@ -66,9 +62,17 @@ function checks(obj, keyId, pem) {
     }
 }
 
-/* The distinct keys of `keys` ({ keyId: pem }) whose signature on obj holds. */
+/* The distinct keys of `keys` ({ keyId: pem }) whose signature on obj holds: one key under two ids counts once. */
 function validSigners(obj, keys) {
-    return Object.keys(keys).filter((id) => checks(obj, id, keys[id]));
+    const seen = {};
+    return Object.keys(keys).sort().filter((id) => {
+        const body = keys[id].replace(/-----[^-]+-----/g, '').replace(/\s+/g, '');
+        if (seen[body] || !checks(obj, id, keys[id])) {
+            return false;
+        }
+        seen[body] = true;
+        return true;
+    });
 }
 
 /* Adds a signature by keyId to obj (a catalog or a delegation); returns the copy. */
@@ -178,125 +182,4 @@ function verify(catalog, rootKeys, now, o) {
     return { ok: true, reason: null, keyId, serial };
 }
 
-/* The trust policy from the updater's conf. */
-function policy(conf, base) {
-    const dir = conf.trust_keys ? path.resolve(base || path.join(__dirname, '..'), conf.trust_keys) : null;
-    const required = String(conf.require_signed || 'off').trim() === 'all';
-    const threshold = Math.max(1, parseInt(conf.root_threshold, 10) || 1);
-    const graceS = conf.clock_grace_s !== undefined && conf.clock_grace_s !== '' ? Math.max(0, Number(conf.clock_grace_s) || 0) : 3 * DAY_S;
-    const stateFile = conf.trust_state || (conf.state_dir ? path.join(conf.state_dir, 'trust.json') : null);
-    let state = null;
-    try {
-        state = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
-    } catch (e) { /* none yet */ }
-    if (!state || !state.sources || typeof state.sources !== 'object') {
-        state = { sources: {}, serial: 0 };
-    }
-    if (!state.revoked || typeof state.revoked !== 'object') {
-        state.revoked = {};
-    }
-    const save = () => {
-        if (!stateFile) {
-            return;
-        }
-        try {
-            const tmp = stateFile + '.tmp';
-            fs.writeFileSync(tmp, JSON.stringify(state, null, 1) + '\n', { mode: 0o600 });
-            fs.renameSync(tmp, stateFile);
-        } catch (e) { /* kept in memory; written at the next accept */ }
-    };
-    return {
-        required, threshold, graceS,
-        keys: dir ? loadKeys(dir) : {},
-        keyDir: dir,
-        now: () => Date.now(),
-        minSerial: () => state.serial || 0,
-        /* the reason id@version was recalled, else null */
-        recalled: (id, version) => state.revoked[`${id}@${version}`] || null,
-        recall(list) {
-            let added = false;
-            list.forEach((r) => {
-                const k = `${r.id}@${r.version}`;
-                if (!state.revoked[k]) {
-                    state.revoked[k] = r.reason;
-                    added = true;
-                }
-            });
-            if (added) {
-                save();
-            }
-        },
-        lastIssued: (sourceId) => (state.sources[sourceId] && state.sources[sourceId].issued) || null,
-        accept(sourceId, issued, keyId, serial) {
-            state.sources[sourceId] = { issued, keyId };
-            if (serial && serial > (state.serial || 0)) {
-                state.serial = serial;
-            }
-            save();
-        }
-    };
-}
-
-/* A catalog's "revoked" list, checked: [{ id, version, reason }]; throws when malformed. */
-function revokedOf(catalog) {
-    const list = catalog.revoked === undefined ? [] : catalog.revoked;
-    if (!Array.isArray(list) || list.some((r) => !r || typeof r.id !== 'string' || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(r.version || '') ||
-        (r.reason !== undefined && typeof r.reason !== 'string'))) {
-        throw new Error('refused: the catalog\'s revoked list is malformed');
-    }
-    return list.map((r) => ({ id: r.id, version: r.version, reason: (r.reason || 'recalled').slice(0, 200) }));
-}
-
-/* The listing without the versions recalled so far ({ id, version, reason } in `recalled`). */
-function withoutRecalled(cat, pol) {
-    const recalled = [];
-    const components = (cat.components || []).filter((c) => {
-        const why = pol.recalled(c.id, c.version);
-        if (why) {
-            recalled.push({ id: c.id, version: c.version, reason: why });
-        }
-        return !why;
-    });
-    return recalled.length ? Object.assign({}, cat, { components, recalled }) : cat;
-}
-
-/* Checks one listing a source's reader gave (the result of reader.catalog()); throws why it is refused. */
-function check(cat, sourceId, pol) {
-    if (!pol.required) {
-        return cat;
-    }
-    if (!cat || cat.mode !== 'catalog') {
-        throw new Error('SCOC Store installs only from signed catalogs: this source has no catalog.json');
-    }
-    if (!cat.signed) {
-        throw new Error('refused: the catalog is not signed');
-    }
-    const c = cat.signed.catalog;
-    const v = verify(c, pol.keys, pol.now(), { threshold: pol.threshold, graceS: pol.graceS, minSerial: pol.minSerial() });
-    if (!v.ok) {
-        throw new Error('refused: ' + v.reason);
-    }
-    const last = pol.lastIssued(sourceId);
-    if (last && Date.parse(c.issued) < Date.parse(last)) {
-        throw new Error(`refused: the catalog was issued ${c.issued}, before the one already accepted (${last})`);
-    }
-    const revoked = revokedOf(c);
-    pol.accept(sourceId, c.issued, v.keyId, v.serial);
-    pol.recall(revoked);
-    return withoutRecalled(cat, pol);
-}
-
-/* A source reader whose catalog() lists only what the policy accepts; everything else passes through.
- * (The updater checks in checkSource, where every reader's listing passes; this is for other callers.) */
-function guard(reader, def, pol) {
-    if (!pol.required) {
-        return reader;
-    }
-    const g = Object.create(reader);
-    g.catalog = function () {
-        return Promise.resolve(reader.catalog.apply(g, arguments)).then((cat) => check(cat, def.id, pol));
-    };
-    return g;
-}
-
-module.exports = { ALG, payloadOf, addSignature, delegation, signCatalog, validSigners, loadKeys, verify, policy, check, guard, revokedOf };
+module.exports = { ALG, payloadOf, addSignature, delegation, signCatalog, validSigners, loadKeys, verify };
