@@ -78,6 +78,7 @@ func loadConf() map[string]string {
 	if v := os.Getenv("MGU_UPDATER_BASE_CONF"); v != "" {
 		conf := readConf(v, map[string]string{})
 		readConf(localConfFile(conf), conf)
+		setSelf(conf)
 		return conf
 	}
 	file := filepath.Join(versionDir(), "updater.conf")
@@ -88,7 +89,15 @@ func loadConf() map[string]string {
 			conf[k] = filepath.Join(filepath.Dir(file), c)
 		}
 	}
+	setSelf(conf)
 	return conf
+}
+
+// setSelf: the updater's own tool id from conf's self_id (scoc-updater
+// beside another updater), else mgu-updater.
+func setSelf(conf map[string]string) {
+	self = confOr(conf, "self_id", "mgu-updater")
+	nftComment = self + "-web"
 }
 
 // setLocalConf: key = value in file (removed when value is empty), the rest

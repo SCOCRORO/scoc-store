@@ -92,7 +92,10 @@ const { PHASE, percent, rowState, rowAction, groupState, statusLine, sourceLabel
 const logger = logging.getSDKLogger();
 const tr = i18n.t;
 
-const SOCKET = '/dev/shm/mgu-updater/updater.sock';
+/* The updater: scoc-updater while its socket folder is there (beside mgu-store's updater,
+ * native/scoc-updater/README.md), else mgu-updater. */
+const BESIDE_DIR = '/dev/shm/scoc-updater';
+const socketPath = () => (fs.existsSync(BESIDE_DIR) ? `${BESIDE_DIR}/updater.sock` : '/dev/shm/mgu-updater/updater.sock');
 // the id the updater knows the Store by (updater.conf store_app)
 const APP_ID = 'scoc_store';
 /* The updater writes the privileged secret, and while the phone page is on
@@ -403,7 +406,7 @@ class Store extends OnlineApp {
         this._stRaw = null;
         this._connected = false;
         this._helloLanguage = null;     // the language the last hello named
-        this._client = new UpdaterClient(SOCKET, { reconnectMs: RECONNECT_MS });
+        this._client = new UpdaterClient(socketPath, { reconnectMs: RECONNECT_MS });
         this._awayTimer = null;
         this._client.on('connect', () => this._hello());
         this._client.on('state', (st) => {

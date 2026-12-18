@@ -282,7 +282,9 @@ function components(root = REPO) {
     };
     fs.readdirSync(path.join(root, 'native')).sort().forEach((id) => {
         const dir = `native/${id}`;
-        tool(dir, id, [dir, `:(exclude,glob)${dir}/*.md`, `:(exclude)${dir}/test`]);
+        // scoc-updater: mgu-updater's daemon beside mgu-store's updater (native/scoc-updater/README.md)
+        const also = id === 'scoc-updater' ? ['native/mgu-updater', ':(exclude,glob)native/mgu-updater/*.md', ':(exclude)native/mgu-updater/test'] : [];
+        tool(dir, id, [dir, `:(exclude,glob)${dir}/*.md`, `:(exclude)${dir}/test`].concat(also));
     });
     // The deploy tool: its artifact is deploy/unit/, the crash wipe guard's
     // library deploy/wipe-guard/ builds, and the linker and packer under

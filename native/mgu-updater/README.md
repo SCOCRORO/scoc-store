@@ -284,6 +284,23 @@ A new version of the updater that does not come up, or cannot read its
 sources, is not kept: the previous version comes back and the Store shows
 why (`0.5.0 not kept: it cannot fetch the catalog …`).
 
+### Beside another updater
+
+With `beside = <tool id>` and `self_id = <its own tool id>` in
+`updater.conf`, the updater runs next to another one: `scoc-updater`
+(native/scoc-updater) next to mgu-store's `mgu-updater`, with its own
+folders, socket, log, phone page port and Store app. What is its own is
+itself, its `store_app` and what it installed (its `origins`). Everything
+else installed counts for requirements, but it does not update, remove,
+roll back, set up, repair or adopt it: where one of its sources lists it,
+the row is blocked as `<id> is installed by <beside>: it updates there`.
+
+While the other updater's `updater.conf` (or its `updater.local.conf`) names
+the same `store_app`, the daemon stays idle and removes its socket and the
+socket's folder, which tells the Store to talk to the other updater. A
+running daemon checks this every minute (`MGU_UPDATER_BESIDE_CHECK_MS`) and
+ends once it holds; its service then starts it again, idle.
+
 ### Tools the updater runs on
 
 A new version of the deploy tool or the uplink is checked right after its

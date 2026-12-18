@@ -68,6 +68,14 @@ The car runs one updater, SCOC's, and two Stores beside each other:
 - **SCOC Store is the updater's Store** (`store_app = scoc_store`): it cannot be removed, and it gets the trial and rollback mgu-store's Store has. **mgu-store's Store keeps working beside it** (`other_stores = robertn_store`: it gets the same secret), so a car always has a Store that reaches the updater, also while SCOC Store is not installed yet.
 - **The setup tools** (`mgu-deploy`, `mgu-render`, `mgu-uplink`, `app-privacy`, `mgu-python`) stay the same components, updated from the signed SCOC catalog.
 
+### Beside mgu-store
+
+On a car whose updater is mgu-store's, SCOC Store installs from mgu-store's Store like any app: the owner adds the
+source `SCOCRORO/scoc-store` and taps Install on SCOC Store. Its requirement `scoc-updater` (native/scoc-updater)
+installs first: SCOC's updater with its own identity, beside mgu-store's, which changes only SCOC Store and what SCOC
+Store installs. Both Stores then work side by side, each with its own updater, after the head unit's next start. On a
+car whose updater is SCOC's, SCOC's mgu-updater meets that requirement itself.
+
 ### Moving a car from mgu-store
 
 mgu-store's updater does not install a second source's `mgu-updater` (that row is blocked), and the owner never gets SSH steps. So the move is a tool from the SCOC catalog, through the Store:

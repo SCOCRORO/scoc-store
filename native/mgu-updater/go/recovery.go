@@ -641,6 +641,9 @@ func homeRequest(req O, uids any) (O, error) {
 }
 
 func (u *updater) homes(req O, reply replyFn) any {
+	if u.beside() != "" {
+		return "the head unit's app homes are " + u.beside() + "'s to recover"
+	}
 	uids := u.appUIDs
 	go func() {
 		defer logPanic("homes")

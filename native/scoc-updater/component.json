@@ -1,0 +1,25 @@
+{
+  "id": "scoc-updater",
+  "kind": "tool",
+  "version": "1.0.3",
+  "title": "SCOC updater",
+  "description": "SCOC Store's updater beside mgu-store's: installs and updates what SCOC Store installs, and leaves what mgu-store installed to it",
+  "requires": { "mgu-deploy": "0.8.42" },
+  "mguProvides": "scoc-store-updater",
+  "uninstallable": true,
+  "internet": true,
+  "uids": "state/internet-uids",
+  "build": ["sh", "build.sh"],
+  "files": [
+    { "path": "mgu-updater", "from": "../mgu-updater/bin/mgu-updater", "mode": "0755" },
+    { "path": "mgu-updaterd", "from": "../mgu-updater/build/target/mgu-updaterd", "mode": "0755" },
+    { "path": "updater.js", "from": "../mgu-updater/js/shim.js", "mode": "0644" },
+    { "path": "py/sitecustomize.py", "from": "../mgu-updater/js/py/sitecustomize.py", "mode": "0644" },
+    { "path": "updater.conf", "from": "build/updater.conf", "mode": "0644" },
+    { "path": "keys/bench-1.pem", "from": "../mgu-updater/keys/bench-1.pem", "mode": "0644" }
+  ],
+  "units": [{ "name": "scoc-updater.service", "from": "build/scoc-updater.service" }],
+  "enable": [{ "unit": "scoc-updater.service", "target": "multi-user.target" }],
+  "recmgr": ["scoc-updater"],
+  "restart": []
+}

@@ -3571,6 +3571,208 @@ function testCrossSource(certs) {
         });
 }
 
+/* Beside another updater (go/beside.go; native/scoc-updater): scoc-updater next to mgu-store's mgu-updater,
+ * with its own folders and Store app. It installs and removes its Store app and what it installed, leans on the
+ * tools and versions the other installed for requirements, and leaves what the other installed to it: blocked
+ * where a source lists it, not adopted, not removable, not rolled back. The Store app gets its secret, the
+ * other's Store none. The daemon stays idle while the other updater serves its Store app. */
+function testBeside(certs) {
+    const { Updater } = require('./native');
+    const M = path.join(T, 'beside');
+    const opt = path.join(M, 'opt');
+    const oap = path.join(M, 'oap');
+    const state = path.join(M, 'state');
+    const store = path.join(M, 'store');
+    [M, opt, oap, state, store, path.join(M, 'shm'), path.join(M, 'media')].forEach(mkdirp);
+    const deployLog = path.join(M, 'deploy.log');
+    fs.writeFileSync(deployLog, '');
+    Object.assign(process.env, { TOOL_ROOT: opt, OAP_ROOT: oap, FAKE_DEPLOY_LOG: deployLog });
+    delete process.env.FAKE_PENDING;
+    delete process.env.FAKE_LEASE;
+    const deploySh = path.join(M, 'mgu-deploy.sh');
+    fs.writeFileSync(deploySh, DEPLOY_SH, { mode: 0o755 });
+    fs.writeFileSync(path.join(M, 'lease.json'), JSON.stringify({ interface: 'vethuplink', dns: [`127.0.0.1:${DNS_PORT}`] }));
+    fs.writeFileSync(path.join(M, 'ca.pem'), certs.ca);
+    const deployed = () => fs.readFileSync(deployLog, 'utf8').split('\n').filter((l) => /^(install|uninstall|rollback)/.test(l));
+    // what mgu-store's updater installed: its tools (its own updater.conf names its Store) and apps
+    const tool = (id, version, files) => {
+        mkdirp(path.join(opt, id, 'versions', version));
+        fs.writeFileSync(path.join(opt, id, 'versions', version, 'component.json'), JSON.stringify({ id, kind: 'tool', version }));
+        Object.keys(files || {}).forEach((f) => fs.writeFileSync(path.join(opt, id, 'versions', version, f), files[f]));
+        fs.symlinkSync(`versions/${version}`, path.join(opt, id, 'current'));
+    };
+    tool('mgu-deploy', '0.8.47');
+    tool('mgu-render', '0.3.5');
+    tool('mgu-updater', '0.8.86', { 'updater.conf': 'store_app = robertn_store\n' });
+    const installed = (id, version, uid) => {
+        mkdirp(path.join(oap, 'oap_12201', 'data', 'apps'));
+        mkdirp(path.join(oap, `oap_${uid}`, 'source'));
+        mkdirp(path.join(oap, `oap_${uid}`, 'data'));
+        fs.writeFileSync(path.join(oap, 'oap_12201', 'data', 'apps', `${id}.json`), JSON.stringify({ userId: uid }));
+        fs.writeFileSync(path.join(oap, `oap_${uid}`, 'source', 'package.json'), JSON.stringify({ name: id, version }));
+    };
+    installed('robertn_store', '0.9.60', 13101);
+    installed('oap-cardash', '1.1.4', 13102);
+    // the SCOC catalog: SCOC Store, an app of its own, a newer Car Dash and tools above the installed ones
+    const kit = (id, version) => toolKit(store, id, version, { [`${id}.sh`]: ['#!/bin/sh\n', 0o755] });
+    publish(store, [
+        Object.assign(entry(appTgz(store, 'scoc_store', '2.0.5'), 'app', 'SCOC Store'), { requires: { 'mgu-deploy': '0.8.38', 'mgu-render': '0.3.1' } }),
+        Object.assign(entry(appTgz(store, 'scoc_gauges', '1.0.0'), 'app', 'Gauges'), { uninstallable: true }),
+        Object.assign(entry(appTgz(store, 'oap-cardash', '1.2.0'), 'app', 'Car Dash'), { uninstallable: true }),
+        entry(kit('mgu-render', '0.4.0'), 'tool', 'Renderer'),
+        entry(kit('mgu-deploy', '1.0.2'), 'tool', 'Deploy tool')
+    ], { schema: 2 });
+    const sources = path.join(M, 'sources.json');
+    fs.writeFileSync(sources, JSON.stringify({ schema: 1, sources: [{ id: 'mgu-store', type: 'file', path: store, builtin: true }] }));
+    const conf = {
+        sources, credentials_dir: path.join(M, 'cred'), state_dir: state, tool_root: opt, oap_root: oap, mainapp_uid: '12201',
+        self_id: 'scoc-updater', beside: 'mgu-updater', store_app: 'scoc_store', other_stores: '',
+        deploy: deploySh, lease: path.join(M, 'lease.json'), ca_file: path.join(M, 'ca.pem'),
+        github_api: API, github_web: GH_WEB, github_raw: RAW, github_codeload: CODELOAD, github_client_id: 'Iv1.test', builtin_repo: 'SCOCRORO/scoc-store',
+        fetch_uid: String(FETCH_UID), fetch_gid: String(FETCH_UID), build_uid: '12995', build_gid: '12995',
+        build_timeout_s: '3', build_max_bytes: String(8 << 20), repo_max_bytes: String(8 << 20),
+        mounts: path.join(M, 'mounts'), usb_roots: path.join(M, 'media'), web_secret: path.join(M, 'web-secret'), web_uid: '12996', web_gid: '12202',
+        socket: path.join(M, 'shm', 'scoc-updater', 'updater.sock'), socket_group: 'staff', deploy_tool: 'mgu-deploy', uplink_tool: 'mgu-uplink',
+        bootstrap_check_s: '6', privacy_tool: '', reboot: ''
+    };
+    fs.writeFileSync(conf.mounts, '');
+    const u = new Updater(conf);
+    const st = () => u.state();
+    const comp = (id) => st().components.find((c) => c.id === id) || {};
+    const priv = (req) => ask(conf.socket, Object.assign({ secret: u.secret }, req));
+    const idle = (what) => until(st, () => !st().busy && !st().components.some((c) => c.queued), 60000, what);
+    const secretOf = (uid) => path.join(oap, `oap_${uid}`, 'data', 'updater-secret');
+    return u.serve()
+        .then(() => u.check())
+        .then(() => {
+            const blocked = 'oap-cardash is installed by mgu-updater: it updates there';
+            ok('beside: what the other updater installed shows blocked where a source lists it, not removable',
+                comp('oap-cardash').installed === '1.1.4' && comp('oap-cardash').blocked === blocked && comp('oap-cardash').uninstallable === false &&
+                comp('mgu-render').blocked === 'mgu-render is installed by mgu-updater: it updates there' && !comp('robertn_store').id,
+                JSON.stringify(st().components.map((c) => [c.id, c.installed, c.blocked, c.uninstallable])));
+            ok('beside: nothing of the other\'s is adopted', !Object.keys(u.origins).length, JSON.stringify(u.origins));
+            return ask(conf.socket, { op: 'install', id: 'scoc_store' });
+        })
+        .then((err) => until(st, () => !st().busy && !st().components.some((c) => c.queued) && comp('scoc_store').status === 'installed',
+            60000, 'SCOC Store installed').then(() => err))
+        .then((err) => {
+            ok('beside: its Store app installs alone, the installed tools meeting its requirements',
+                err === null && JSON.stringify(deployed().map((l) => (/([a-z_-]+@[\d.]+)\.tgz/.exec(l) || [])[1])) === '["scoc_store@2.0.5"]',
+                `${err} ${JSON.stringify(deployed())}`);
+            return ask(conf.socket, { op: 'install', id: 'scoc_gauges' });
+        })
+        .then((err) => idle('the app installed').then(() => err))
+        .then((err) => {
+            ok('beside: an app of its source installs', err === null && comp('scoc_gauges').status === 'installed' &&
+                u.origins.scoc_gauges.source === 'mgu-store', `${err} ${JSON.stringify(u.origins)}`);
+            fs.writeFileSync(deployLog, '');
+            return Promise.all([ask(conf.socket, { op: 'install', id: 'oap-cardash' }), ask(conf.socket, { op: 'install', id: 'mgu-render' }),
+                priv({ op: 'uninstall', id: 'oap-cardash' }), priv({ op: 'rollback', id: 'oap-cardash' })]);
+        })
+        .then((errs) => idle('nothing queued').then(() => errs))
+        .then((errs) => {
+            ok('beside: what the other installed is not updated, removed or rolled back from here',
+                errs[0] === 'oap-cardash is installed by mgu-updater: it updates there' &&
+                errs[1] === 'mgu-render is installed by mgu-updater: it updates there' && errs[2] === 'oap-cardash cannot be removed' &&
+                errs[3] === 'oap-cardash is installed by mgu-updater: it updates there' && !deployed().length,
+                `${JSON.stringify(errs)} ${JSON.stringify(deployed())}`);
+            return priv({ op: 'uninstall', id: 'scoc_gauges' });
+        })
+        .then((err) => idle('the app removed').then(() => err))
+        .then((err) => {
+            ok('beside: what it installed it removes', err === null && comp('scoc_gauges').status === 'available' &&
+                JSON.stringify(deployed()) === '["uninstall scoc_gauges --yes"]', `${err} ${JSON.stringify(deployed())}`);
+            const reg = JSON.parse(fs.readFileSync(path.join(oap, 'oap_12201', 'data', 'apps', 'scoc_store.json'), 'utf8'));
+            mkdirp(path.dirname(secretOf(reg.userId)));
+            fs.chownSync(path.dirname(secretOf(reg.userId)), reg.userId, reg.userId);
+            return u.writeSecrets().then(() => until(() => fs.existsSync(secretOf(reg.userId)), (x) => x, 10000, 'the Store\'s secret'))
+                .then(() => reg.userId);
+        })
+        .then((uid) => {
+            ok('beside: its Store app gets its secret, the other\'s Store none',
+                fs.readFileSync(secretOf(uid), 'utf8') === u.secret && !fs.existsSync(secretOf(13101)));
+            u.server.close();
+            // the daemon, while the other updater serves this one's Store app: idle, its socket and the socket's folder gone
+            fs.writeFileSync(path.join(opt, 'mgu-updater', 'current', 'updater.conf'), 'store_app = scoc_store\n');
+            const file = path.join(M, 'daemon.conf');
+            fs.writeFileSync(file, Object.keys(conf).map((k) => `${k} = ${conf[k]}`).join('\n') + '\n');
+            mkdirp(path.dirname(conf.socket));
+            fs.writeFileSync(conf.socket, '');
+            const BIN = path.join(__dirname, '..', 'build', 'test', 'mgu-updaterd');
+            const d = cp.spawn(BIN, ['daemon'], { env: Object.assign({}, process.env, { MGU_UPDATER_BASE_CONF: file,
+                MGU_UPDATER_CONF: path.join(M, 'none.conf') }), stdio: ['ignore', 'pipe', 'pipe'] });
+            let out = '';
+            d.stdout.on('data', (b) => { out += b; });
+            d.stderr.on('data', (b) => { out += b; });
+            return sleep(1500).then(() => {
+                const alive = d.exitCode === null;
+                d.kill('SIGKILL');
+                ok('beside: the daemon stays idle while the other updater serves its Store app, its socket folder gone',
+                    alive && !fs.existsSync(path.dirname(conf.socket)) && /mgu-updater serves scoc_store: scoc-updater stays idle/.test(out),
+                    `${alive} ${fs.existsSync(path.dirname(conf.socket)) && fs.readdirSync(path.dirname(conf.socket))} ${out}`);
+            });
+        });
+}
+
+/* SCOC Store requires scoc-updater, which provides scoc-store-updater as SCOC's mgu-updater does: on a unit whose
+ * updater is SCOC's, the requirement is met and SCOC Store installs alone; on a unit with mgu-store's, scoc-updater
+ * installs first. */
+function testBesideRequirement(certs) {
+    const { Updater } = require('./native');
+    const run = (name, provides) => {
+        const M = path.join(T, `beside-req-${name}`);
+        const opt = path.join(M, 'opt');
+        const oap = path.join(M, 'oap');
+        const store = path.join(M, 'store');
+        [M, opt, oap, store, path.join(M, 'shm'), path.join(M, 'media')].forEach(mkdirp);
+        const deployLog = path.join(M, 'deploy.log');
+        fs.writeFileSync(deployLog, '');
+        Object.assign(process.env, { TOOL_ROOT: opt, OAP_ROOT: oap, FAKE_DEPLOY_LOG: deployLog });
+        const deploySh = path.join(M, 'mgu-deploy.sh');
+        fs.writeFileSync(deploySh, DEPLOY_SH, { mode: 0o755 });
+        fs.writeFileSync(path.join(M, 'ca.pem'), certs.ca);
+        [['mgu-deploy', '1.0.2', {}], ['mgu-updater', '1.0.4', provides ? { mguProvides: 'scoc-store-updater' } : {}]].forEach(([id, version, extra]) => {
+            mkdirp(path.join(opt, id, 'versions', version));
+            fs.writeFileSync(path.join(opt, id, 'versions', version, 'component.json'), JSON.stringify(Object.assign({ id, kind: 'tool', version }, extra)));
+            fs.symlinkSync(`versions/${version}`, path.join(opt, id, 'current'));
+        });
+        publish(store, [
+            Object.assign(entry(appTgz(store, 'scoc_store', '2.0.5'), 'app', 'SCOC Store'), { requires: { 'scoc-updater': '1.0.4' } }),
+            Object.assign(entry(toolKit(store, 'scoc-updater', '1.0.4', { 'scoc-updater.sh': ['#!/bin/sh\n', 0o755] },
+                { mguProvides: 'scoc-store-updater' }), 'tool', 'SCOC updater'), { mguProvides: 'scoc-store-updater' })
+        ], { schema: 2 });
+        const sources = path.join(M, 'sources.json');
+        fs.writeFileSync(sources, JSON.stringify({ schema: 1, sources: [{ id: 'mgu-store', type: 'file', path: store, builtin: true }] }));
+        const conf = { sources, credentials_dir: path.join(M, 'cred'), state_dir: path.join(M, 'state'), tool_root: opt, oap_root: oap,
+            mainapp_uid: '12201', store_app: 'scoc_store', deploy: deploySh, ca_file: path.join(M, 'ca.pem'), lease: path.join(M, 'lease.json'),
+            fetch_uid: String(FETCH_UID), fetch_gid: String(FETCH_UID), build_uid: '12995', build_gid: '12995',
+            mounts: path.join(M, 'mounts'), usb_roots: path.join(M, 'media'), web_secret: path.join(M, 'web-secret'), web_uid: '12996', web_gid: '12202',
+            socket: path.join(M, 'shm', 'updater.sock'), socket_group: 'staff', deploy_tool: 'mgu-deploy', uplink_tool: 'mgu-uplink',
+            privacy_tool: '', reboot: '' };
+        fs.writeFileSync(conf.mounts, '');
+        const u = new Updater(conf);
+        const st = () => u.state();
+        const comp = (id) => st().components.find((c) => c.id === id) || {};
+        return u.serve().then(() => u.check())
+            .then(() => ask(conf.socket, { op: 'install', id: 'scoc_store' }))
+            .then((err) => until(st, () => !st().busy && !st().components.some((c) => c.queued) && comp('scoc_store').status === 'installed',
+                60000, 'SCOC Store installed').then(() => err))
+            .then((err) => {
+                u.server.close();
+                return [err, fs.readFileSync(deployLog, 'utf8').split('\n').filter((l) => /^install/.test(l))
+                    .map((l) => (/([a-z_-]+@[\d.]+)\.tgz/.exec(l) || [])[1])];
+            });
+    };
+    return run('scoc', true)
+        .then(([err, order]) => {
+            ok('beside requirement: on a unit whose updater provides scoc-store-updater, SCOC Store installs alone',
+                err === null && JSON.stringify(order) === '["scoc_store@2.0.5"]', `${err} ${JSON.stringify(order)}`);
+            return run('other', false);
+        })
+        .then(([err, order]) => ok('beside requirement: else scoc-updater installs first',
+            err === null && JSON.stringify(order) === '["scoc-updater@1.0.4","scoc_store@2.0.5"]', `${err} ${JSON.stringify(order)}`));
+}
+
 /* Signed catalogs (go/signing.go, updater.conf require_signed = all): a source's listing is taken only when its
  * catalog is signed under the root keys the updater ships, whatever the reader; an unsigned source lists nothing
  * and says why (its trust: unsigned, untrusted, expired); a signed app installs; a source whose catalog stops holding
@@ -7484,7 +7686,7 @@ function main() {
         ['safe mode', testSafeMode], ['uids in the daemon', testUidsDaemon], ['uplink', testUplink]];
     const net = [['fetch', () => testFetch(certs, pubDir)], ['sources', () => testSources(certs)], ['requests', () => testRequests(certs)],
         ['proxy setting', () => testProxySetting(certs)], ['unit and services', () => testUnitServices(certs, pubDir)],
-        ['index v2', () => testIndexV2(certs, pubDir)], ['codes', () => testCodes(certs, pubDir)], ['cross-source requirements', () => testCrossSource(certs)], ['signed catalogs', testSigned],
+        ['index v2', () => testIndexV2(certs, pubDir)], ['codes', () => testCodes(certs, pubDir)], ['cross-source requirements', () => testCrossSource(certs)], ['beside another updater', () => testBeside(certs)], ['beside requirement', () => testBesideRequirement(certs)], ['signed catalogs', testSigned],
         ['left behind', testLeftBehind],
         ['App Manager', () => testAppManager(certs, pubDir)], ['idrive7-apps installer', () => testIdrive7(certs)], ['icons', testIcons],
         ['app remove', testAppRemove], ['running', testRunning], ['self-repair', testSelfRepair], ['firmware setup', testFirmwareSetup], ['undo', testUndo],

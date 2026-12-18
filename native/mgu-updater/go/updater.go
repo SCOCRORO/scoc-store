@@ -33,8 +33,11 @@ import (
 	"time"
 )
 
+// self: the tool id this updater installs and updates itself as (updater.conf
+// self_id; setSelf).
+var self = "mgu-updater"
+
 const (
-	self                   = "mgu-updater"
 	selfSourceID           = "mgu-store"
 	guardStopped           = 3
 	handoverExit           = 75
@@ -1230,7 +1233,10 @@ func (u *updater) resolveNow() *resolvedMap {
 		if unit == "" {
 			unit = str(r.entry, "id")
 		}
-		uninstallable := !contains(keptIDs, unit) && (r.entry["kind"] == "app" || r.entry["uninstallable"] == true)
+		if !isReplaced && !u.mine(unit) && u.installedOf(unit, "", false) != nil {
+			why, isReplaced = u.besideBlocked(unit), true
+		}
+		uninstallable := !contains(keptIDs, unit) && (r.entry["kind"] == "app" || r.entry["uninstallable"] == true) && u.mine(unit)
 		if isReplaced || uninstallable != (r.entry["uninstallable"] == true) {
 			e := merged(r.entry)
 			if isReplaced {
@@ -1246,6 +1252,9 @@ func (u *updater) resolveNow() *resolvedMap {
 func (u *updater) amPresent() bool { return u.appmanager != nil && truthy(u.appmanager["present"]) }
 
 func (u *updater) unlisted() []resolvedRow {
+	if u.beside() != "" {
+		return nil
+	}
 	row := func(id, title string, extra O) resolvedRow {
 		return resolvedRow{source: imported, entry: merged(O{"id": id, "kind": "app", "title": title, "version": nil, "requires": O{},
 			"artifact": O{}, "uninstallable": true}, extra)}

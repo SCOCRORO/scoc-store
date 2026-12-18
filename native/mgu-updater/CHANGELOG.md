@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Beside another updater (`beside`, `self_id` in updater.conf; README.md, "Beside another updater"): it changes
+  only itself, its Store app and what it installed, and stays idle while the other updater serves its Store app.
+- Provides `scoc-store-updater`, the capability SCOC Store requires through `scoc-updater`.
+
 ## 1.0.3
 
 - Stop goes by the start type the app manager runs an app with (the deploy tool's `start_type_running`, else its

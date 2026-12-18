@@ -153,6 +153,12 @@ func daemonMain() int {
 	if conf["log_file"] != "" {
 		logFile = &fileLog{file: conf["log_file"]}
 	}
+	if besideIdle(conf) {
+		for {
+			time.Sleep(time.Hour) // a bare select{} with nothing else running is a deadlock to Go
+		}
+	}
+	watchBeside(conf)
 	u := newUpdater(conf)
 	u.mu.Lock()
 	err := u.run()

@@ -202,7 +202,7 @@ func (u *updater) requestSetup(id string) any {
 	if r, ok := u.resolved().get(id); ok {
 		unit = unitOr(r.entry)
 	}
-	if _, ok := u.setup[unit]; !ok {
+	if _, ok := u.setup[unit]; !ok || !u.mine(unit) {
 		return id + " needs no setup"
 	}
 	item := O{"op": "setup", "id": id}
@@ -264,6 +264,9 @@ func (u *updater) requestRollback(id string) any {
 		return id + " is not in any source"
 	}
 	unit := unitOr(r.entry)
+	if !u.mine(unit) {
+		return u.besideBlocked(unit)
+	}
 	if u.installedVersion(unit, str(r.entry, "kind")) == "" || u.undoTo(unit) == "" {
 		return id + " cannot go back to an earlier version"
 	}

@@ -40,7 +40,8 @@ import (
 	"time"
 )
 
-const nftComment = "mgu-updater-web"
+// nftComment: the comment on this updater's firewall rules (setSelf).
+var nftComment = "mgu-updater-web"
 
 var (
 	webUnits     = []string{"mgu-updater", "mgu-uplink", "mgu-app-fallback", "mgu-render", "mgu-render-hmi", "mgu-deploy-verify"}

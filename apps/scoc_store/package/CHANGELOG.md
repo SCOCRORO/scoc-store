@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Installs on a car with mgu-store: it requires scoc-updater, SCOC's updater beside mgu-store's (met by SCOC's own
+  updater where the car has it), and talks to scoc-updater while that one runs.
+
 ## 2.0.4
 
 - iDrive 7: the buttons on the driver's side (left): an app's page has its actions down the left beside the

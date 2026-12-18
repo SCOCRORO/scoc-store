@@ -1030,8 +1030,13 @@ func (u *updater) refresh(force bool) {
 		}
 		u.stale = staleOf(st)
 		u.setup = setupOf(st)
-		u.own = ownInstalled(u.conf, st)
-		u.lost = lostOf(st)
+		u.own = u.mineOnly(ownInstalled(u.conf, st))
+		u.lost = nil
+		for _, l := range lostOf(st) {
+			if u.mine(str(l, "id")) {
+				u.lost = append(u.lost, l)
+			}
+		}
 		u.guard = nil
 		if g, ok := st["mainapp_guard"].(string); ok && g != "" {
 			u.guard = g
@@ -1065,7 +1070,9 @@ func (u *updater) refresh(force bool) {
 		u.lostCheckedStamp = ""
 	}
 	u.privacy = privacy
-	u.takeOver()
+	if u.beside() == "" {
+		u.takeOver()
+	}
 	u.repairLost()
 }
 
